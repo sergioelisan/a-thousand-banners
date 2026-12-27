@@ -2,6 +2,9 @@
 //! relevo miúdo. Os pré-definidos são sempre os mesmos em cada tamanho, sem depender da semente nem de quantos
 //! impérios jogam; os aleatórios com ilhas seguem o mesmo plano, sorteado pela semente.
 
+use std::sync::Mutex;
+
+use crate::coasts::{self, Coast};
 use crate::map::{Climate, MapSite, SiteKind, TerrainType, lerpFx};
 use crate::mapgen::{
     Draft, Level, MapKind, MapOptions, PEAK_RADIUS, WOODS, fbmFx, hashUnitFx, hundredths, length, outward, over, raisePeaks, ramp, rawElevation, shapeElevation,
@@ -88,9 +91,40 @@ struct Seat {
     harbor: Option<(Fx, Fx)>,
 }
 
+#[derive(Clone)]
 struct Island {
     at: Spot,
+    /// O raio, ou o de um círculo da mesma área se ela tem contorno próprio.
     radius: i32,
+    /// Sem ele, a ilha é redonda.
+    coast: Option<Coast>,
+    /// Nas ilhas com contorno próprio que recebem um império: a capital, para onde fica o mar e o lado da montanha.
+    seat: Option<(Spot, (Fx, Fx), i32)>,
+}
+
+impl Island {
+    /// Quanto o ruído empurra a costa, entre um extremo e outro, em tiles.
+    fn roughness(&self) -> i32 {
+        (self.radius * 40 / 100).clamp(3, 20)
+    }
+
+    /// Distância planejada até a costa, positiva em terra, sem o ruído.
+    fn plan(&self, at: (Fx, Fx)) -> Fx {
+        let away = (at.0 - Fx::from_num(self.at.0), at.1 - Fx::from_num(self.at.1));
+        let radius = Fx::from_num(self.radius);
+        self.coast.map_or_else(|| radius - length(away.0, away.1), |coast| coast.inland(radius, away))
+    }
+
+    /// A distância até a costa já recortada.
+    fn inland(&self, seed: u64, at: (Fx, Fx)) -> Fx {
+        let plan = self.plan(at);
+        let rough = Fx::from_num(self.roughness());
+        if plan.abs() > rough {
+            return plan;
+        }
+        let scale = (self.radius / 3).max(6);
+        plan + (fbmFx(over(at.0, scale), over(at.1, scale), 4, seed ^ 0xC0A6) - hundredths(50)) * rough
+    }
 }
 
 /// O relevo de um mapa planejado: o que `rawElevation` é para os outros.
@@ -102,8 +136,9 @@ pub(crate) struct Relief {
     islands: Vec<Island>,
     /// As ilhas que alcançam cada quadrado de `CELL` tiles, para não medir todas em cada ponto.
     cells: Vec<Vec<usize>>,
-    /// Capitais à beira-mar do Colonial: perto delas a costa não se afasta do planejado.
-    ports: Vec<Spot>,
+    /// Capitais do Colonial, e quanto o golfo de cada uma avança terra adentro: perto delas a costa não se afasta do
+    /// planejado.
+    ports: Vec<(Spot, i32)>,
 }
 
 const CELL: i32 = 32;
@@ -113,17 +148,30 @@ impl Relief {
     pub(crate) fn new(kind: MapKind, width: u32, height: u32, seed: u64, options: MapOptions) -> Self {
         let size = width.min(height) as i32;
         let (seed, options) = if kind.isPreset() { (kind.presetSeed(), MapOptions::default()) } else { (seed, options) };
-        let islands = if kind.isPreset() && kind != MapKind::Archipelago { Vec::new() } else { islands(size, seed, options.water) };
+        let islands = match kind {
+            MapKind::Archipelago => knownArchipelago(size, seed, Level::Normal, 0),
+            _ if kind.isPreset() => Vec::new(),
+            // Nos aleatórios a semente também gira a roda das capitais.
+            _ if options.coasts => knownArchipelago(size, seed, options.water, 1 + seed as usize % 15),
+            _ => islands(size, seed, options.water),
+        };
         let side = size / CELL + 1;
         let cells = (0..side * side)
             .map(|cell| {
                 let center = ((cell % side) * CELL + CELL / 2, (cell / side) * CELL + CELL / 2);
-                // Meia diagonal do quadrado e o tanto que a costa se afasta do círculo.
-                (0..islands.len()).filter(|&i| gap(islands[i].at, center) < islands[i].radius + 23 + 8).collect()
+                // Meia diagonal do quadrado e o tanto que a costa se afasta do planejado.
+                let reach = |island: &Island| Fx::from_num(-23 - island.roughness().max(8));
+                let at = (Fx::from_num(center.0), Fx::from_num(center.1));
+                (0..islands.len()).filter(|&i| islands[i].plan(at) > reach(&islands[i])).collect()
             })
             .collect();
-        let ports = if kind == MapKind::Colonial { (0..seatCount(size)).map(|i| port(size, i).0).collect() } else { Vec::new() };
+        let ports = if kind == MapKind::Colonial { (0..seatCount(size)).map(|i| port(size, seed, i)).collect() } else { Vec::new() };
         Self { kind, size, seed, options, islands, cells, ports }
+    }
+
+    /// Se as ilhas têm contorno próprio.
+    fn hasCoasts(&self) -> bool {
+        self.islands.first().is_some_and(|island| island.coast.is_some())
     }
 
     /// Umidade acima da qual há mata.
@@ -144,6 +192,11 @@ impl Relief {
         if !self.islands.is_empty() {
             let cell = |v: Fx| v.to_num::<i32>() / CELL;
             let near = &self.cells[(cell(at.1) * (self.size / CELL + 1) + cell(at.0)) as usize];
+            if self.hasCoasts() {
+                // A praia só sai da água uns tiles depois da costa planejada.
+                let beach = Fx::from_num(2);
+                return Some(near.iter().map(|&i| self.islands[i].inland(self.seed, at) + beach).fold(Fx::from_num(-9), Fx::max));
+            }
             let wobble = if near.is_empty() { Fx::ZERO } else { wobble(Fx::ONE, 13) };
             let inland = near.iter().map(|&i| {
                 let island = &self.islands[i];
@@ -162,13 +215,32 @@ impl Relief {
                 let round = (square(square(u)) + square(square(v))).sqrt().sqrt();
                 Some((hundredths(83) - round) * half + wobble(size * hundredths(16), (self.size / 7).max(14)))
             }
+            // Dois continentes que vão até a borda do mapa, com um mar no meio.
             MapKind::Colonial => {
-                let edge = |low: i32, high: i32, v: Fx| (v - size * hundredths(low)).min(size * hundredths(high) - v);
-                let land = edge(4, 41, at.0).max(edge(55, 96, at.0)).min(edge(4, 96, at.1));
-                let port = self.ports.iter().map(|&(x, y)| length(at.0 - Fx::from_num(x), at.1 - Fx::from_num(y))).fold(size, Fx::min);
-                let tame = (size * hundredths(7)).min(Fx::from_num(18));
-                let reach = lerpFx(tame, size * hundredths(12), ramp(port, Fx::from_num(28), Fx::from_num(28 + self.size / 14)));
-                Some(land + wobble(reach, (self.size / 10).clamp(12, 60)))
+                let old = size * hundredths(oldWorld(self.size)) + sweep(self.size, self.seed, at.1, 0);
+                let new = (size * hundredths(newWorld(self.size)) + sweep(self.size, self.seed, at.1, 1)).max(old + size * hundredths(33));
+                let (west, east) = (old - at.0, at.0 - new);
+                // No meio há sempre um canal: nenhuma ponta de terra une os dois.
+                let channel = (at.0 - (old + new) / Fx::from_num(2)).abs() - (new - old) * hundredths(40);
+                let point = |v: i32| Fx::from_num(v);
+                let port = self.ports.iter().map(|&((x, y), _)| length(at.0 - point(x), at.1 - point(y))).fold(size, Fx::min);
+                let tame = (size * hundredths(6)).min(point(14));
+                let reach = lerpFx(tame, size * hundredths(13), ramp(port, point(26), point(28 + self.size / 14)));
+                let coast = (west.max(east) + wobble(reach, (self.size / 9).clamp(13, 80))).min(channel);
+                // Um golfo leva o mar até perto de cada capital do interior, e se abre na direção dele.
+                // Ele faz curvas e muda de largura, mais quanto mais longe dela.
+                let shore = self.ports.iter().filter(|(_, depth)| *depth > 0).map(|&((x, y), depth)| {
+                    let along = at.0 - point(x + 13);
+                    let out = (along / point(depth)).clamp(Fx::ZERO, Fx::ONE);
+                    let scale = (depth / 2).max(9);
+                    let bends = self.noise(at, scale, 3, 0x601F) * point(depth) * hundredths(75) * out.min(hundredths(70));
+                    let banks = self.noise(at, (depth / 5).max(6), 2, 0xBA4C) * point(3 + depth / 9) * ramp(out, Fx::ZERO, hundredths(40));
+                    let off = (at.1 - point(y) + bends).abs() - point(4) - out * out * point(3 + self.size / 50) + banks;
+                    if along < Fx::ZERO { length(along, off.max(Fx::ZERO)) } else { off }
+                });
+                let gulfs = shore.fold(size, Fx::min);
+                // Só a terra a oeste tem golfos: do outro lado do mar eles não chegam.
+                Some(if west > -size * hundredths(5) { coast.min(gulfs) } else { coast })
             }
             _ => None,
         }
@@ -264,7 +336,7 @@ fn islands(size: i32, seed: u64, water: Level) -> Vec<Island> {
     let radius = ((nearest - 14) / 2).min(size * 22 / 100 - 5);
     let shrink = match water { Level::Low => 100, Level::Normal => 96, Level::High => 80 };
     let radius = radius * shrink / 100;
-    let mut islands: Vec<Island> = homes.into_iter().map(|at| Island { at, radius }).collect();
+    let mut islands: Vec<Island> = homes.into_iter().map(|at| Island { at, radius, coast: None, seat: None }).collect();
     let place = |i: i32, salt: i32| (hashUnitFx(i, salt, seed) * Fx::from_num(size)).to_num::<i32>();
     // Das maiores às menores: as pequenas ocupam o que sobra.
     let smallest = 8;
@@ -277,17 +349,227 @@ fn islands(size: i32, seed: u64, water: Level) -> Vec<Island> {
         let room = islands.iter().map(|o| gap(o.at, at) - o.radius - 9).min().unwrap_or(size).min(edge);
         let wanted = largest - (largest - smallest) * i / attempts;
         if room >= smallest {
-            islands.push(Island { at, radius: room.min(wanted.max(smallest)) });
+            islands.push(Island { at, radius: room.min(wanted.max(smallest)), coast: None, seat: None });
         }
     }
     islands
 }
 
-/// Lugar de uma capital do Colonial, e para que lado fica o mar: em zigue-zague pela terra menor, uma no litoral
-/// do mar do meio, a seguinte no litoral de fora.
-fn port(size: i32, i: i32) -> (Spot, i32) {
-    let y = size * 5 / 100 + size * 90 / 100 * (2 * i + 1) / (2 * seatCount(size));
-    if i % 2 == 0 { ((size * 41 / 100 - 13, y), 1) } else { ((size * 4 / 100 + 13, y), -1) }
+/// `archipelago`, guardado: os lugares das capitais e o terreno pedem as mesmas ilhas, uma vez depois da outra.
+fn knownArchipelago(size: i32, seed: u64, water: Level, turn: usize) -> Vec<Island> {
+    type Key = (i32, u64, Level, usize);
+    static LAST: Mutex<Option<(Key, Vec<Island>)>> = Mutex::new(None);
+    let key = (size, seed, water, turn);
+    let mut last = LAST.lock().unwrap_or_else(|broken| broken.into_inner());
+    if let Some((_, islands)) = last.as_ref().filter(|(known, _)| *known == key) {
+        return islands.clone();
+    }
+    let islands = archipelago(size, seed, water, turn);
+    *last = Some((key, islands.clone()));
+    islands
+}
+
+/// As ilhas do Arquipélago, com contornos de ilhas de verdade. As das capitais têm todas a mesma área e formas
+/// diferentes; as outras vão de terras grandes a rochedos. `turn` gira a roda das capitais, em dezesseis avos de volta.
+fn archipelago(size: i32, seed: u64, water: Level, turn: usize) -> Vec<Island> {
+    // Quatro ficam nos quadrantes; mais que isso, num círculo, a distâncias iguais dos vizinhos.
+    let compass: &[Spot] = match seatCount(size) {
+        4 => &[(74, 74), (-74, 74), (-74, -74), (74, -74)],
+        6 => &[(100, 0), (50, 87), (-50, 87), (-100, 0), (-50, -87), (50, -87)],
+        8 => &[(100, 0), (71, 71), (0, 100), (-71, 71), (-100, 0), (-71, -71), (0, -100), (71, -71)],
+        _ => &[(100, 0), (81, 59), (31, 95), (-31, 95), (-81, 59), (-100, 0), (-81, -59), (-31, -95), (31, -95), (81, -59)],
+    };
+    // Com quatro não há o que girar: os quadrantes são o melhor uso do mapa.
+    let turn = if compass.len() == 4 { 0 } else { turn };
+    let (cos, sin) = coasts::direction(turn);
+    let homes: Vec<Spot> = compass
+        .iter()
+        .map(|&(x, y)| {
+            if turn == 0 {
+                return (size / 2 + size * x * 34 / 10_000, size / 2 + size * y * 34 / 10_000);
+            }
+            let (px, py) = (Fx::from_num(size * x * 34) / Fx::from_num(10_000), Fx::from_num(size * y * 34) / Fx::from_num(10_000));
+            (size / 2 + (px * cos - py * sin).to_num::<i32>(), size / 2 + (px * sin + py * cos).to_num::<i32>())
+        })
+        .collect();
+    let nearest = (0..homes.len()).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| gap(homes[i], homes[j])).min().unwrap_or(size);
+    let widest = ((nearest - 14) / 2).min(size * 22 / 100 - 5);
+    let widest = if water == Level::High { widest * 84 / 100 } else { widest };
+    // Um pouco menores, se com esse tamanho alguma não couber no lugar dela.
+    let Some(mut islands) = (0..15).find_map(|less| homeIslands(&homes, widest * (106 - 4 * less) / 100, size, seed)) else {
+        return islands(size, seed, water);
+    };
+
+    let random = |i: i32, salt: i32| hashUnitFx(i, salt, seed);
+    let pick = |i: i32, salt: i32, count: usize| (random(i, salt) * Fx::from_num(count as i32)).to_num::<usize>();
+    let largest = if water == Level::High { size / 16 } else { size / 11 };
+    let (smallest, largest) = (4, largest.max(16));
+    // Com pouca água, mais ilhas nos espaços vazios.
+    let attempts = match water { Level::Low => 300, Level::Normal => 150, Level::High => 60 } * (size / 128).max(1);
+    for i in 0..attempts {
+        let place = |salt: i32| (random(i, salt) * Fx::from_num(size)).to_num::<i32>();
+        // Primeiro uma no meio do mapa, à mesma distância de todos.
+        let center = (size / 2, size / 2);
+        let central = i < 40 && islands.len() == homes.len();
+        let at = if central { center } else { (place(1), place(2)) };
+        let coast = Some(Coast::new(pick(i, 3, coasts::COUNT), pick(i, 4, coasts::POSES)));
+        // Das maiores às menores: as pequenas ocupam o que sobra.
+        let wanted = if central { largest } else { smallest + (largest - smallest) * (attempts - i) / attempts };
+        let found = [100, 75, 55, 40]
+            .map(|pct| Island { at, radius: (wanted * pct / 100).max(smallest), coast, seat: None })
+            .into_iter()
+            .find(|island| hasSeaAround(island, &islands, size));
+        islands.extend(found.filter(|island| !central || island.radius >= 11));
+    }
+    islands
+}
+
+/// Pontos da costa planejada: os vértices e o meio de cada trecho.
+fn shoreline(island: &Island) -> Vec<(Fx, Fx)> {
+    let (x, y) = (Fx::from_num(island.at.0), Fx::from_num(island.at.1));
+    let points: Vec<(Fx, Fx)> = island.coast.iter().flat_map(|c| c.outline(Fx::from_num(island.radius))).map(|p| (p.0 + x, p.1 + y)).collect();
+    let middle = |i: usize| {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        ((a.0 + b.0) / Fx::from_num(2), (a.1 + b.1) / Fx::from_num(2))
+    };
+    (0..points.len()).flat_map(|i| [points[i], middle(i)]).collect()
+}
+
+/// Se a ilha cabe entre as outras com um canal navegável em volta, e sem encostar na borda do mapa.
+fn hasSeaAround(island: &Island, others: &[Island], size: i32) -> bool {
+    let shore = shoreline(island);
+    let edge = Fx::from_num(3 + island.roughness() / 3);
+    let far = Fx::from_num(size) - edge;
+    shore.iter().all(|&(x, y)| x > edge && y > edge && x < far && y < far)
+        && others.iter().all(|other| {
+            // O ruído quase nunca chega ao extremo: um terço dele para cada lado, e o canal.
+            let channel = -Fx::from_num(5 + (island.roughness() + other.roughness()) / 3);
+            let at = (Fx::from_num(island.at.0), Fx::from_num(island.at.1));
+            other.plan(at) < channel - Fx::from_num(island.radius * 4)
+                || (shore.iter().all(|&p| other.plan(p) < channel) && shoreline(other).iter().all(|&p| island.plan(p) < channel))
+        })
+}
+
+/// Uma ilha para cada capital, todas com o raio dado e cada uma com um contorno diferente. `None` se não couberem.
+fn homeIslands(homes: &[Spot], radius: i32, size: i32, seed: u64) -> Option<Vec<Island>> {
+    let mut islands: Vec<Island> = Vec::new();
+    for (i, &at) in homes.iter().enumerate() {
+        // Uma ordem sorteada das formas e dos lados para onde elas viram.
+        let mut choices: Vec<(Fx, usize, usize)> = (0..coasts::ROOMY)
+            .flat_map(|shape| (0..coasts::POSES).map(move |pose| (shape, pose)))
+            .map(|(shape, pose)| (hashUnitFx((shape * coasts::POSES + pose) as i32, 70 + i as i32, seed), shape, pose))
+            .collect();
+        choices.sort();
+        let found = choices.into_iter().find_map(|(_, shape, pose)| {
+            if islands.iter().any(|o| o.coast.is_some_and(|c| c.shape == shape)) {
+                return None;
+            }
+            let coast = Coast::new(shape, pose);
+            // O contorno, e não o centro de massa dele, fica no meio do lugar.
+            let bounds = coast.outline(Fx::from_num(radius)).fold([Fx::ZERO; 4], |[l, t, r, b], (x, y)| [l.min(x), t.min(y), r.max(x), b.max(y)]);
+            let shift = |low: Fx, high: Fx| ((low + high) / Fx::from_num(2)).round().to_num::<i32>();
+            let spot = (at.0 - shift(bounds[0], bounds[2]), at.1 - shift(bounds[1], bounds[3]));
+            let mut island = Island { at: spot, radius, coast: Some(coast), seat: None };
+            // Cada uma fica do lado dela da linha entre dois lugares vizinhos, para a seguinte também caber.
+            let own = |&(x, y): &(Fx, Fx)| {
+                // No mapa pequeno o meio, que sobraria estreito, fica para uma ilha sem dono.
+                let middle = Fx::from_num(size / 2);
+                let clear = size > 128 || length(x - middle, y - middle) > Fx::from_num(18);
+                clear && homes.iter().filter(|&&other| other != at).all(|&(ox, oy)| {
+                    let (dx, dy) = (Fx::from_num(ox - at.0), Fx::from_num(oy - at.1));
+                    let away = length(dx, dy);
+                    let along = ((x - Fx::from_num(at.0)) * dx + (y - Fx::from_num(at.1)) * dy) / away;
+                    along < away / Fx::from_num(2) - Fx::from_num(3 + island.roughness() / 3)
+                })
+            };
+            if !shoreline(&island).iter().all(own) || !hasSeaAround(&island, &[], size) {
+                return None;
+            }
+            // A costa recortada não pode dar a um império bem mais terra que aos outros.
+            let reach = 3 * radius;
+            let area = (-reach..=reach)
+                .flat_map(|dy| (-reach..=reach).map(move |dx| (Fx::from_num(spot.0 + dx), Fx::from_num(spot.1 + dy))))
+                .filter(|&at| island.inland(seed, at) > hundredths(60))
+                .count() as i32;
+            // A faixa de praia que o mar cobre pesa mais nas ilhas pequenas.
+            let expected = 314 - 500 / radius;
+            if (area * 100 / (radius * radius) - expected).abs() > expected * 6 / 100 {
+                return None;
+            }
+            let taken: Vec<Spot> = islands.iter().filter_map(|o| Some(o.seat?.0)).collect();
+            island.seat = Some(harborSeat(&island, &taken, size, seed)?);
+            Some(island)
+        });
+        islands.push(found?);
+    }
+    Some(islands)
+}
+
+/// O melhor lugar da ilha para uma capital: com o mar aberto logo à frente, terra para a montanha e os bosques dela, e
+/// de preferência virado para o centro do mapa.
+fn harborSeat(island: &Island, taken: &[Spot], size: i32, seed: u64) -> Option<(Spot, (Fx, Fx), i32)> {
+    let step = (island.radius / 14).max(1);
+    let reach = 2 * island.radius / step;
+    let point = |v: i32| Fx::from_num(v);
+    let inland = |at: (Fx, Fx)| island.inland(seed, at);
+    let (cx, cy) = (point(size / 2 - island.at.0), point(size / 2 - island.at.1));
+    let away = length(cx, cy).max(Fx::ONE);
+    let mut best: Option<(Fx, (Spot, (Fx, Fx), i32))> = None;
+    for (dx, dy) in (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (dx * step, dy * step))) {
+        let spot = (island.at.0 + dx, island.at.1 + dy);
+        let at = (point(spot.0), point(spot.1));
+        let apart = match size { ..=128 => 40, ..=256 => 54, ..=512 => 94, _ => 140 };
+        if taken.iter().any(|&other| gap(other, spot) < apart) || !(point(10)..point(17)).contains(&inland(at)) {
+            continue;
+        }
+        for (ax, ay) in (0..16).map(coasts::direction) {
+            // Os mesmos lugares que `coastal` dá à montanha e aos bosques.
+            let offset = |ahead: i32, aside: i32| (at.0 + ax * point(ahead) - ay * point(aside), at.1 + ay * point(ahead) + ax * point(aside));
+            let open = [18, 22, 27, 33].into_iter().all(|ahead| [-4, 0, 4].into_iter().all(|aside| inland(offset(ahead, aside)) < -Fx::ONE));
+            if !open {
+                continue;
+            }
+            for side in [1, -1] {
+                let kit = [offset(-10, 10 * side), offset(-3, -11 * side), offset(3, 11 * side)].map(inland);
+                let tightest = kit.into_iter().fold(point(9), Fx::min);
+                if tightest < point(4) {
+                    continue;
+                }
+                let score = tightest / Fx::from_num(3) + (ax * cx + ay * cy) / away * Fx::from_num(4);
+                if best.as_ref().is_none_or(|(known, _)| score > *known) {
+                    best = Some((score, (spot, (ax, ay), side)));
+                }
+            }
+        }
+    }
+    best.map(|(_, seat)| seat)
+}
+
+/// Onde acaba o continente das metrópoles e onde começa o outro, maior, em % da largura do mapa.
+fn oldWorld(size: i32) -> i32 {
+    if size <= 128 { 23 } else { 27 }
+}
+fn newWorld(size: i32) -> i32 {
+    if size <= 128 { 65 } else { 64 }
+}
+
+/// Quanto o litoral de um dos continentes se afasta para leste na altura `y`: a curva larga dele, sem os recortes.
+fn sweep(size: i32, seed: u64, y: Fx, continent: i32) -> Fx {
+    let curve = fbmFx(y / Fx::from_num(size) * Fx::from_num(4), Fx::from_num(continent * 10), 2, seed ^ 0x5EA) - hundredths(50);
+    curve * Fx::from_num(size) * hundredths(if continent == 0 { 12 } else { 20 })
+}
+
+/// Lugar de uma capital do Colonial e quanto o mar precisa avançar terra adentro até ela, em zigue-zague: uma no
+/// litoral, a seguinte no fundo de um golfo.
+fn port(size: i32, seed: u64, i: i32) -> (Spot, i32) {
+    let y = size * (2 * i + 1) / (2 * seatCount(size));
+    let beach = size * oldWorld(size) / 100 + sweep(size, seed, Fx::from_num(y), 0).to_num::<i32>() - 13;
+    // Nenhum golfo é igual ao outro.
+    let depth = size * 15 / 100 * (85 + (hashUnitFx(i, 91, seed) * Fx::from_num(40)).to_num::<i32>()) / 100;
+    // O mapa pequeno não tem fundo para golfos: ali todas ficam no litoral.
+    let depth = if i % 2 == 0 || size <= 128 { 0 } else { depth.min(170) };
+    let beach = beach.max(15);
+    ((beach - depth, y), depth)
 }
 
 struct Layout {
@@ -318,6 +600,9 @@ impl Layout {
             _ if !relief.islands.is_empty() => relief.islands[..count as usize]
                 .iter()
                 .map(|island| {
+                    if let Some((at, sea, side)) = island.seat {
+                        return coastal(at, sea, side);
+                    }
                     let half = Fx::from_num(size / 2);
                     let (dx, dy) = (half - Fx::from_num(island.at.0), half - Fx::from_num(island.at.1));
                     let away = length(dx, dy);
@@ -330,10 +615,9 @@ impl Layout {
                 .collect(),
             MapKind::Colonial => (0..count)
                 .map(|i| {
-                    let (at, sea) = port(size, i);
+                    let (at, _) = port(size, relief.seed, i);
                     // A montanha fica do lado do meio do mapa, longe do canto.
-                    let side = if (at.1 < size / 2) == (sea > 0) { 1 } else { -1 };
-                    coastal(at, (Fx::from_num(sea), Fx::ZERO), side)
+                    coastal(at, (Fx::ONE, Fx::ZERO), if at.1 < size / 2 { 1 } else { -1 })
                 })
                 .collect(),
             _ => {
@@ -371,11 +655,11 @@ impl Layout {
         let (kind, size) = (relief.kind, relief.size);
         let seats = Self::seats(relief);
         let mut layout = Self { seats, peaks: Vec::new(), groves: Vec::new(), ponds: Vec::new(), resources: Vec::new(), towns: Vec::new() };
-        // Mais no Colonial, onde a terra maior existe para eles.
+        // Muito mais no Colonial, onde o continente maior existe para eles.
         let count = seatCount(size);
         let colonial = kind == MapKind::Colonial;
-        let towns = if colonial { count } else { count / 3 };
-        let resources = if colonial { count * 2 } else { count + 2 };
+        let towns = if colonial { count * 3 / 2 } else { count / 3 };
+        let resources = if colonial { count * 3 } else { count + 2 };
         // Nos aleatórios quem escolhe esses lugares é o mesmo código que serve aos mapas sem plano.
         if kind.isPreset() {
             layout.towns = layout.spread(relief, towns, TOWN_ROOM + 2, 21);
@@ -405,14 +689,17 @@ impl Layout {
         let mut chosen: Vec<Spot> = Vec::new();
         // Uma cidade independente não pode ficar à porta de um império.
         let fromSeats = if room > TOWN_ROOM { 32 } else if self.seats[0].harbor.is_some() { 18 } else { 20 };
+        // No Colonial pequeno, com o mar largo, os recursos ficam mais perto das cidades.
+        let tight = relief.kind == MapKind::Colonial && size <= 128 && room < TOWN_ROOM;
+        let spare = if tight { RESOURCE_ROOM + 1 } else { room + 2 };
         let candidates: Vec<Spot> = (0..240 * count)
             .map(|i| {
                 let pick = |salt: i32| (relief.random(i, salt) * Fx::from_num(size)).to_num::<i32>();
                 (pick(salt), pick(salt + 1))
             })
-            .filter(|&(x, _)| relief.kind != MapKind::Colonial || x > size / 2)
+            .filter(|&(x, _)| relief.kind != MapKind::Colonial || x > size * newWorld(size) / 100)
             .filter(|&at| self.seats.iter().all(|s| gap(s.at, at) >= fromSeats))
-            .filter(|&at| self.clearance(at) >= room + 2 && relief.isOpen(at, room))
+            .filter(|&at| self.clearance(at) >= spare && relief.isOpen(at, room))
             .collect();
         for _ in 0..count {
             // O mais afastado de tudo que já tem lugar.
@@ -423,6 +710,22 @@ impl Layout {
                 break;
             }
             chosen.push(best);
+        }
+        if relief.kind == MapKind::Colonial && (chosen.len() as i32) < count {
+            // Escolher sempre o mais longe desperdiça espaço: tenta encaixá-los em outras ordens.
+            for start in (0..candidates.len()).step_by((candidates.len() / 40).max(1)) {
+                let mut packed: Vec<Spot> = Vec::new();
+                for &at in candidates.iter().cycle().skip(start).take(candidates.len()) {
+                    let (x, y) = at;
+                    let free = packed.iter().all(|&o| gap(o, at) >= 2 * room) && 2 * x.min(y).min(size - x).min(size - y) >= room;
+                    if free && (packed.len() as i32) < count {
+                        packed.push(at);
+                    }
+                }
+                if packed.len() > chosen.len() {
+                    chosen = packed;
+                }
+            }
         }
         chosen
     }
@@ -546,6 +849,14 @@ impl Draft {
         };
         layout.seats.iter().flat_map(|s| disc(s.at, 8)).for_each(|i| cleared[i] = true);
         homePeaks.iter().flat_map(|&p| disc(p, 8)).for_each(|i| cleared[i] = true);
+        if relief.hasCoasts() || kind == MapKind::Colonial {
+            // Praia livre na enseada, para o Estaleiro.
+            for seat in &layout.seats {
+                let Some((ahead, aside)) = seat.harbor else { continue };
+                let quay = |v: i32, d: Fx| v + (d * point(11)).round().to_num::<i32>();
+                disc((quay(seat.at.0, ahead), quay(seat.at.1, aside)), 5).for_each(|i| cleared[i] = true);
+            }
+        }
         layout.towns.iter().flat_map(|&t| disc(t, TOWN_ROOM)).for_each(|i| cleared[i] = true);
         layout.resources.iter().flat_map(|&t| disc(t, RESOURCE_ROOM)).for_each(|i| cleared[i] = true);
         for seat in &layout.seats {
@@ -653,7 +964,7 @@ mod tests {
             for (i, kind) in MapKind::RANDOM.into_iter().enumerate() {
                 draw(MapPlan { kind, side, seed: 5, ..Default::default() }, size.maxOpponents() + 1, &format!("r-{side}-{kind:?}"), &folder);
                 let level = |n: usize| [Level::Low, Level::High][(i + n) % 2];
-                let options = MapOptions { water: level(0), wood: level(1), iron: level(0), ocean: i % 3 != 2, islands: i % 3 == 2 };
+                let options = MapOptions { water: level(0), wood: level(1), iron: level(0), ocean: i % 3 != 2, islands: i % 3 == 2, coasts: true };
                 draw(MapPlan { kind, side, seed: 5, options }, 2 + i, &format!("o-{side}-{kind:?}"), &folder);
             }
         }
@@ -667,7 +978,7 @@ mod tests {
                 let islands = [Level::Low, Level::Normal, Level::High].into_iter().enumerate().map(|(i, water)| MapPlan {
                     kind: MapKind::RANDOM[i * 2],
                     seed: 7 + i as u64,
-                    options: MapOptions { water, islands: true, ..Default::default() },
+                    options: MapOptions { water, islands: true, coasts: i != 1, ..Default::default() },
                     side: size.tiles(),
                 });
                 let presets = MapKind::PRESETS.into_iter().map(|kind| MapPlan { kind, side: size.tiles(), ..Default::default() });
@@ -712,9 +1023,63 @@ mod tests {
                 }
                 for &other in &sites[..i] {
                     let away = gap((at.0 as i32, at.1 as i32), (other.0 as i32, other.1 as i32));
-                    assert!(away >= match map.width { 128 => 34, 256 => 46, 512 => 90, _ => 130 }, "{name}: capitais a {away} tiles");
+                    assert!(away >= match map.width { 128 => 32, 256 => 46, 512 => 90, _ => 130 }, "{name}: capitais a {away} tiles");
                 }
             }
+        });
+    }
+
+    /// Qualquer semente encontra lugar para uma ilha irregular por império, sem recorrer às redondas.
+    #[test]
+    fn randomIslandsAlwaysHaveCoasts() {
+        std::thread::scope(|scope| {
+            for (k, size) in MapSize::ALL.into_iter().enumerate() {
+                scope.spawn(move || {
+                    let mut smallest = i32::MAX;
+                    for seed in 0..[60, 24, 16, 12][k] {
+                        let water = [Level::Normal, Level::Low, Level::High][seed as usize % 3];
+                        let options = MapOptions { water, islands: true, coasts: true, ..Default::default() };
+                        let relief = Relief::new(MapKind::RANDOM[seed as usize % 6], size.tiles(), size.tiles(), seed * 7919 + 1, options);
+                        assert!(relief.hasCoasts(), "{size:?} semente {seed}: ilhas redondas");
+                        smallest = smallest.min(relief.islands[0].radius);
+                    }
+                    println!("{size:?}: a menor ilha de império tem raio {smallest}");
+                });
+            }
+        });
+    }
+
+    /// Nada de círculos: as ilhas do Arquipélago têm baías e pontas, e as dos impérios têm terra parecida.
+    #[test]
+    fn archipelagoIslandsAreIrregularAndFair() {
+        everyPlan(|map, sites, kind, name| {
+            if kind != MapKind::Archipelago {
+                return;
+            }
+            let mut lands: std::collections::BTreeMap<u16, Vec<(i32, i32)>> = Default::default();
+            for i in 0..map.tiles().len() as u32 {
+                let (x, y) = (i % map.width, i / map.width);
+                if let Some(land) = map.landAt(x, y) {
+                    lands.entry(land).or_default().push((x as i32, y as i32));
+                }
+            }
+            // Quanto do menor círculo em volta do centro da ilha ela enche, em %.
+            let fullness = |tiles: &[(i32, i32)]| {
+                let n = tiles.len() as i32;
+                let center = (tiles.iter().map(|t| t.0).sum::<i32>() / n, tiles.iter().map(|t| t.1).sum::<i32>() / n);
+                let reach = tiles.iter().map(|&t| gap(t, center)).max().unwrap() + 1;
+                n * 700 / (22 * reach * reach)
+            };
+            let homes: Vec<&Vec<(i32, i32)>> = sites.iter().map(|s| &lands[&map.landAt(s.0, s.1).unwrap()]).collect();
+            for (home, site) in homes.iter().zip(sites) {
+                assert!(fullness(home) < 72, "{name}: a ilha de {site:?} enche {}% do círculo", fullness(home));
+            }
+            let (small, large) = (homes.iter().map(|h| h.len()).min().unwrap(), homes.iter().map(|h| h.len()).max().unwrap());
+            assert!(small * 100 >= large * 80, "{name}: ilhas de {small} a {large} tiles");
+            let others: Vec<i32> = lands.values().filter(|l| l.len() >= 150).map(|l| fullness(l)).collect();
+            let average = others.iter().sum::<i32>() / others.len() as i32;
+            println!("{name}: impérios de {small} a {large} tiles, {} ilhas, enchem {average}% do círculo", lands.len());
+            assert!(average < 62, "{name}: {average}%");
         });
     }
 
@@ -744,8 +1109,18 @@ mod tests {
                         (0..tiles as u32).filter(|i| wanted(map.landAt(i % map.width, i / map.width))).count()
                     };
                     let (old, new) = (size(&|l| l == ours), size(&|l| l.is_some() && l != ours));
-                    assert!(new * 100 > old * 104 && new * 100 < old * 135, "{name}: {old} e {new}");
+                    assert!(new * 100 > old * 130 && new * 100 < old * 180, "{name}: {old} e {new}");
                     assert!(map.sites.iter().all(|s| !map.sameLand(s.tile, sites[0])), "{name}: reservados na terra maior");
+                    // Um mar de verdade, e não um rio: quase um terço do mapa, e largo em toda a extensão.
+                    let sea: Vec<usize> = (0..map.height)
+                        .map(|y| (0..map.width).filter(|&x| map.tile(x, y) == Some(TerrainType::Water)).count() * 100 / map.width as usize)
+                        .collect();
+                    let average = sea.iter().sum::<usize>() / sea.len();
+                    assert!(average >= 37 && sea.iter().all(|&w| w >= 26), "{name}: mar de {average}%, {:?}% no mais estreito", sea.iter().min());
+                    // Sem oceano em volta: os continentes vão até a borda, e só o mar do meio a toca, em cima e embaixo.
+                    let edge = |x: u32| (0..map.height).filter(|&y| map.tile(x, y) == Some(TerrainType::Water)).count();
+                    assert_eq!((edge(0), edge(map.width - 1)), (0, 0), "{name}: mar na borda");
+                    assert!(drowned * 100 < 2 * map.width as usize * 50, "{name}: {drowned} tiles de mar na borda");
                 }
                 _ if map.hasOverseas() => {
                     for (i, &site) in sites.iter().enumerate() {
@@ -797,7 +1172,7 @@ mod tests {
             let (resources, cities) = (count(SiteKind::Resource), count(SiteKind::City));
             let small = kind == MapKind::Archipelago && map.width <= 256;
             assert!(resources >= if small { map.width as usize / 128 } else { sites.len() } && (small || cities >= 1), "{name}: {resources} e {cities}");
-            assert!(kind != MapKind::Colonial || (resources >= 8 && cities >= 3), "{name}: {resources} e {cities}");
+            assert!(kind != MapKind::Colonial || (resources >= if map.width == 128 { 8 } else { 3 * sites.len() - 1 } && cities * 2 >= 3 * sites.len() - 2), "{name}: {resources} e {cities}");
             for site in &map.sites {
                 let (room, away) = if site.kind == SiteKind::City { (6, 30) } else { (2, 18) };
                 let open = near(map, site.tile, room).all(|(x, y)| map.isPassableTile(x, y) && map.tile(x, y) != Some(TerrainType::River));

@@ -1,29 +1,22 @@
 // Menu principal e suas telas, sala do multiplayer, pausa e mapa da campanha.
 
+import creditsText from "../../CREDITS.md?raw";
 import { CHART_COLORS } from "./climate";
+import { parseCredits } from "./credits";
 import { button, h } from "./dom";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
 import { install } from "./install";
 import { LESSON_GROUPS } from "./lessons";
 import logo from "./logo.svg";
 import battle from "./menu-battle.webm";
+import city from "./menu-city.webm";
+import fleet from "./menu-fleet.webm";
+import march from "./menu-march.webm";
 import { media } from "./media";
 import { net, quit } from "./platform";
 import { hint, touchScreen } from "./touch";
 import type { ByteRgb, Level, MapKind } from "./types";
 import studio from "./united-gamers.svg";
-
-/** Todos os autores de obras de terceiros, no rodapé do menu. Um teste confere com CREDITS.md quem fez as gravações. */
-const CREDITS = [
-  ["Música", "Kevin MacLeod (incompetech.com), CC BY 4.0."],
-  ["Sons, editados do Wikimedia Commons", "Work With Sounds (Torsten Nilsson, Technical Museum of Slovenia, " +
-    "Museum of Municipal Engineering, La Fonderie) e Gravity Sound, CC BY 4.0; Kerry Raymond (Wood chopping competition), " +
-    "CC BY-SA 3.0; aldor, alys, aradlaw, avphillips, cori, ezwa, gradha, Hü ., stephan, stilgar, " +
-    "United States Air Force Heritage of America Band e United States Navy Band, domínio público; Freesound Community e தகவலுழவன், CC0."],
-  ["Fontes", "Alegreya Sans (Huerta Tipográfica), Playfair Display SC (Claus Eggers Sørensen) e " +
-    "UnifrakturCook (j. 'mach' wust e Peter Wiegel), SIL OFL 1.1."],
-  ["Gráficos 3D", "Three.js (three.js authors), MIT."],
-];
 
 /** Quem assina os commits do repositório. Ao entrar alguém novo, acrescente o nome aqui, sem o e-mail: o jogo é público. */
 const PROGRAMMERS = ["Sergio Lisan"];
@@ -40,35 +33,103 @@ const UNKNOWN_COLOR: ByteRgb = [112, 102, 90];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Batalha gravada no próprio jogo, já desfocada no arquivo: um filtro em tempo real pesaria na placa de vídeo. */
+/** Cenas gravadas no próprio jogo, já desfocadas no arquivo: um filtro em tempo real pesaria na placa de vídeo. */
+const SCENES = [battle, city, march, fleet];
+/** Segundos da passagem de uma cena a outra, como em `.backdrop video` no CSS. */
+const BLEND = 1.2;
+/** Nos últimos segundos, cada arquivo já se funde com o próprio começo, para poder repetir sem corte. */
+const LOOP_BLEND = 1.2;
+
+/** As cenas se alternam atrás do menu. A seguinte só é baixada com a atual em andamento e, se faltar, a atual se repete. */
 function createBackdrop() {
-  const video = h("video.backdrop", { muted: true, loop: true, playsInline: true, preload: "auto", tabIndex: -1 });
-  video.ariaHidden = "true";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const screen = () => h("video", { muted: true, loop: true, playsInline: true, preload: "auto", tabIndex: -1 });
+  const root = h("div.backdrop", {}, screen(), screen());
+  root.ariaHidden = "true";
+  let [current, spare] = root.querySelectorAll("video");
+  // Cada abertura do jogo começa por uma cena, para não ser sempre a mesma que se vê.
+  let scene = Math.floor(Math.random() * SCENES.length);
   let shown = false;
-  const play = () => {
-    if (shown && !still && video.src) video.play().catch(() => {});
-  };
-  // Pelo blob, como na música, o vídeo repete igual no navegador e no protocolo `app://` do Electron.
-  void (async () => {
+  let loading = false;
+  let ready = false;
+  let fading = false;
+  /** Depois de uma falha, como a falta de internet, espera antes de tentar outra cena. */
+  let retryAt = 0;
+
+  /** Põe a próxima cena em `video`. Pelo blob, como na música, ela repete igual no navegador e no protocolo `app://` do Electron. */
+  async function load(video: HTMLVideoElement): Promise<boolean> {
+    const { url, type } = media(SCENES[scene]);
+    scene = (scene + 1) % SCENES.length;
+    loading = true;
     try {
-      const { url, type } = media(battle);
       const response = await fetch(url);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      video.src = URL.createObjectURL(new Blob([await response.blob()], { type }));
-      play();
+      const blob = new Blob([await response.blob()], { type });
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(blob);
+      return true;
     } catch (error) {
       console.warn("vídeo do menu indisponível", error);
+      return false;
+    } finally {
+      loading = false;
     }
+  }
+
+  const play = (video: HTMLVideoElement) => {
+    if (shown && !still && video.src) video.play().catch(() => {});
+  };
+
+  async function prepare(): Promise<void> {
+    if (loading || performance.now() < retryAt) return;
+    ready = await load(spare);
+    if (!ready) retryAt = performance.now() + 10_000;
+  }
+
+  /** Mostra a cena seguinte por cima da atual, que só sai quando a passagem termina. */
+  async function change(): Promise<void> {
+    fading = true;
+    try {
+      await spare.play();
+    } catch {
+      fading = false; // O navegador recusou ou o menu fechou: a atual continua.
+      return;
+    }
+    if (!shown) spare.pause();
+    [current, spare] = [spare, current];
+    ready = false;
+    current.className = "shown";
+    spare.className = "leaving";
+  }
+
+  function follow(this: HTMLVideoElement): void {
+    if (this !== current || !shown || still) return;
+    if (fading) {
+      if (spare.className !== "leaving" || current.currentTime < BLEND + 0.1) return;
+      spare.pause();
+      spare.className = "";
+      fading = false;
+    }
+    if (!ready) void prepare();
+    else if (current.currentTime > current.duration - LOOP_BLEND - BLEND - 0.3) void change();
+  }
+  for (const video of [current, spare]) video.addEventListener("timeupdate", follow);
+
+  current.addEventListener("loadeddata", () => current.classList.add("shown"), { once: true });
+  void (async () => {
+    // Sem a primeira, tenta as outras uma vez.
+    for (let i = 0; i < SCENES.length; i++) if (await load(current)) break;
+    play(current);
   })();
-  video.addEventListener("loadeddata", () => video.classList.add("loaded"));
   return {
-    video,
+    root,
     show(visible: boolean): void {
       shown = visible;
-      video.hidden = !visible;
-      if (visible) play();
-      else video.pause();
+      root.hidden = !visible;
+      for (const video of [current, spare]) {
+        if (!visible) video.pause();
+        else if (video.className) play(video);
+      }
     },
   };
 }
@@ -76,7 +137,7 @@ function createBackdrop() {
 export function createMenu(game: Game, ui: HTMLElement) {
   const backdrop = createBackdrop();
   const root = h("div.menu");
-  ui.append(backdrop.video, root);
+  ui.append(backdrop.root, root);
   let page = "";
   install.onChange(() => game.uiVersion++);
   let key = "";
@@ -102,6 +163,10 @@ export function createMenu(game: Game, ui: HTMLElement) {
       typeof value === "string" ? h("strong", {}, value) : value,
       Object.assign(act("›", change(() => step(1))), { ariaLabel: `${label}: próxima` }),
     );
+
+  /** Agrupamento com moldura e o nome do que se escolhe nele. */
+  const panel = (title: string, ...children: Parameters<typeof h>[2][]) =>
+    h("fieldset.panel", {}, h("legend", {}, title), ...children);
 
   const colorOf = (index: number) => `rgb(${(game.data.nations[index]?.primaryColorRgb ?? UNKNOWN_COLOR).join(" ")})`;
 
@@ -185,12 +250,11 @@ export function createMenu(game: Game, ui: HTMLElement) {
         act("Tutorial", () => game.openPage("tutorial")),
         act("Conquista do Mundo", () => game.openConquest()),
         act("Jogar em Rede", () => game.openPage("net")),
-        // Na mesma linha, para os créditos do rodapé não saírem da tela.
-        h("div.pair", {}, act("Opções", () => game.openPage("options")), act("Sobre", () => game.openPage("about"))),
+        act("Opções", () => game.openPage("options")),
+        h("div.pair", {}, act("Sobre", () => game.openPage("about")), act("Créditos", () => game.openPage("credits"))),
         install.way && act("Instalar no aparelho", () => (install.way === "prompt" ? install.ask() : game.openPage("install"))),
         quit && act("Sair", quit),
       ),
-      h("footer", {}, ...CREDITS.map(([work, authors]) => h("p", {}, h("strong", {}, `${work}: `), authors))),
     );
 
   function tutorial(): HTMLElement {
@@ -224,8 +288,8 @@ export function createMenu(game: Game, ui: HTMLElement) {
     return [drawn.player ? RANDOM : setup.player, ...rivals];
   };
 
-  /** Escolha dos impérios, que nunca se repetem. `count` é a linha com o número de oponentes. */
-  function empires(rival: string, chosen: number[], count?: HTMLElement): (HTMLElement | undefined)[] {
+  /** Escolha dos impérios, que nunca se repetem. `count` são as linhas com o número de oponentes, se ele puder mudar. */
+  function empires(chosen: number[], count?: HTMLElement): HTMLElement[] {
     const options = [RANDOM, ...alphabetical()];
     const choose = (side: number) => (index: number) => {
       const { setup, drawn } = game;
@@ -243,9 +307,9 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("p.note.bonus", {}, chosen[i] === RANDOM ? "Sorteada quando a partida começar." : `${game.data.nations[chosen[i]].summary}.`),
     ];
     // Com vários rivais, só as listas, para todos caberem na tela.
-    const rivals = chosen.length === 2 ? side(rival, 1) : [h("div.rivals", {}, ...chosen.slice(1).map((nation, i) =>
-      nationList(`${rival} ${i + 1}`, options, nation, others(i + 1), choose(i + 1))))];
-    return [...side("Você", 0), count, ...rivals];
+    const rivals = chosen.length === 2 ? side(count ? "Rival" : "Civilização", 1) : [h("div.rivals", {}, ...chosen.slice(1).map((nation, i) =>
+      nationList(`Rival ${i + 1}`, options, nation, others(i + 1), choose(i + 1))))];
+    return [panel("Seu império", ...side("Civilização", 0)), panel(count ? "Oponentes" : "Oponente", count, ...rivals)];
   }
 
   /** Quantos oponentes enfrentar, até o que o mapa comporta. */
@@ -253,7 +317,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
     const { opponents: chosen, maxOpponents: most, data, setup } = game;
     const size = data.mapSizes.find((s) => s.id === setup.size)!.label.toLowerCase();
     return h("div.opponents", {},
-      stepper("Oponentes", `${chosen}`, (by) => void (setup.opponents = cycle(chosen - 1, by, most) + 1)),
+      stepper("Quantidade", `${chosen}`, (by) => void (setup.opponents = cycle(chosen - 1, by, most) + 1)),
       h("p.note", {}, `Até ${most} no mapa ${size}. ${chosen > 1 ? "Todos lutam contra todos." : ""}`),
     );
   }
@@ -279,7 +343,11 @@ export function createMenu(game: Game, ui: HTMLElement) {
       // Já mostra um da lista, e não um mapa que não está nela.
       const current = game.savedMaps.some((m) => mapKey(m) === mapKey(setup));
       if (!current && game.savedMaps.length) useMap(game.savedMaps[0]);
-    } else setup.map = lastMap[tab];
+    } else {
+      setup.map = lastMap[tab];
+      // Um mapa salvo antigo pode ter deixado as ilhas redondas.
+      setup.options.coasts = true;
+    }
   }
 
   function useMap({ map, size, seed, options, opponents }: SavedMap): void {
@@ -327,43 +395,54 @@ export function createMenu(game: Game, ui: HTMLElement) {
     const savedList = game.savedMaps.map((m) => h("div.saved", {},
       act(data.maps.find((d) => d.id === m.map)?.label ?? m.map, change(() => useMap(m)), { active: mapKey(m) === mapKey(setup), note: describe(m) }),
       Object.assign(act("×", () => game.toggleSavedMap(m)), { ariaLabel: `Tirar ${describe(m)} dos salvos`, title: "Tirar dos salvos" })));
-    const list = tab === "saved" ? savedList : chooseMap(tab === "preset");
-    return h("section", {},
-        h("h2", {}, "O campo de batalha"),
-        h("div.tabs", {}, ...tabs.map(([id, label]) => act(label, change(() => openTab(id)), { active: id === tab }))),
-        tab === "saved" && !savedList.length
-          ? h("p.note.empty", {}, "Nenhum mapa salvo ainda. Gostou de um mapa aleatório? Salve-o aqui, na aba Aleatórios, ou na pausa da partida.")
-          : h("div.chart", {}, h("figure", {}, mapChart(chosen)), h(`div.maps${tab === "saved" ? ".many" : ""}`, {}, ...list)),
-        h("p.note", {}, data.maps.find((m) => m.id === setup.map)!.summary),
-        tab !== "saved" && h("div.sizes", {}, ...data.mapSizes.map((s) =>
-          act(s.label, change(() => (setup.size = s.id)), { active: s.id === setup.size, note: `${s.tiles} × ${s.tiles}` }))),
-        tab === "preset" && h("p.note", {}, "Sempre o mesmo mapa: as capitais, as matas e as montanhas ficam nos mesmos lugares."),
-        tab === "random" && h("div.pair", {},
-          act("Sortear outro", change(() => (setup.seed = 1 + Math.floor(Math.random() * 99_999))), { note: `Semente ${setup.seed}` }),
-          act(isSaved ? "Mapa salvo" : "Salvar mapa", () => game.toggleSavedMap(saved), { active: isSaved, note: isSaved ? "Tirar dos salvos" : "Para jogar nele de novo" })),
-        tab === "random" && act(`Opções avançadas ${game.advanced ? "▴" : "▾"}`, change(() => (game.advanced = !game.advanced))),
-        tab === "random" && game.advanced && mapOptions(),
+    const summary = h("p.note", {}, data.maps.find((m) => m.id === setup.map)!.summary);
+    return h("section.battlefield", {},
+      h("h2", {}, "O campo de batalha"),
+      panel("Tipo de mapa", h("div.tabs", {}, ...tabs.map(([id, label]) => act(label, change(() => openTab(id)), { active: id === tab })))),
+      tab === "saved" && !savedList.length
+        ? panel("Mapas salvos",
+          h("p.note.empty", {}, "Nenhum mapa salvo ainda. Gostou de um mapa aleatório? Salve-o aqui, na aba Aleatórios, ou na pausa da partida."))
+        : h("div.field", {},
+          panel("Prévia",
+            h("figure", {}, mapChart(chosen)),
+            summary,
+            tab === "preset" && h("p.note", {}, "Sempre o mesmo mapa: as capitais, as matas e as montanhas ficam nos mesmos lugares."),
+            tab === "random" && h("div.pair", {},
+              act("Sortear outro", change(() => (setup.seed = 1 + Math.floor(Math.random() * 99_999))), { note: `Semente ${setup.seed}` }),
+              act(isSaved ? "Mapa salvo" : "Salvar mapa", () => game.toggleSavedMap(saved), { active: isSaved, note: isSaved ? "Tirar dos salvos" : "Para jogar de novo" })),
+          ),
+          h("div.choices", {},
+            tab === "saved"
+              ? panel("Mapas salvos", h("div.maps.many", {}, ...savedList))
+              : panel(tab === "preset" ? "Mapa" : "Terreno", h("div.maps", {}, ...chooseMap(tab === "preset"))),
+            tab !== "saved" && panel("Tamanho", h("div.sizes", {}, ...data.mapSizes.map((s) =>
+              act(s.label, change(() => (setup.size = s.id)), { active: s.id === setup.size, note: `${s.tiles} × ${s.tiles}` })))),
+            tab === "random" && panel("Recursos e mar",
+              act(`Opções avançadas ${game.advanced ? "▴" : "▾"}`, change(() => (game.advanced = !game.advanced))),
+              game.advanced && mapOptions()),
+          ),
+        ),
     );
   }
 
   function newMatch(): HTMLElement {
     const { setup, data } = game;
-    const difficulty = data.difficulties.findIndex((d) => d.id === setup.ai);
     game.settleRivals();
     const chosen = sides(game.opponents);
     return h("div.card.paper.playbill", {},
       h("header", {}, h("h1", {}, "Nova Partida")),
       h("section", {},
         h("h2", {}, "Os impérios"),
-        ...empires("Rival", chosen, opponents()),
-        stepper("Dificuldade", data.difficulties[difficulty].label, (by) => {
-          setup.ai = data.difficulties[cycle(difficulty, by, data.difficulties.length)].id;
-        }),
-        act("Iniciar partida", () => game.startMatch(), { primary: true }),
-        game.hasSave && act("Carregar partida salva", () => game.load(), { hotkey: "F9" }),
-        back(),
+        ...empires(chosen, opponents()),
+        panel("Dificuldade", h("div.tabs.levels", {}, ...data.difficulties.map((d) =>
+          act(d.label, change(() => (setup.ai = d.id)), { active: d.id === setup.ai })))),
       ),
       battlefield(chosen),
+      h("footer", {},
+        back(),
+        game.hasSave && act("Carregar partida salva", () => game.load(), { hotkey: "F9" }),
+        act("Iniciar partida", () => game.startMatch(), { primary: true }),
+      ),
     );
   }
 
@@ -402,14 +481,15 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("header", {}, h("h1", {}, "Jogar em Rede")),
       h("section", {},
         h("h2", {}, "Criar uma partida"),
-        ...empires("Oponente", chosen),
+        ...empires(chosen),
         act("Hospedar", () => game.hostMatch(), { primary: true }),
         h("h2", {}, "Entrar numa partida"),
-        h("p.note", {}, "Quem hospeda escolhe os impérios e o mapa. Informe o endereço dele."),
-        h("div.net", {}, address, act("Conectar", () => game.joinMatch(), { primary: true })),
-        back(),
+        panel("Endereço do anfitrião",
+          h("p.note", {}, "Quem hospeda escolhe os impérios e o mapa."),
+          h("div.net", {}, address, act("Conectar", () => game.joinMatch(), { primary: true }))),
       ),
       battlefield(chosen),
+      h("footer", {}, back()),
     );
   }
 
@@ -471,6 +551,26 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("ul", {}, ...PROGRAMMERS.map((name) => h("li", {}, name))),
       h("p.note", {}, `Código aberto, sob a licença MIT, em ${REPOSITORY}`),
       back(),
+    );
+
+  /** Link que abre no navegador, fora do jogo. */
+  const external = (text: string, url?: string) =>
+    url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text) : text;
+
+  /** As licenças pedem autor, link, licença e aviso do que foi modificado. */
+  const credits = () =>
+    h("div.card.paper.credits", {},
+      h("h1", {}, "Créditos"),
+      h("p.note", {}, "As músicas e os sons foram editados para o jogo: cortes, volume, mistura e conversão de formato. " +
+        "O som da Madeireira continua sob a CC BY-SA 3.0."),
+      ...parseCredits(creditsText).map(({ title, credits }) => h("section", {},
+        h("h2", {}, title),
+        ...credits.map(({ author, license, licenseUrl, works }) => h("div", {},
+          h("h3", {}, author, h("small", {}, external(license, licenseUrl))),
+          h("ul", {}, ...works.map((w) => h("li", {}, external(w.title, w.url)))),
+        )),
+      )),
+      h("footer", {}, back()),
     );
 
   const lobby = () =>
@@ -566,7 +666,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, net: network, options, install: installSteps, about };
+      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, net: network, options, install: installSteps, about, credits };
       const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");

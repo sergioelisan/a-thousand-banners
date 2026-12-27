@@ -96,5 +96,42 @@
             id: "great_zimbabwe", name: "Grande Zimbábue", people: "Xonas", native: false,
             boon: (income: [(Metal, 15), (Wealth, 10)]),
         ),
+        // Outros povos originários, que só aparecem no Colonial.
+        (
+            id: "tenochtitlan", name: "Tenochtitlán", people: "Mexicas", native: true, colonialOnly: true,
+            boon: (income: [(Food, 15), (Wealth, 15)]),
+        ),
+        (
+            id: "chan_chan", name: "Chan Chan", people: "Chimus", native: true, colonialOnly: true,
+            boon: (income: [(Metal, 15), (Wealth, 10)]),
+        ),
+        (
+            id: "cusco", name: "Cusco", people: "Quéchuas", native: true, colonialOnly: true,
+            boon: (income: [(Food, 15)], buildSpeedPct: 10),
+        ),
+        (
+            id: "tzintzuntzan", name: "Tzintzuntzan", people: "Purépechas", native: true, colonialOnly: true,
+            boon: (income: [(Metal, 20)], troops: [(class: Archer, attackPct: 5)]),
+        ),
+        (
+            id: "dani_baa", name: "Dani Baá", people: "Zapotecas", native: true, colonialOnly: true,
+            boon: (income: [(Knowledge, 15)], techDiscountPct: 5),
+        ),
+        (
+            id: "tiwanaku", name: "Tiwanaku", people: "Aimarás", native: true, colonialOnly: true,
+            boon: (income: [(Food, 20), (Knowledge, 8)]),
+        ),
+        (
+            id: "hochelaga", name: "Hochelaga", people: "Iroqueses do São Lourenço", native: true, colonialOnly: true,
+            boon: (income: [(Wood, 20)], gather: [(Wood, 5)]),
+        ),
+        (
+            id: "xaragua", name: "Xaraguá", people: "Taínos", native: true, colonialOnly: true,
+            boon: (income: [(Food, 15), (Wood, 10)]),
+        ),
+        (
+            id: "etzanoa", name: "Etzanoa", people: "Wichitas", native: true, colonialOnly: true,
+            boon: (income: [(Food, 20)], troops: [(class: Cavalry, hpPct: 5)]),
+        ),
     ],
 )

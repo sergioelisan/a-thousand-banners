@@ -85,7 +85,7 @@ impl MapKind {
             Self::Desert => "Areia, cactos e palmeiras. A madeira é escassa: os oásis valem uma guerra.",
             Self::Tundra => "Solo sob a neve, lagos gelados e pinheiros brancos entre montanhas.",
             Self::Tropical => "Mata fechada e rios por toda parte. As tropas atravessam os rios a pé, mas devagar.",
-            Self::Colonial => "Os impérios dividem uma terra. Do outro lado do mar há outra, maior. Com um Estaleiro, as tropas chegam lá.",
+            Self::Colonial => "Dois continentes e um mar no meio. Os impérios dividem o menor; o maior tem cidades independentes e recursos exclusivos de sobra. Com um Estaleiro, as tropas chegam lá.",
         }
     }
 }
@@ -110,6 +110,8 @@ pub struct MapOptions {
     pub ocean: bool,
     /// Cada império na própria ilha.
     pub islands: bool,
+    /// As ilhas com contornos de ilhas de verdade. Sem isto são redondas, como nos mapas salvos até dez/2026.
+    pub coasts: bool,
 }
 
 impl MapOptions {

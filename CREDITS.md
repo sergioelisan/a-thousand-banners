@@ -4,7 +4,7 @@ Obras de terceiros incluídas no jogo.
 
 ## Música
 
-Todas as faixas são de Kevin MacLeod ([incompetech.com](https://incompetech.com)), sob a licença [Creative Commons Atribuição 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), que permite distribuí-las com o jogo desde que o autor seja creditado. O rodapé do menu principal mostra todos os créditos. Elas não estão sob a licença MIT do código.
+Todas as faixas são de Kevin MacLeod ([incompetech.com](https://incompetech.com)), sob a licença [Creative Commons Atribuição 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), que permite distribuí-las com o jogo desde que o autor seja creditado. A tela Créditos do menu principal é montada a partir deste arquivo. Elas não estão sob a licença MIT do código.
 
 Modificações: volume nivelado (com limitador em Ishikari Lore), silêncio nas pontas de Dark Times, Full On e Lost Time cortado, metadados removidos e conversão de MP3 para Opus a 96 kbit/s. Baixadas em 25 de dezembro de 2026; os arquivos ficam em `web/src/music/`.
 
@@ -63,7 +63,7 @@ Modificações em todos: corte de 3 a 5 segundos, entrada e saída suaves, volum
 |---|---|---|
 | [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) | Huerta Tipográfica | SIL Open Font License 1.1 |
 | [Playfair Display SC](https://github.com/clauseggers/Playfair-Display) | Claus Eggers Sørensen | SIL Open Font License 1.1 |
-| UnifrakturCook | j. 'mach' wust e Peter Wiegel | SIL Open Font License 1.1 |
+| [UnifrakturCook](https://unifraktur.sourceforge.net) | j. 'mach' wust e Peter Wiegel | SIL Open Font License 1.1 |
 | [Three.js](https://threejs.org) | three.js authors | MIT |
 
 ## Sons das tropas
@@ -80,13 +80,13 @@ Modificações em todos: corte de até 2 segundos, entrada e saída suaves, volu
 | [Creaky wooden casket](https://commons.wikimedia.org/wiki/File:Creaky_wooden_casket.ogg) | stephan | domínio público | `siege-select-1.opus`, `siege-order-1.opus`, `supply-select-1.opus`, `supply-order-1.opus` |
 | [Deep twang of loose bow string](https://commons.wikimedia.org/wiki/File:Deep_twang_of_loose_bow_string.ogg) | stephan | domínio público | `archer-select-1.opus`, `archer-select-2.opus`, `archer-attack-1.opus`, `archer-attack-2.opus`, `archer-attack-3.opus`, `elephant-siege-attack-1.opus`, `siege-attack-1.opus`, `siege-attack-2.opus` |
 | [Dropping rocks on ground (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Dropping_rocks_on_ground_%28Gravity_Sound%29.wav) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `siege-attack-1.opus`, `siege-attack-2.opus`, `air-attack-1.opus` |
-| [Elephant voice - trumpeting](https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg) | தகவலுழவன் | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | `elephant-select-1.opus`, `elephant-order-1.opus`, `elephant-cavalry-attack-1.opus`, `elephant-cavalry-attack-2.opus`, `elephant-siege-attack-1.opus` |
+| [Elephant voice - trumpeting](https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg) | தகவலுழவன் | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.en) | `elephant-select-1.opus`, `elephant-order-1.opus`, `elephant-cavalry-attack-1.opus`, `elephant-cavalry-attack-2.opus`, `elephant-siege-attack-1.opus` |
 | [Gunshots 8](https://commons.wikimedia.org/wiki/File:Gunshots_8.ogg) | aradlaw | domínio público | `naval-attack-1.opus`, `naval-attack-2.opus`, `naval-attack-3.opus` |
 | [Horse chase (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Horse_chase_%28Gravity_Sound%29.wav) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `cavalry-order-2.opus`, `cavalry-attack-1.opus`, `cavalry-attack-2.opus`, `cavalry-attack-3.opus` |
 | [Jubilant Fanfare](https://commons.wikimedia.org/wiki/File:Jubilant_Fanfare.mp3) | United States Navy Band | domínio público | `leader-select-1.opus`, `leader-order-1.opus` |
 | [Metal Jingle (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Metal_Jingle_%28Gravity_Sound%29.mp3) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `infantry-select-1.opus`, `infantry-select-2.opus`, `infantry-order-1.opus`, `infantry-order-2.opus` |
 | [Run on Gravel (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Run_on_Gravel_%28Gravity_Sound%29.mp3) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `archer-order-1.opus` |
-| [Six Horses Galloping By](https://commons.wikimedia.org/wiki/File:Six_Horses_Galloping_By.ogg) | Freesound Community | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | `cavalry-order-1.opus` |
+| [Six Horses Galloping By](https://commons.wikimedia.org/wiki/File:Six_Horses_Galloping_By.ogg) | Freesound Community | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.en) | `cavalry-order-1.opus` |
 | [Stab (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Stab_%28Gravity_Sound%29.mp3) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `archer-attack-1.opus`, `archer-attack-2.opus`, `archer-attack-3.opus` |
 | [Steam engine](https://commons.wikimedia.org/wiki/File:Steam_engine.ogg) | aradlaw | domínio público | `air-select-1.opus`, `air-order-1.opus` |
 | [Step in Gravel (Gravity Sound)](https://commons.wikimedia.org/wiki/File:Step_in_Gravel_%28Gravity_Sound%29.mp3) | Gravity Sound | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `citizen-select-1.opus`, `citizen-order-1.opus` |

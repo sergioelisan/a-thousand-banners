@@ -44,12 +44,3 @@ test("toda unidade tem som de seleção, ordem e combate, e todo som tem origem 
   const credits = await read("../../CREDITS.md");
   for (const file of files) assert.ok(credits.includes(`\`${file}\``), `${file} sem crédito`);
 });
-
-test("o rodapé do menu credita os autores dos sons das tropas", async () => {
-  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-  const menu = (await read("../src/menu.ts")).replace(/" \+\s*"/g, "");
-  const table = (await read("../../CREDITS.md")).split("## Sons das tropas")[1].split("\n## ")[0];
-  const authors = new Set([...table.matchAll(/^\| \[[^\n]+?\) \| ([^|]+) \|/gm)].flatMap((m) => m[1].split(" / ")));
-  assert.ok(authors.size > 8, "autores não encontrados");
-  for (const author of authors) assert.ok(menu.includes(author), `${author} sem crédito no menu`);
-});

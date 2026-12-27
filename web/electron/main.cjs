@@ -1,6 +1,6 @@
 // Aplicativo desktop: janela, saves em disco e a conexão TCP do multiplayer.
 
-const { app, BrowserWindow, ipcMain, net: http, protocol } = require("electron");
+const { app, BrowserWindow, ipcMain, net: http, protocol, shell } = require("electron");
 const fs = require("node:fs/promises");
 const net = require("node:net");
 const os = require("node:os");
@@ -144,7 +144,11 @@ app.whenReady().then(async () => {
     },
   });
   if (app.isPackaged) window.removeMenu();
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // Os links dos créditos abrem no navegador do sistema, nunca numa janela do jogo.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
   window.on("closed", closeNet);
   await window.loadURL(process.env.ROE_DEV_URL ?? "app://game/index.html");
   if (SCREENSHOT) await capture(window);

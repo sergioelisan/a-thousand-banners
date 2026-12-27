@@ -31,7 +31,7 @@ export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
 /** Telas do menu principal, com `mode` em `menu`. `options` também abre na pausa. */
-export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "net" | "options" | "install" | "about";
+export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "net" | "options" | "install" | "about" | "credits";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "age" | "victory";
@@ -67,19 +67,20 @@ function savedLessons(): Set<string> {
 /** As abas do campo de batalha, em Nova Partida. */
 export type MapTab = "preset" | "random" | "saved";
 
-export const DEFAULT_OPTIONS: MapOptions = { water: "Normal", wood: "Normal", iron: "Normal", ocean: false, islands: false };
+export const DEFAULT_OPTIONS: MapOptions = { water: "Normal", wood: "Normal", iron: "Normal", ocean: false, islands: false, coasts: true };
 
 /** Um mapa aleatório que o jogador guardou. É a receita, não o terreno: o gerador refaz o mesmo mapa. */
 export interface SavedMap { map: MapKind; size: MapSize; seed: number; options: MapOptions; opponents: number }
 
 /** O que distingue um mapa guardado de outro. O número de oponentes muda só o entorno das capitais. */
 export const mapKey = ({ map, size, seed, options: o }: Omit<SavedMap, "opponents">) =>
-  [map, size, seed, o.water, o.wood, o.iron, o.ocean, o.islands].join(":");
+  [map, size, seed, o.water, o.wood, o.iron, o.ocean, o.islands && (o.coasts ? "coasts" : "round")].join(":");
 
 function savedMaps(): SavedMap[] {
   try {
     return (JSON.parse(localStorage.getItem(MAPS_KEY) ?? "[]") as SavedMap[])
-      .map((m) => ({ ...m, options: { ...DEFAULT_OPTIONS, ...m.options } }));
+      // Os mais antigos não dizem como são as ilhas: elas continuam redondas.
+      .map((m) => ({ ...m, options: { ...DEFAULT_OPTIONS, coasts: false, ...(m.options as Partial<MapOptions>) } }));
   } catch {
     return [];
   }
@@ -259,6 +260,7 @@ export class Game {
     const fresh = new Game(old.sim);
     // As escolhas do menu que ainda não existiam ficam com o valor inicial.
     const [setup, drawn] = [{ ...fresh.setup, ...old.setup }, { ...fresh.drawn, ...old.drawn }];
+    setup.options = { ...fresh.setup.options, ...setup.options };
     const game = Object.assign(fresh, old, { setup, drawn });
     if (game.net) game.listenNet();
     if (game.map) game.map = { ...game.map, climate: game.map.climate ?? "Temperate", relief: buildRelief(game.map) };

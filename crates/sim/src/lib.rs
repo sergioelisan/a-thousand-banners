@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod campaign;
 pub mod city;
+mod coasts;
 pub mod combat;
 pub mod command;
 pub mod data;

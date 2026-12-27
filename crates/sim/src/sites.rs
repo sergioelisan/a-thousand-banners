@@ -132,6 +132,9 @@ pub struct FreeCityDef {
     pub people: String,
     /// De um povo originário das Américas: as do mapa Colonial.
     pub native: bool,
+    /// Só aparece no Colonial.
+    #[serde(default)]
+    pub colonialOnly: bool,
     pub boon: Boon,
 }
 
@@ -373,7 +376,7 @@ impl SimWorld {
         let colonial = self.map.plan.as_ref().is_some_and(|p| p.kind == MapKind::Colonial);
         (0u64..)
             .zip(&self.data.sites.cities)
-            .filter(|(_, c)| !used.contains(&c.id) && (c.native || !colonial))
+            .filter(|(_, c)| !used.contains(&c.id) && if colonial { c.native } else { !c.colonialOnly })
             .min_by_key(|(i, _)| mix(hash, *i))
             .map(|(_, c)| c.id.clone())
     }
@@ -849,7 +852,7 @@ mod tests {
     #[test]
     fn presetMapsPlaceTheirSites() {
         for kind in MapKind::PRESETS {
-            for (size, players) in [(MapSize::Small, 2), (MapSize::Medium, 6)] {
+            for (size, players) in [(MapSize::Small, 2), (MapSize::Medium, 6), (MapSize::Huge, 2)] {
                 let build = |seed| {
                     let n = size.tiles();
                     let capitals = startSites(kind, n, n, seed, players);
@@ -923,7 +926,7 @@ mod tests {
         for kind in ResourceKind::ALL {
             assert!(data.sites.resources.iter().any(|r| r.boon.incomeOf(kind) > 0), "{kind:?}");
         }
-        // No Colonial cabem até cinco cidades, só de povos originários.
-        assert!(data.sites.cities.iter().filter(|c| c.native).count() >= 5);
+        // O Colonial imenso tem quinze cidades, só de povos originários.
+        assert!(data.sites.cities.iter().filter(|c| c.native).count() >= 15);
     }
 }

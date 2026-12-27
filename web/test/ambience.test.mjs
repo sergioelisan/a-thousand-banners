@@ -14,12 +14,3 @@ test("toda construção tem o seu som, e todo som tem origem e licença registra
   const credits = await read("../../CREDITS.md");
   for (const file of files) assert.ok(credits.includes(`\`${file}\``), `${file} sem crédito`);
 });
-
-test("o rodapé do menu credita todos os autores das gravações", async () => {
-  // Junta os textos partidos em várias linhas do código.
-  const menu = (await read("../src/menu.ts")).replace(/" \+\s*"/g, "");
-  const sounds = (await read("../../CREDITS.md")).split("## Sons das construções")[1].split("\n## ")[0];
-  const authors = new Set([...sounds.matchAll(/\]\(https:\/\/commons[^)]*\), (.+?), (?:\[CC|domínio)/g)].flatMap((m) => m[1].split(" / ")));
-  assert.ok(authors.size > 10, "autores não encontrados");
-  for (const author of ["Kevin MacLeod", ...authors]) assert.ok(menu.includes(author), `${author} sem crédito no menu`);
-});

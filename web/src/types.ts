@@ -14,7 +14,9 @@ export type Climate = "Temperate" | "Desert" | "Snow" | "Tropical";
 /** Quanto de algo o mapa tem. */
 export type Level = "Low" | "Normal" | "High";
 /** Opções avançadas dos mapas aleatórios; os pré-definidos as ignoram. */
-export interface MapOptions { water: Level; wood: Level; iron: Level; ocean: boolean; islands: boolean }
+export interface MapOptions { water: Level; wood: Level; iron: Level; ocean: boolean; islands: boolean;
+  /** As ilhas têm contornos de ilhas de verdade; sem isto, são redondas, como nos mapas salvos até dez/2026. */
+  coasts: boolean }
 /** De onde um mapa veio: o mesmo plano dá sempre o mesmo mapa. `side` é o lado dele, em tiles. */
 export interface MapPlan { kind: MapKind; side: number; seed: number; options: MapOptions }
 export type MapSize = "Small" | "Medium" | "Large" | "Huge";
