@@ -109,4 +109,6 @@ pub enum Command {
     /// Manda os Mercadores de `units` explorarem um recurso exclusivo ou se assentarem numa cidade
     /// independente. As tropas do grupo vão junto e, se a cidade tiver defensores, os atacam.
     Settle { owner: PlayerId, units: Vec<UnitId>, site: SiteId },
+    /// Muda a alíquota dos impostos, em %, até o teto das pesquisas do Parlamento. Sem um em funcionamento, não faz nada.
+    SetTax { owner: PlayerId, rate: u8 },
 }

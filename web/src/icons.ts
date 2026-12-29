@@ -266,7 +266,7 @@ const DRAWINGS: Record<string, string> = {
     path("M3 18.500 4 7l4.500 4L12 4l3.500 7L20 7l1 11.500z", BRASS) + path("M3 18.500h18v2.500H3z", BRICK) + circle(4, 6.500, 1.300, NAVY) + circle(12, 3.500, 1.300, NAVY) + circle(20, 6.500, 1.300, NAVY),
   civ_3: // Feudalismo
     path("M2 21.500c4-4 16-4 20 0z", "#8aa65a") + path("M7 18V8h2V6h2v2h2V6h2v2h2v10z", STONE) + path("M10.500 18v-3.500a1.500 1.500 0 0 1 3 0V18z", INK) + path("M12 6V1.500l4 1.300-4 1.400", BRICK),
-  civ_4: // Monarquia Absoluta
+  civ_4: // Estado Centralizado
     path("M6 21.500V9h12v12.500z", BRICK) + path("M4 21.500V14h3v7.500zM17 21.500V14h3v7.500z", WOOD) + path("M7.500 8 7 2.500l2.700 2.200L12 1.500l2.300 3.200L17 2.500 16.500 8z", BRASS) + path("M8 15h8v3H8z", BRASS),
   civ_5: // Nacionalismo
     path("M5 22V2.500", "none", 2) + path("M5 3.500c5-2.500 9 2.500 15.500 0v10c-6.500 2.500-10.500-2.500-15.500 0z", NAVY) + path("M12.500 5.500l1 2.200 2.300.200-1.700 1.600.500 2.300-2.100-1.200-2.100 1.200.500-2.300-1.700-1.600 2.300-.200z", PAPER, 0.700),
@@ -291,6 +291,38 @@ const DRAWINGS: Record<string, string> = {
     path("M13 2.500 17.500 5 12 14 7.500 11.500z", BRASS) + path("M12 1.500l6.500 3.700", "none", 2) + path("M16 9c4 3 3.500 9-1 11", "none", 1.800) + path("M5 21.500h14", "none", 2.200) + path("M5 17h8", "none", 1.800) + circle(9, 14.500, 1, "#d9782b"),
   sci_5: // Eletricidade
     path("M12 2c5 0 7 3.500 7 6.500 0 3.500-3 4.500-3.500 8h-7C8 13 5 12 5 8.500 5 5.500 7 2 12 2z", "#f6dc7a") + path("M8.800 16.500h6.400V20l-1.700 2h-3L8.800 20z", STEEL) + path("M13 5l-3 5h4l-3 5", "#d9782b", 1.300),
+
+  // Leis e impostos, do Parlamento
+  law_despotism: // coroa de ferro sobre um punho
+    path("M8 21.500v-6L6.500 12V9.500c0-1.500 2-1.500 2 0 0-2 2.300-2 2.300 0 0-2 2.400-2 2.400 0 0-1.700 2.300-1.700 2.300 0V14l-1.500 2.500v5z", SKIN) + path("M7 19h8.500v2.500H7z", BRICK) + path("M5 7 4.500 1.500 8 4l3.500-3L15 4l3.500-2.500L18 7z", STEEL),
+  law_democracy: // urna com cédula
+    path("M3.500 11h17v10.500h-17z", WOOD) + path("M2.500 9h19v2.500h-19z", BRASS) + path("M8 10.200V2h8v8.200z", PAPER) + path("M9.800 5.500l1.700 2 3-3.500", "none", 1.600) + path("M7 10.200h10", "none", 1.800) + circle(12, 16.500, 2.200, PAPER),
+  law_monarchy: // coroa
+    path("M3 18 2 6l5.500 5L12 3l4.500 8L22 6l-1 12z", BRASS) + path("M3 18h18v3.500H3z", BRICK) + circle(2.300, 5.500, 1.200, PAPER) + circle(12, 2.800, 1.300, PAPER) + circle(21.700, 5.500, 1.200, PAPER) + circle(12, 14.500, 1.500, NAVY),
+  law_republic: // fasces
+    path("M8 3h8v18.500H8z", WOOD) + path("M10 3v18.500M12 3v18.500M14 3v18.500", "none", 0.700) + path("M7.300 6h9.400v2H7.300zM7.300 12h9.400v2H7.300zM7.300 18h9.400v2H7.300z", BRICK) + path("M16 4.500c4-1.500 6 1 6 4s-2 5.500-6 4z", STEEL),
+  law_theocracy: // sol sobre um altar
+    path("M4 21.500V18h16v3.500zM6 18v-3h12v3z", STONE) + circle(12, 8, 3.800, "#f6dc7a") + path("M12 1v1.800M12 13.200v1M5 8h1.800M17.200 8H19M7 3l1.300 1.300M15.700 11.700 17 13M17 3l-1.300 1.300M8.300 11.700 7 13", BRASS, 1.500),
+  law_charter: // carta com lacre
+    path("M5 2.500h14v16H5z", PAPER) + path("M3.500 2.500h17M3.500 18.500h17", "none", 2.200) + hatch("M7.500 6h9M7.500 8.500h9M7.500 11h9M7.500 13.500h4") + circle(15.500, 17, 3, BRICK) + path("M14 19.500 13.500 23l2-1 2 1-.500-3.500", BRICK),
+  law_protection: // escudo com engrenagem
+    path("M12 1.500 21 4.500v7c0 5.500-4.500 9-9 11-4.500-2-9-5.500-9-11v-7z", NAVY) + circle(12, 11.500, 4.200, STEEL) + path("M12 5.800v2M12 15.200v2M6.300 11.500h2M15.700 11.500h2M8 7.500l1.400 1.400M14.600 14.100 16 15.500M8 15.500l1.400-1.400M14.600 8.900 16 7.500", "none", 2) + circle(12, 11.500, 1.500, PAPER),
+  law_free_trade: // navio e moeda
+    path("M2 15h15c-.500 4-2.500 6-5 6H7c-2.500 0-4.500-2-5-6z", WOOD) + path("M9 15V2", "none", 1.500) + path("M9 3c5 1.500 6 6 5.500 9.500H9zM8 5C4.500 6.500 3.500 9.500 3.500 12.500H8z", PAPER) + circle(18.500, 8, 4, BRASS) + path("M18.500 5.800v4.400", "none", 1.300),
+  law_communism: // engrenagem e espiga
+    circle(10, 13, 7, BRICK) + path("M10 3.800v2.200M10 20v2.200M.800 13H3M17 13h2.200M3.500 6.500 5 8M15 18l1.500 1.500M3.500 19.500 5 18", "none", 2.400) + circle(10, 13, 3, PAPER) + path("M20 22V8", "none", 1.200) + path("M20 8c-1.600-1.600-1.600-4 0-6 1.600 2 1.600 4.400 0 6zM20 12c-2.500 0-3-1.500-3-3.500 2 0 3 1.500 3 3.500zM20 12c2.500 0 3-1.500 3-3.500-2 0-3 1.500-3 3.500z", BRASS),
+  law_capitalism: // cartola e gráfico
+    path("M2 21.500h20", "none", 1.800) + path("M3.500 21.500V16h3.500v5.500zM9 21.500V13h3.500v8.500zM14.500 21.500V9H18v12.500z", "#4f8f4a") + path("M2.500 11.500 8 7l4 2.500L20 2.500M20 2.500h-4M20 2.500V6.500", "none", 1.800) + circle(5, 4.500, 3, BRASS) + path("M5 3v3", "none", 1),
+  tax_1: // Tributo: saca de grãos
+    path("M6 9c-4 4-4 12 0 12.500h12c4-.500 4-8.500 0-12.500z", STRAW) + path("M7 9c-1-3-.500-5 1-6.500l4 1.500 4-1.500C17.500 4 18 6 17 9z", STRAW) + path("M6 9h12", BRICK, 2) + circle(12, 15.500, 3, BRASS) + path("M12 14v3", "none", 1.200),
+  tax_2: // Censo: lista de gente
+    path("M4 2.500h16v19H4z", PAPER) + circle(8, 7.500, 1.700, SKIN) + path("M5.800 12.500c0-3 4.400-3 4.400 0z", BRICK) + circle(8, 15, 1.700, SKIN) + path("M5.800 20c0-3 4.400-3 4.400 0z", NAVY) + hatch("M12.500 7h5M12.500 10h5M12.500 14.500h5M12.500 17.500h5"),
+  tax_3: // Dízimo: uma parte em dez
+    path("M12 12V2.500A9.500 9.500 0 1 1 6.400 4.300z", BRASS) + path("M10.500 10.500 5 3A9.500 9.500 0 0 1 10.500 1z", BRICK) + circle(12, 12.500, 2.200, PAPER),
+  tax_4: // Alfândegas: portão com moeda
+    path("M2 21.500V6h4v15.500zM18 21.500V6h4v15.500z", STONE) + path("M1.500 6V3h5v3zM17.500 6V3h5v3z", BRICK) + path("M6 13.500h12v2.500H6z", BRICK) + path("M9 13.500v2.500M12 13.500v2.500M15 13.500v2.500", PAPER, 1.400) + circle(12, 7, 3.800, BRASS) + path("M12 5v4", "none", 1.300),
+  tax_5: // Imposto de Renda: formulário e porcentagem
+    path("M3.500 2h12l5 5v15h-17z", PAPER) + path("M15.500 2v5h5", STONE) + path("M8 18 16 10", "none", 1.800) + circle(8.500, 11, 1.900, BRICK) + circle(15.500, 17, 1.900, BRICK) + hatch("M6 5h6M6 7.500h6"),
 
   // Unidades
   citizen:
@@ -448,6 +480,8 @@ const DRAWINGS: Record<string, string> = {
   academy:
     path("M2 21.500V13h20v8.500z", BRICK) + path("M8.500 21.500V11h7v10.500z", PAPER) + path("M11 21.500V17h2v4.500z", INK) + hatch("M4 15.500v3M6 15.500v3M18 15.500v3M20 15.500v3") +
     path("M2 6.500 12 2l10 4.500L12 11z", NAVY) + path("M6.500 8.600v3c2 2 9 2 11 0v-3L12 11z", NAVY) + path("M20.500 7.200v4.500", BRASS, 1.500) + circle(20.500, 12.300, 1, BRASS),
+  parliament:
+    path("M1.500 21.500h21v-2.500h-21z", STONE) + path("M3 11h18v2H3z", BRICK) + path("M4 13h2.200v6H4zM8.600 13h2.200v6H8.600zM13.200 13h2.200v6h-2.200zM17.800 13H20v6h-2.200z", PAPER) + path("M5 11a7 6.500 0 0 1 14 0z", NAVY) + path("M12 4.500V1", "none", 1.400) + path("M12 1l4 1.200-4 1.300z", BRICK) + circle(12, 8, 1.300, BRASS),
   siege_workshop:
     path("M4 15 17 5l3 3.500L8 18z", STEEL) + circle(9, 17, 4, WOOD) + circle(9, 17, 1.2, BRASS) +
     path("M9 13v8M5 17h8", "none", 0.7) + path("M13 18l8 3") + circle(19, 14.5, 1.8, INK),

@@ -28,7 +28,7 @@ Modificações: volume nivelado (com limitador em Ishikari Lore), silêncio nas 
 
 Trechos de gravações do [Wikimedia Commons](https://commons.wikimedia.org), que tocam ao clicar em cada construção. Todas as licenças permitem distribuí-los com o jogo; eles não estão sob a licença MIT do código. `lumber_camp.opus` vem de uma obra CC BY-SA 3.0 e continua sob essa mesma licença.
 
-Modificações em todos: corte de 3 a 5 segundos, entrada e saída suaves, volume nivelado, metadados removidos e conversão para Opus. Em alguns, também mistura de gravações, filtro de graves, redução de ruído ou eco; em `castle.opus`, som mais grave. Baixadas em 25 de dezembro de 2026; os arquivos ficam em `web/src/ambience/`.
+Modificações em todos: corte de 3 a 5 segundos, entrada e saída suaves, volume nivelado, metadados removidos e conversão para Opus. Em alguns, também mistura de gravações, filtro de graves, redução de ruído ou eco; em `castle.opus`, som mais grave; em `parliament.opus`, vozes mais graves e batidas de martelo geradas em código. Baixadas em 25 de dezembro de 2026; os arquivos ficam em `web/src/ambience/`.
 
 | Construção | Arquivo | Gravações, autores e licenças |
 |---|---|---|
@@ -52,6 +52,7 @@ Modificações em todos: corte de 3 a 5 segundos, entrada e saída suaves, volum
 | Grande Biblioteca | `grand_library.opus` | [Old book](https://commons.wikimedia.org/wiki/File:Old_book.ogg), cori, domínio público |
 | Templo Supremo | `supreme_temple.opus` | [Christian mass singing hallelujah](https://commons.wikimedia.org/wiki/File:Christian_mass_singing_hallelujah.ogg), stephan, domínio público; [Striking a bell 15cm large](https://commons.wikimedia.org/wiki/File:Striking_a_bell_15cm_large.ogg), stephan, domínio público |
 | Academia | `academy.opus` | [High school cafeteria](https://commons.wikimedia.org/wiki/File:High_school_cafeteria.ogg), aradlaw, domínio público; [Group discussion 3](https://commons.wikimedia.org/wiki/File:Group_discussion_3.ogg), ezwa, domínio público |
+| Parlamento | `parliament.opus` | [Group discussion 3](https://commons.wikimedia.org/wiki/File:Group_discussion_3.ogg), ezwa, domínio público; [Group discussion 1](https://commons.wikimedia.org/wiki/File:Group_discussion_1.ogg), ezwa, domínio público; [High school cafeteria](https://commons.wikimedia.org/wiki/File:High_school_cafeteria.ogg), aradlaw, domínio público |
 | Estaleiro | `dock.opus` | [Boat by a wharf 1](https://commons.wikimedia.org/wiki/File:Boat_by_a_wharf_1.ogg), ezwa, domínio público; [Gull 1](https://commons.wikimedia.org/wiki/File:Gull_1.ogg), avphillips, domínio público |
 | Aeródromo | `airfield.opus` | [Propeller plane and birds singing](https://commons.wikimedia.org/wiki/File:Propeller_plane_and_birds_singing.ogg), ezwa, domínio público |
 | Torre | `tower.opus` | [Striking a bell 15cm large](https://commons.wikimedia.org/wiki/File:Striking_a_bell_15cm_large.ogg), stephan, domínio público |

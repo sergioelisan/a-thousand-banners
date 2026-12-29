@@ -1,4 +1,4 @@
-// Construções principais, de base 4x4: Fórum, Templo Supremo, Grande Biblioteca e Academia. A planta é a
+// Construções principais, de base 4x4: Fórum, Templo Supremo, Grande Biblioteca, Academia e Parlamento. A planta é a
 // mesma para todos, montada com o templo, a biblioteca, as casas e as colunas de cada civilização. O Palácio
 // Imperial, também principal, tem um modelo inteiro por civilização.
 
@@ -153,4 +153,56 @@ export const academy: Plan = (c, s) => {
     b.cylinder(-0.72, 0.02, 1.7, 0.07, 0.2, m.trim, 8);
     b.lathe(-0.72, 0.22, 1.7, [[0.02, 0], [0.1, 0.07], [0.1, 0.14], [0.02, 0.21]], GOLD, 9);
   }
+};
+
+/**
+ * Parlamento: a sala do conselho ao fundo, com pórtico, e na frente o hemiciclo ao ar livre, com degraus em meia-lua
+ * voltados para a tribuna, as estelas das leis e a caixa dos impostos.
+ */
+export const parliament: Plan = (c, s) => {
+  const { b, m, age, primary, accent } = c;
+  b.masonry(0, 0, 0, 3.8, 0.12, 3.8, m.stone);
+  b.paving(0, 0.125, 0, 3.74, 3.74, tint(m.stone, 1.13), 0.27);
+  b.steps(0, 0, 1.88, 1.1, 0.12, 0.12, 3, m.trim);
+  b.at(0, 0.12, 0, 0, () => {
+    // Sala do conselho, mais alta no meio, atrás do pórtico
+    b.at(0, 0, -1.3, 0, () => s.house(c, 3.2, 0.84, 0.86));
+    b.at(0, 0, -1.24, 0, () => s.house(c, 1.5, 1.0, 1.42));
+    b.at(0, 0, -0.62, 0, () => colonnade(c, s, 2.9, 9, 0.66, 0.042));
+    // Hemiciclo: três degraus de bancos, abertos para a tribuna
+    const rows = 3;
+    const seats = 9;
+    for (let row = 0; row < rows; row++) {
+      const radius = 0.72 + row * 0.24;
+      const high = 0.1 + row * 0.1;
+      const width = (Math.PI * radius) / seats + 0.03;
+      for (let i = 0; i < seats; i++) {
+        const angle = (Math.PI * (i + 0.5)) / seats;
+        // A passagem do meio leva da escada à tribuna.
+        if (i === (seats - 1) / 2) continue;
+        b.at(Math.cos(angle) * radius, 0, 0.16 + Math.sin(angle) * radius, Math.PI / 2 - angle, () => {
+          b.box(0, 0, 0, width, high, 0.24, row % 2 ? m.trim : m.stone);
+          b.box(0, high, 0, width * 0.9, 0.03, 0.13, i % 2 ? primary : accent);
+        });
+      }
+    }
+    // Tribuna
+    b.cylinder(0, 0, 0.12, 0.34, 0.08, m.trim, 16);
+    b.box(0, 0.08, 0.2, 0.26, 0.24, 0.1, WOOD);
+    b.box(0, 0.32, 0.2, 0.32, 0.03, 0.16, GOLD);
+    for (const side of [-1, 1]) {
+      // Estelas com as leis
+      b.box(side * 1.6, 0, 0.2, 0.3, 0.62, 0.09, m.stone);
+      b.box(side * 1.6, 0.62, 0.2, 0.34, 0.05, 0.13, GOLD);
+      for (let i = 0; i < 4; i++) b.box(side * 1.6, 0.16 + i * 0.1, 0.25, 0.2, 0.02, 0.012, DARK);
+      s.monument(c, side * 1.62, -0.36, 1.1);
+      s.flag(c, side * 1.66, 1.7, 1.55);
+      s.tree(c, side * 1.62, 1.02, 0.55);
+      if (age >= 2) brazier(b, side * 0.62, 0, 1.72, 0.32);
+    }
+    // Caixa dos impostos, com moedas à vista
+    crate(b, -1.24, 0, 1.68, 0.22, 0.2);
+    b.cylinder(-1.24, 0.21, 1.68, 0.08, 0.04, GOLD, 10);
+    sack(b, -1.0, 0, 1.74, 0.085);
+  });
 };

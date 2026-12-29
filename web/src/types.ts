@@ -60,13 +60,20 @@ export interface AgeDef {
 }
 /** Melhoria de uma classe de tropa, pesquisada onde ela é treinada. */
 export interface TroopUpgrade { class: UnitClass; attackPct: number; armor: number }
+/** O que uma lei dá, como `LawBonus` em data.rs; os pares são recurso e valor. */
+export interface LawBonus {
+  gather: [string, number][]; commerceCap: number; attackPct: number; hpPct: number; attritionPct: number;
+  trainSpeedPct: number; buildSpeedPct: number; techDiscountPct: number; borderRadius: number;
+}
 export interface TechDef {
   id: string; name: string; building: string; branch: "Military" | "Civic" | "Commerce" | "Science";
   /** A era certa dela; antes, ela custa mais. */
   age: number; cost: Resources;
   requires: string | null; researchTicks: number;
+  /** A outra lei do par: escolhida uma, a outra desaparece. */
+  excludes: string | null;
   /** Como em `TechEffect`, no Rust: `{ CityLimit: 2 }`. */
-  effect: string | Record<string, number | [string, number] | { hpPct: number; attritionPct: number } | TroopUpgrade | Omit<CommandAura, "radius" | "armor">>;
+  effect: string | Record<string, number | [string, number] | { hpPct: number; attritionPct: number } | TroopUpgrade | Omit<CommandAura, "radius" | "armor"> | LawBonus | { maxPct: number; yieldPct: number }>;
 }
 export interface NationDef {
   id: string; name: string; summary: string; generalTitle: string; emperorTitle: string; buildingNames: Record<string, string>; primaryColorRgb: ByteRgb; accentColorRgb: ByteRgb;
@@ -102,6 +109,8 @@ export interface Player {
   /** Nome da civilização provisória que ele é, com `nation` por base; só na campanha. */
   people: string | null;
   age: number; resources: Resources; rates: Resources; commerceCap: number; caps: Resources; libraryTechs: number;
+  /** Alíquota cobrada agora, a maior que as pesquisas permitem e quanto do que ela retém vira Riqueza, em %. */
+  tax: number; taxMax: number; taxYield: number;
   techs: string[]; wonders: string[]; fogVersion: number; ai: string | null;
   /** Quem tomou a última cidade dele, tirando-o da partida. */
   defeatedBy: number | null;
@@ -180,6 +189,8 @@ export interface Production {
   siteIncome: number; sitePct: number; siteBeyondPct: number;
   bonusPct: number; passive: number; cap: number; generalCap: number; extraCap: number; capTechPct: number; beyond: number;
   uncapped: number; total: number;
+  /** A parte retida pelos impostos, já fora de `total`, e, na Riqueza, o que eles arrecadam, já em `uncapped`. */
+  tax: number; taxIncome: number;
 }
 export interface HudInfo {
   production: Record<ResourceKey, Production>;
@@ -240,6 +251,7 @@ export type Command =
   | { CancelResearch: { owner: number; building: number; id: string } }
   | { AdvanceAge: { owner: number; building: number } }
   | { AssignCommand: { owner: number; units: number[] } }
+  | { SetTax: { owner: number; rate: number } }
   | { Settle: { owner: number; units: number[]; site: number } }
   | { Exchange: { owner: number; building: number; resource: Good; buy: boolean } }
   | { Trade: { owner: number; units: number[]; target: number | null } }

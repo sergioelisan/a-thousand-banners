@@ -192,6 +192,32 @@ pub enum TechEffect {
     /// Coleta de um só recurso; o limite de coleta dele sobe na mesma proporção.
     ResourceRatePct(ResourceKind, i32),
     TechDiscountPct(i32),
+    /// Lei votada no Parlamento (ver `laws.rs`).
+    Law(LawBonus),
+    /// Impostos, pesquisados no Parlamento: a maior alíquota e quanto do que ela retém vira Riqueza, em %. Vale a melhor
+    /// que o império tem, sem somar.
+    Tax { maxPct: i32, yieldPct: i32 },
+}
+
+/// O que uma lei dá ao império inteiro; o que não estiver escrito é zero.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LawBonus {
+    /// Coleta de cada recurso, em %; o limite de coleta dele sobe na mesma proporção.
+    pub gather: Vec<(ResourceKind, i32)>,
+    /// Limite de coleta de todos os recursos, por minuto.
+    pub commerceCap: i32,
+    /// Ataque e vida das tropas, em %.
+    pub attackPct: i32,
+    pub hpPct: i32,
+    /// Atrito dos invasores, em %.
+    pub attritionPct: i32,
+    /// Treino de tudo o que não é cidadão, e obras, mais rápidos, em %.
+    pub trainSpeedPct: i32,
+    pub buildSpeedPct: i32,
+    pub techDiscountPct: i32,
+    /// Tiles somados ao alcance de todas as cidades.
+    pub borderRadius: i32,
 }
 
 /// O que um General ou Imperador dá às tropas do grupo dele que estão por perto, e a ele mesmo.
@@ -413,6 +439,9 @@ pub struct TechDef {
     /// A era certa dela. Antes, dá para pesquisar mais caro (ver `AHEAD_PCT`).
     pub age: u8,
     pub requires: Option<String>,
+    /// A outra lei do par: quem escolhe uma perde a outra.
+    #[serde(default)]
+    pub excludes: Option<String>,
     pub cost: ResourceBundle,
     pub effect: TechEffect,
     pub researchTicks: u32,
@@ -681,6 +710,11 @@ impl GameData {
         tech.requires.as_deref().into_iter().chain(self.unlockerOf(tech).map(|t| t.id.as_str()))
     }
 
+    /// Quantas pesquisas um império pode ter no fim: de cada par de leis, só uma.
+    pub fn researchLimit(&self) -> usize {
+        self.techs.len() - self.techs.iter().filter(|t| t.excludes.is_some()).count() / 2
+    }
+
     pub fn nation(&self, id: &str) -> Option<&NationDef> {
         self.nations.iter().find(|n| n.id == id)
     }
@@ -757,6 +791,8 @@ mod tests {
         for t in data.techs.iter().filter(|t| t.building != LIBRARY) {
             let branch = match t.building.as_str() {
                 "temple" => TechBranch::Civic,
+                "parliament" if t.excludes.is_some() => TechBranch::Civic,
+                "parliament" => TechBranch::Commerce,
                 "mill" | "sawmill" | "foundry" => TechBranch::Science,
                 _ => TechBranch::Military,
             };
@@ -776,8 +812,18 @@ mod tests {
         }
         // As principais: a Grande Biblioteca faz todas as pesquisas, e o Templo Supremo, as do Templo.
         let principals: Vec<_> = data.buildings.iter().filter(|b| b.isPrincipal).map(|b| b.id.as_str()).collect();
-        assert_eq!(principals, ["palace", "forum", "grand_library", "supreme_temple", "academy"]);
-        assert!(data.techs.iter().all(|t| data.building("grand_library").unwrap().hosts(&t.building)));
+        assert_eq!(principals, ["palace", "forum", "grand_library", "supreme_temple", "academy", "parliament"]);
+        // Só as leis e os impostos dependem do Parlamento.
+        assert!(data.techs.iter().all(|t| data.building("grand_library").unwrap().hosts(&t.building) != (t.building == "parliament")));
+        // Um par de leis e uma pesquisa de impostos por era; cada lei exclui a outra do par, e nenhuma pede uma anterior.
+        for age in 0..5 {
+            let here: Vec<_> = data.techs.iter().filter(|t| t.building == "parliament" && t.age == age).collect();
+            let laws: Vec<_> = here.iter().filter(|t| matches!(t.effect, TechEffect::Law(_))).collect();
+            assert_eq!((here.len(), laws.len()), (3, 2), "era {age}");
+            assert_eq!((laws[0].excludes.as_ref(), laws[1].excludes.as_ref()), (Some(&laws[1].id), Some(&laws[0].id)));
+            assert!(laws.iter().all(|t| t.requires.is_none()));
+        }
+        assert_eq!(data.researchLimit(), data.techs.len() - 5);
         assert!(data.building("supreme_temple").unwrap().hosts("temple"));
         for b in &data.buildings {
             assert!(b.researchesFor.iter().chain(&b.worksAs).chain(&b.replaces).all(|id| data.building(id).is_some()), "{}", b.id);
@@ -786,7 +832,7 @@ mod tests {
         }
         for nation in &data.nations {
             assert!(nation.buildingNames.keys().all(|id| data.building(id).is_some()), "{}", nation.id);
-            assert!(nation.buildingNames.contains_key("forum"), "{}", nation.id);
+            assert!(["forum", "parliament"].iter().all(|id| nation.buildingNames.contains_key(*id)), "{}", nation.id);
         }
         // O Templo tem um nível de fé por era.
         let faith: Vec<_> = data.techs.iter().filter(|t| t.building == "temple").collect();

@@ -134,6 +134,13 @@ const PLAYS = {
     (p) => p.construct("forum", null, p.citizens()),
     (p) => p.construct("wonder", null, p.citizens(), "pyramids"),
   ],
+  laws: [
+    (p) => p.construct("parliament", p.spots.hall, p.idle()),
+    (p) => p.research("parliament", "law_democracy"),
+    wait,
+    (p) => p.research("parliament", "tax_1"),
+    (p) => p.game.issue({ SetTax: { owner: 0, rate: 10 } }),
+  ],
   combat: [
     select("barracks"),
     (p) => p.game.issue({ SetRallyPoint: { owner: 0, building: p.own("barracks")[0].id, target: p.spots.flag.map(fixed) } }),
@@ -263,6 +270,15 @@ test("na batalha final, quem se prepara e contra-ataca vence", async () => {
       const [city] = game.snap.cities.filter((c) => c.owner === 1).sort((a, b) => far(a) - far(b));
       p.game.issue({ AssignCommand: { owner: 0, units: p.army() } });
       p.besiege(city);
+      // Antes da cidade, os soldados que a defendem: quem só ataca o centro perde o exército.
+      for (const id of p.army()) {
+        const u = game.unit(id);
+        const far = (foe) => Math.hypot(foe.x - u.x, foe.y - u.y);
+        const [foe] = game.snap.units
+          .filter((f) => f.owner === 1 && f.attack > 0 && f.class !== "Citizen" && far(f) < 8)
+          .sort((a, b) => far(a) - far(b));
+        if (foe) game.issue({ AttackUnit: { owner: 0, units: [id], target: foe.id } });
+      }
     }
     p.run(20);
     step = advance(lesson, step, { game, before: { camera: { ...game.camera }, units: [] }, spots, squads });

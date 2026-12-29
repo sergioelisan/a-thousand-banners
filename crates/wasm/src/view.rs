@@ -126,6 +126,9 @@ pub fn snapshot(w: &SimWorld) -> Value {
             "caps": p.resourceCaps,
             "libraryTechs": p.libraryTechs(&w.data),
             "techs": p.researchedTechs,
+            "tax": p.taxPct(&w.data),
+            "taxMax": p.taxPowers(&w.data).0,
+            "taxYield": p.taxPowers(&w.data).1,
             "wonders": p.wondersBuilt,
             "fogVersion": p.fogVersion,
             "ai": p.aiDifficulty.map(AiDifficulty::label),
@@ -253,6 +256,8 @@ fn production(w: &SimWorld, player: PlayerId) -> Value {
             "beyond": p.beyond,
             "uncapped": p.uncapped,
             "total": p.total,
+            "tax": p.tax,
+            "taxIncome": p.taxIncome,
         })))
         .collect::<serde_json::Map<_, _>>()
         .into()

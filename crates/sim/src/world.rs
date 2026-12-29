@@ -16,6 +16,7 @@ use crate::data::{
 };
 use crate::exchange::Prices;
 use crate::formation::{Role, battleOrder, looseSpots};
+use crate::laws::withheld;
 use crate::map::{MapGrid, TerrainType};
 use crate::mapgen::capitalAnchors;
 use crate::math::{Fx, Vec2Fx, fxFromHundredths, fxSerde};
@@ -337,6 +338,9 @@ pub struct PlayerState {
     pub fog: Vec<FogState>,
     #[serde(skip)]
     fogTrail: FogTrail,
+    /// Alíquota dos impostos escolhida pelo jogador, em %. Só vale com um Parlamento (ver `PlayerState::taxPct`).
+    #[serde(default)]
+    pub taxRate: u8,
     /// Muda quando algum tile da névoa muda.
     pub fogVersion: u64,
     pub citiesFounded: u32,
@@ -372,6 +376,7 @@ impl PlayerState {
             principals: Vec::new(),
             fog: vec![FogState::Unexplored; (mapWidth * mapHeight) as usize],
             fogTrail: FogTrail::default(),
+            taxRate: 0,
             fogVersion: 1,
             citiesFounded: 0,
             rulers: Vec::new(),
@@ -399,6 +404,7 @@ impl PlayerState {
         let mut bonus = self.nation(data).map_or(0, |n| n.borderRadiusBonus);
         bonus += self.principalDefs(data).map(|d| d.empire.borderRadius).sum::<u32>();
         bonus += data.age(self.age).map_or(0, |a| a.borderBonus);
+        bonus += self.lawSum(data, |l| l.borderRadius).max(0) as u32;
         for techId in &self.researchedTechs {
             if let Some(t) = data.tech(techId) {
                 if let TechEffect::BorderRadiusBonus(b) = t.effect {
@@ -419,7 +425,7 @@ impl PlayerState {
         if let Some(n) = self.nation(data) {
             cap += n.commerceCapBonus;
         }
-        cap += self.principalSum(data, |e| e.commerceCap);
+        cap += self.principalSum(data, |e| e.commerceCap) + self.lawSum(data, |l| l.commerceCap);
         for techId in &self.researchedTechs {
             if let Some(t) = data.tech(techId) {
                 if let TechEffect::CommerceCapBonus(b) = t.effect {
@@ -449,7 +455,7 @@ impl PlayerState {
                 pct += w.techDiscountPct;
             }
         }
-        pct += self.boon.techDiscountPct;
+        pct += self.boon.techDiscountPct + self.lawSum(data, |l| l.techDiscountPct);
         pct.min(60)
     }
 
@@ -457,15 +463,13 @@ impl PlayerState {
         self.nation(data).map_or(0, |n| n.wonderCostDiscountPct).min(50)
     }
 
-    /// Bônus das técnicas do Moinho, da Serraria ou da Fundição para um recurso.
+    /// Bônus das técnicas do Moinho, da Serraria ou da Fundição e das leis para um recurso.
     pub(crate) fn resourceTechPct(&self, data: &GameData, resource: ResourceKind) -> i32 {
-        self.researchedTechs
-            .iter()
-            .filter_map(|id| match data.tech(id)?.effect {
-                TechEffect::ResourceRatePct(r, pct) if r == resource => Some(pct),
-                _ => None,
-            })
-            .sum()
+        let techs = self.researchedTechs.iter().filter_map(|id| match data.tech(id)?.effect {
+            TechEffect::ResourceRatePct(r, pct) if r == resource => Some(pct),
+            _ => None,
+        });
+        techs.sum::<i32>() + self.lawGatherPct(data, resource)
     }
 
     /// Pesquisas da Biblioteca já feitas: só elas contam para avançar de era.
@@ -523,7 +527,7 @@ impl PlayerState {
     }
 
     pub fn militaryAttackBonusPct(&self, data: &GameData) -> i32 {
-        let mut pct = data.age(self.age).map_or(0, |a| a.unitAttackBonusPct) + self.principalSum(data, |e| e.attackPct);
+        let mut pct = data.age(self.age).map_or(0, |a| a.unitAttackBonusPct) + self.principalSum(data, |e| e.attackPct) + self.lawSum(data, |l| l.attackPct);
         for wId in &self.wondersBuilt {
             if let Some(w) = data.wonder(wId) {
                 pct += w.militaryAttackBonusPct;
@@ -555,7 +559,8 @@ impl PlayerState {
     pub fn militaryHpBonusPct(&self, data: &GameData, class: UnitClass) -> i32 {
         let mut pct = data.age(self.age).map_or(0, |a| a.unitHpBonusPct)
             + self.faithPct(data).0
-            + self.principalSum(data, |e| e.hpPct);
+            + self.principalSum(data, |e| e.hpPct)
+            + self.lawSum(data, |l| l.hpPct);
         pct += self.nation(data).map_or(0, |n| n.troopBonus(class).0) + self.boon.troop(class).hpPct;
         pct
     }
@@ -583,7 +588,7 @@ impl PlayerState {
     }
 
     pub fn enemyAttritionBonusPct(&self, data: &GameData) -> i32 {
-        let mut pct = self.faithPct(data).1 + self.principalSum(data, |e| e.attritionPct);
+        let mut pct = self.faithPct(data).1 + self.principalSum(data, |e| e.attritionPct) + self.lawSum(data, |l| l.attritionPct);
         for wId in &self.wondersBuilt {
             if let Some(w) = data.wonder(wId) {
                 pct += w.enemyAttritionBonusPct;
@@ -996,7 +1001,7 @@ impl SimWorld {
     }
 
     /// Diz se a pesquisa ou era já está na fila de alguma Biblioteca do jogador.
-    fn isResearching(&self, owner: PlayerId, id: &str) -> bool {
+    pub(crate) fn isResearching(&self, owner: PlayerId, id: &str) -> bool {
         self.buildings
             .iter()
             .any(|b| b.owner == owner && b.researchQueue.iter().any(|r| r.id == id))
@@ -1009,6 +1014,8 @@ impl SimWorld {
         if player.researchedTechs.contains(techId)
             || !self.hostsResearch(library, &tech.building)
             || self.isResearching(owner, techId)
+            // Escolhida uma lei, a outra do par desaparece.
+            || tech.excludes.as_ref().is_some_and(|other| player.researchedTechs.contains(other) || self.isResearching(owner, other))
         {
             return false;
         }
@@ -1543,6 +1550,9 @@ impl SimWorld {
             p.resources.hash(&mut hasher);
             p.researchedTechs.len().hash(&mut hasher);
             p.wondersBuilt.len().hash(&mut hasher);
+            if p.taxRate > 0 {
+                p.taxRate.hash(&mut hasher);
+            }
         }
         for unit in &self.units {
             unit.id.hash(&mut hasher);
@@ -1906,6 +1916,7 @@ impl SimWorld {
                 let speedBonusPct = player.nation(&self.data).map_or(0, |n| {
                     if uDef.class == UnitClass::Citizen { n.citizenTrainSpeedBonusPct } else { n.militaryTrainSpeedBonusPct }
                 });
+                let speedBonusPct = speedBonusPct + if uDef.class == UnitClass::Citizen { 0 } else { player.lawSum(&self.data, |l| l.trainSpeedPct) };
                 let trainTicks = ((uDef.trainTicks as i32 * 100) / (100 + speedBonusPct)).max(20) as u32;
 
                 if let Some(p) = self.playerMut(*owner) {
@@ -2004,6 +2015,7 @@ impl SimWorld {
             }
             Command::Exchange { owner, building, resource, buy } => self.exchange(*owner, *building, *resource, *buy),
             Command::Settle { owner, units, site } => self.orderSettle(*owner, units, *site),
+            Command::SetTax { owner, rate } => self.setTax(*owner, *rate),
         }
     }
 
@@ -2032,7 +2044,7 @@ impl SimWorld {
             .player(owner)
             .and_then(|p| p.nation(&self.data))
             .map_or(0, |n| n.buildSpeedBonusPct.max(0) as u32)
-            + self.player(owner).map_or(0, |p| p.boon.buildSpeedPct.max(0) as u32);
+            + self.player(owner).map_or(0, |p| (p.boon.buildSpeedPct + p.lawSum(&self.data, |l| l.buildSpeedPct)).max(0) as u32);
 
         let bid = BuildingId(self.nextBuildingId);
         self.nextBuildingId += 1;
@@ -2776,11 +2788,14 @@ impl SimWorld {
         for pid in playerIds {
             let Some(player) = self.player(pid) else { continue };
             let cap = player.effectiveCommerceCap(&self.data, self.cityCount(pid));
+            let taxPct = player.taxPct(&self.data);
             let sources = self.productionSources(pid);
             let (mut caps, mut finalRates) = (ResourceBundle::ZERO, ResourceBundle::ZERO);
             for kind in ResourceKind::ALL {
                 let Some(production) = self.production(pid, kind, &sources) else { continue };
-                caps.addOne(kind, production.cap);
+                // O limite que o jogador vê é o que pode chegar aos armazéns, sem a parte dos impostos.
+                let tax = if kind == ResourceKind::Wealth { 0 } else { withheld(production.cap, taxPct) };
+                caps.addOne(kind, production.cap - tax);
                 finalRates.addOne(kind, production.total);
             }
 
@@ -2814,7 +2829,7 @@ impl SimWorld {
             .flat_map(|p| self.data.units.iter().map(move |u| (p, u)))
             .filter_map(|(p, u)| Some((p.id, u.id.clone(), p.commandAura(&self.data, &u.id)?.speedPct)))
             .collect();
-        let positions: Vec<Vec2Fx> = self.units.iter().map(|u| u.pos).collect();
+        let positions: Vec<(Vec2Fx, MovementDomain)> = self.units.iter().map(|u| (u.pos, u.domain)).collect();
         let stepSepRadius = Fx::from_num(68) / Fx::from_num(100);
         let sepRadiusSq = stepSepRadius * stepSepRadius;
 
@@ -2924,11 +2939,12 @@ impl SimWorld {
 
             // Força leve de separação entre unidades do mesmo domínio próximas.
             let mut sep = Vec2Fx::ZERO;
-            for (j, &otherPos) in positions.iter().enumerate() {
-                if i == j || self.units[j].domain != body {
+            for (j, &(otherPos, otherBody)) in positions.iter().enumerate() {
+                let diff = unitPos - otherPos;
+                // Quase todas estão longe: descarta-as antes da conta cara.
+                if diff.x.abs() >= stepSepRadius || diff.y.abs() >= stepSepRadius || i == j || otherBody != body {
                     continue;
                 }
-                let diff = unitPos - otherPos;
                 let dSq = diff.lengthSquared();
                 if dSq > Fx::ZERO && dSq < sepRadiusSq {
                     let d = dSq.sqrt();
@@ -3146,6 +3162,7 @@ impl SimWorld {
             .iter()
             // A guarda das cidades independentes deixa passar quem não é de guerra.
             .filter(|o| u.owner != PlayerId::NATIVE || !o.class.isCivilian())
+            .filter(|o| (center.x - o.pos.x).abs() <= radius && (center.y - o.pos.y).abs() <= radius)
             .filter(|o| o.owner != u.owner && o.hp > 0 && center.distanceSquared(o.pos) <= radius * radius)
             .map(|o| (u.pos.distanceSquared(o.pos), o.id, o.pos));
         if u.stance != Stance::Defend || u.domain == MovementDomain::Air {
@@ -5342,9 +5359,9 @@ mod tests {
         let startBuildings = world.buildings.iter().filter(|b| b.owner == PlayerId(1)).count();
         let startUnits = world.units.iter().filter(|u| u.owner == PlayerId(1)).count();
 
-        // Simula 150 segundos (3000 ticks) de IA ativa: ela ainda precisa erguer o Quartel.
+        // Ela primeiro junta gente, funda cidades e pesquisa; a ofensiva vem com um exército maior, em até 20 minutos.
         let mut sawAttackOrder = false;
-        for _ in 0..3000 {
+        while world.tick < 24_000 && !sawAttackOrder {
             world.step(&[]);
             if world.units.iter().any(|u| {
                 u.owner == PlayerId(1)

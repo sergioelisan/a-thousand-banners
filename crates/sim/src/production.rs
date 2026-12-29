@@ -4,6 +4,7 @@
 
 use crate::command::{BuildingId, CityId, PlayerId};
 use crate::data::ResourceKind;
+use crate::laws::withheld;
 use crate::math::{Fx, Vec2Fx};
 use crate::trade::MarketTrade;
 use crate::world::{SimWorld, UnitOrder};
@@ -85,7 +86,11 @@ pub struct Production {
     pub beyond: i32,
     /// Por minuto, já com os bônus, antes e depois do limite.
     pub uncapped: i32,
+    /// O que chega aos armazéns: já sem `tax`, a parte que os impostos retêm.
     pub total: i32,
+    pub tax: i32,
+    /// O que os impostos arrecadam, já em `uncapped`; só na Riqueza.
+    pub taxIncome: i32,
 }
 
 impl SimWorld {
@@ -203,7 +208,17 @@ impl SimWorld {
         let passive = wonders + siteIncome;
         let trade = if kind == ResourceKind::Wealth { self.empireTrade(owner) } else { Vec::new() };
         let raw = sources.iter().map(|s| s.base + s.boost).sum::<i32>() + trade.iter().map(|t| t.income).sum::<i32>();
-        let uncapped = raw * (100 + bonusPct) / 10_000 + passive;
+        let taxPct = player.taxPct(&self.data);
+        let isWealth = kind == ResourceKind::Wealth;
+        let taxIncome = if isWealth && taxPct > 0 {
+            let others = ResourceKind::ALL.into_iter().filter(|k| *k != kind);
+            others.filter_map(|k| self.production(owner, k, all)).map(|p| p.tax).sum::<i32>() * player.taxPowers(&self.data).1 / 100
+        } else {
+            0
+        };
+        let uncapped = (i64::from(raw) * i64::from(100 + bonusPct) / 10_000) as i32 + passive + taxIncome;
+        let gross = uncapped.min(cap + beyond);
+        let tax = if isWealth { 0 } else { withheld(gross, taxPct) };
         Some(Production {
             sources,
             supports,
@@ -220,7 +235,9 @@ impl SimWorld {
             capTechPct: techPct,
             beyond,
             uncapped,
-            total: uncapped.min(cap + beyond),
+            total: gross - tax,
+            tax,
+            taxIncome,
         })
     }
 }

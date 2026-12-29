@@ -5,6 +5,7 @@ import { byDevelopment, developmentOf } from "./development";
 import { button, h, onPress, setText, tips } from "./dom";
 import { isMilitary, LIBRARY, type CommandMode, type Game } from "./game";
 import { iconUrl } from "./icons";
+import { lawLines, lawOf, PARLIAMENT, taxOf, taxPreview } from "./laws";
 import { hint, onTap, showTip, tippedElement, touchScreen } from "./touch";
 import type { Building, BuildingDef, City, Command, CommandAura, HudInfo, MarketTrade, Production, QueueItem, ResourceKey, Resources, Site, TechDef, Unit, UnitClass, UnitDef } from "./types";
 
@@ -416,10 +417,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         p.passive > p.siteIncome && line("Maravilhas", `+${p.passive - p.siteIncome}/min`),
         line("Limite geral do império", `${p.generalCap}/min`),
         p.extraCap > 0 && line("Construções deste recurso", `+${p.extraCap}/min`),
-        p.capTechPct > 0 && line("Técnicas deste recurso", `+${p.capTechPct}%`),
+        p.capTechPct > 0 && line("Técnicas e leis", `+${p.capTechPct}%`),
         line("Limite de coleta", `${p.cap}/min`),
+        p.tax > 0 && line(`Impostos (${game.me.tax}%)`, `−${p.tax}/min`),
+        p.taxIncome > 0 && line(`Impostos (${game.me.tax}%), já somados`, `+${p.taxIncome}/min`),
         p.beyond > 0 && line(p.siteBeyondPct ? "Vantagens além do limite" : `Vantagem: ${game.nation(game.me.nation)?.name}`, `até ${p.beyond}/min além`),
-        p.uncapped > p.total && h("strong", {}, `${p.uncapped - p.total}/min perdidos acima do limite`)),
+        p.uncapped > p.total + p.tax && h("strong", {}, `${p.uncapped - p.total - p.tax}/min perdidos acima do limite`)),
     ];
   }
 
@@ -540,7 +543,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       : b.autoRally ? `\nEncontro automático: ${AUTO_RALLIES.find(([kind]) => kind === b.autoRally)?.[1].toLowerCase() ?? ""}${b.rally ? "" : ", sem vagas"}.`
       : b.rally ? "\nPonto de encontro definido. Clique direito na construção remove."
       : "\nClique direito no mapa: ponto de encontro.";
-    const next = b === game.researchBuilding && b !== game.trainingBuilding && !b.research.length && !b.demolition ? "\nClique numa pesquisa para começar." : "";
+    const next = b === game.researchBuilding && b !== game.trainingBuilding && !b.research.length && !b.demolition ? b.kind === PARLIAMENT ? "\nEscolha uma lei de cada era." : "\nClique numa pesquisa para começar." : "";
     return [city ? `${city.name}` : buildingName(b.kind, b.wonder),
       `${city ? `${cityText(city)}\n` : ""}${workers}${status}${rally}${next}`];
   }
@@ -815,16 +818,20 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const cost = hud.techs[t.id]?.cost ?? t.cost;
       const ahead = done || queued ? 0 : Math.max(0, t.age - me.age);
       const [effect, value] = typeof t.effect === "string" ? [t.effect, 0] : Object.entries(t.effect)[0];
-      const gain = Array.isArray(value)
+      const [law, tax] = [lawOf(t), taxOf(t)];
+      const gain = law ? lawLines(law).join("\n")
+        : tax ? `Alíquota de até ${tax.maxPct}%\n${tax.yieldPct}% do que os impostos retêm vira Riqueza`
+        : Array.isArray(value)
         ? `Coleta e limite de ${RESOURCE_NAMES[value[0]]?.[0]} +${value[1]}% em todo o império`
         : typeof value === "object" && "class" in value
         ? [value.attackPct && `Ataque ${TROOP_NAMES[value.class]} +${value.attackPct}%`,
             value.armor && `Armadura ${TROOP_NAMES[value.class]} +${value.armor}`].filter(Boolean).join("\n")
         : typeof value === "object" && "troops" in value
         ? `Cada General, e o Imperador, comanda mais ${value.troops} tropas e dá a elas mais ${commandText(value)}`
-        : typeof value === "object"
+        : typeof value === "object" && "attritionPct" in value
         ? `Vida de todas as unidades +${value.hpPct}%\nInvasores sofrem ${value.attritionPct}% mais atrito`
-        : EFFECTS[effect]?.(value) ?? "";
+        : typeof value === "number" ? EFFECTS[effect]?.(value) ?? "" : "";
+      const rival = t.excludes === null ? "" : nameOf(t.excludes);
       const opened = isGrand ? data.techs.filter((o) => o.building !== LIBRARY && o.branch === t.branch && o.age === t.age) : [];
       const places = [...new Set(opened.map((o) => buildingName(o.building, null)))];
       const can = Boolean(hud.techs[t.id]?.can);
@@ -832,7 +839,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         : queued ? `${position > 0 ? `Na fila, posição ${position + 1}.` : "Em andamento."}\n${cancelText(elsewhere(t.id) ?? b, t.id)}`
         : missing ? `Requer ${nameOf(missing)}${missing === grand?.id && b.kind !== LIBRARY ? ", na Biblioteca" : ""}.`
         : !canAfford(me.resources, cost) ? "Recursos insuficientes."
-        : cell && touchScreen && can ? "Toque de novo para pesquisar." : "";
+        : cell && touchScreen && can ? `Toque de novo para ${law ? "escolher" : "pesquisar"}.` : "";
       const act = queued ? cancel(t.id) : ask(t.id, { ResearchTech: { owner: me.id, building: b.id, techId: t.id } });
       const element: HTMLButtonElement = button(t.name, cell ? twice(t.id, act, () => element) : act, {
         icon: iconUrl(t.id), active: done || queued, disabled: !queued && !can,
@@ -840,6 +847,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         tip: {
           title: t.name, cost: done ? undefined : costChips(cost),
           body: [gain, places.length ? `Libera novas pesquisas em: ${places.join(", ")}.` : "",
+            rival && !done ? `Escolher esta lei descarta para sempre: ${rival}.` : "",
             done ? "" : seconds(t.researchTicks),
             ahead ? `Antes da hora: ${ahead * AHEAD_PCT}% mais cara do que na ${data.ages[t.age].name}.` : "", status].filter(Boolean).join("\n"),
         },
@@ -863,6 +871,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       h(`section.research.${id}`, {}, h("h3", {}, h("img", { src: iconUrl(id), alt: "" }), title), h("div", {}, ...buttons));
     const sources = game.buildingDef(b.kind)?.researchesFor ?? [];
     if (b.kind === LIBRARY) return [libraryTable()];
+    if (b.kind === PARLIAMENT) return me.taxMax ? [taxBox, lawTable()] : [lawTable(), taxBox];
     if (sources.includes(LIBRARY)) {
       // São pesquisas demais para mostrar todas: cada botão é uma linha, no próximo passo que ainda não foi pedido.
       const line = (first: TechDef) => {
@@ -880,6 +889,36 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (here.some(({ t }) => t.building === "temple")) return [group("faith", "Fé", all)];
     if (data.units.some((d) => d.trainedAt === b.kind)) return [group("military", "Pesquisas", all)];
     return [group("science", `Técnicas: ${buildingName(b.kind, null)}`, all)];
+
+    /** Uma coluna por era, com o par de leis em cima e os impostos embaixo. Escolhida uma lei, a outra sai da tabela. */
+    function lawTable(): HTMLElement {
+      const taken = (id: string) => me.techs.includes(id) || place(id) >= 0 || Boolean(elsewhere(id));
+      const own = data.techs.filter((t) => t.building === PARLIAMENT);
+      const head = data.ages.map((age) => {
+        const cell = h("b.age", {}, age.name.replace(/^(Era|Idade) (da )?/, ""));
+        cell.classList.toggle("reached", age.index <= me.age);
+        cell.classList.toggle("now", age.index === me.age);
+        return cell;
+      });
+      const column = (t: TechDef) => String(t.age + 2);
+      const label = (kind: string, icon: string, title: string, rows: string) => {
+        const element = h(`span.branch.${kind}`, {}, h("img", { src: iconUrl(icon), alt: "" }), h("span", {}, title));
+        element.style.gridRow = rows;
+        return element;
+      };
+      const cells = own.filter((t) => !t.excludes || !taken(t.excludes)).map((t) => {
+        const cell = tech(t, undefined, true);
+        cell.classList.add("cell", t.excludes ? "civic" : "commerce");
+        const first = own.find((o) => o.excludes && o.age === t.age) === t;
+        cell.style.gridColumn = column(t);
+        cell.style.gridRow = !t.excludes ? "4" : taken(t.id) ? "2 / span 2" : first ? "2" : "3";
+        return cell;
+      });
+      const table = h("section.research.grand.parliament", {}, h("span"), ...head,
+        label("civic", PARLIAMENT, "Leis", "2 / span 2"), label("commerce", "wealth", "Impostos", "4"), ...cells);
+      table.style.setProperty("--ages", String(data.ages.length));
+      return table;
+    }
 
     /** As eras são as colunas, e a próxima se alcança pelo próprio cabeçalho; cada linha é um tipo de pesquisa. */
     function libraryTable(): HTMLElement {
@@ -924,6 +963,57 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       table.style.setProperty("--ages", String(data.ages.length));
       return table;
     }
+  }
+
+  // A barra dos impostos é sempre a mesma, para o painel ser refeito sem interromper quem a arrasta.
+  const taxRate = h("b");
+  const taxText = h("p");
+  const taxSlider = h("input", { type: "range", min: "0", step: "1", ariaLabel: "Alíquota dos impostos, em %" });
+  /** A alíquota que o jogador acabou de escolher, até a simulação a confirmar. */
+  let asking: { rate: number; until: number } | null = null;
+  let draggingTax = false;
+  const sendTax = (rate: number) => {
+    const wanted = Math.max(0, Math.min(game.me.taxMax, rate));
+    if (wanted !== shownTax()) game.playSound("click");
+    asking = { rate: wanted, until: performance.now() + 1500 };
+    game.issue({ SetTax: { owner: game.localPlayer, rate: wanted } });
+  };
+  const shownTax = () => (draggingTax ? Number(taxSlider.value) : asking?.rate ?? game.me.tax);
+  taxSlider.addEventListener("pointerdown", () => (draggingTax = true));
+  // `change` só chega depois de o dedo sair: até lá, a barra fica onde ele a deixou.
+  for (const end of ["pointerup", "pointercancel", "blur"]) taxSlider.addEventListener(end, () => void setTimeout(() => (draggingTax = false), 250));
+  taxSlider.addEventListener("change", () => {
+    draggingTax = false;
+    sendTax(Number(taxSlider.value));
+  });
+  const taxSteps = [-5, 5].map((step) => button(step < 0 ? "−" : "+", () => sendTax(shownTax() + step), {
+    tip: { title: `${step < 0 ? "Baixar" : "Subir"} a alíquota em 5 pontos`, body: "Muda na hora e sem custo, quantas vezes você quiser." },
+  }));
+  const taxBox = h("section.orders.tax", {}, h("h3", {}, "Impostos", taxRate),
+    h("div", {}, taxSteps[0], taxSlider, taxSteps[1]), taxText);
+
+  /** O número, a barra e o que a alíquota tira e rende, a cada quadro. */
+  function updateTax(): void {
+    if (!taxBox.isConnected) return void (draggingTax = false);
+    const { me } = game;
+    if (asking && (asking.rate === me.tax || performance.now() > asking.until)) asking = null;
+    const rate = shownTax();
+    taxBox.classList.toggle("off", me.taxMax === 0);
+    taxSlider.disabled = me.taxMax === 0;
+    if (taxSlider.max !== `${me.taxMax}`) taxSlider.max = `${me.taxMax}`;
+    if (!draggingTax && taxSlider.value !== `${rate}`) taxSlider.value = `${rate}`;
+    taxSteps[0].ariaDisabled = String(rate <= 0);
+    taxSteps[1].ariaDisabled = String(rate >= me.taxMax);
+    setText(taxRate, me.taxMax ? `${rate}% de ${me.taxMax}%` : "");
+    if (!hud) return;
+    const { production } = hud;
+    const gross = Object.fromEntries(RESOURCES.map(([key]) => [key, production[key].total + production[key].tax])) as Resources;
+    const { lost, income } = taxPreview(gross, rate, me.taxYield);
+    const { wealth } = production;
+    const over = wealth.uncapped - wealth.taxIncome + income - wealth.cap - wealth.beyond;
+    setText(taxText, !me.taxMax ? "Pesquise Tributo para poder cobrar."
+      : !rate ? "Sem impostos: cada recurso rende inteiro."
+      : `Riqueza +${income}/min. Alimento, Madeira, Ferro e Conhecimento: −${lost}/min no total.${over > 0 ? ` ${Math.min(over, income)}/min passam do limite de Riqueza e se perdem.` : ""}`);
   }
 
   /** Grupo com título; vazio, não aparece. */
@@ -1060,7 +1150,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     known = { worldId, age: me.age, techs: me.techs };
     if (before?.worldId !== worldId) return;
     const tech = me.techs.find((id) => !before.techs.includes(id));
+    const law = data.techs.find((t) => t.id === tech)?.excludes != null;
     if (me.age > before.age) game.showToast(`${data.ages[me.age].name}: seu império avançou de era!`);
+    else if (tech && law) game.showToast(`Lei em vigor: ${queueTitle(tech)}.`);
     else if (tech) game.showToast(`Pesquisa concluída: ${queueTitle(tech)}.`);
   }
 
@@ -1162,10 +1254,13 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       game.building(game.selectedBuilding ?? -1)?.autoRally, game.selectedBuilding !== null && AUTO_RALLIES.map(([kind]) => [freeJobs(kind), cityQuota(kind)]),
       game.researchBuilding && [hud.techs, hud.canAdvance, hud.ageCost, game.me.techs, game.snap.buildings.map((b) => b.research.map((r) => r.kind))],
     ]);
-    if (newActionKey !== actionKey) {
+    if (newActionKey !== actionKey && !draggingTax) {
       actionKey = newActionKey;
+      const sliding = document.activeElement === taxSlider;
       actions.replaceChildren(...actionButtons(hud));
+      if (sliding && taxBox.isConnected) taxSlider.focus();
     }
+    updateTax();
     drawer.hidden = game.drawer === null;
     if (!game.drawer) drawerKey = "";
     else {

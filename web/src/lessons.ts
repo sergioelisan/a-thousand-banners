@@ -78,6 +78,9 @@ const built = (kind: string, count = 1) => (s: Scene) => ready(s, kind).length >
 const trained = (count: number, pick: (s: Scene) => Unit[]) => (s: Scene): [number, number] => [fresh(s, pick(s)).length, count];
 const hasResearch = (s: Scene, building: string) => s.game.data.techs.some((t) => t.building === building &&
   (s.game.me.techs.includes(t.id) || s.game.snap.buildings.some((b) => b.owner === s.game.localPlayer && b.research.some((r) => r.kind === t.id))));
+/** Se uma lei já foi escolhida; com `voted`, se ela já vale. */
+const hasLaw = (s: Scene, voted: boolean) => s.game.data.techs.some((t) => t.excludes !== null && (s.game.me.techs.includes(t.id) ||
+  !voted && owned(s, "parliament").some((b) => b.research.some((r) => r.kind === t.id))));
 const wagon = (s: Scene): Tile | null => {
   const [u] = ofClass(s, "Trade");
   return u ? [Math.floor(u.x), Math.floor(u.y)] : null;
@@ -340,8 +343,8 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Pesquisas das outras construções",
-            text: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo; as militares, no Quartel, no Estábulo e nas outras construções de guerra. A tecla Tab vai à próxima construção que já pode pesquisar.",
-            touch: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo; as militares, no Quartel, no Estábulo e nas outras construções de guerra. Toque em cada construção para ver as dela.",
+            text: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo e no Parlamento; as militares, no Quartel, no Estábulo e nas outras construções de guerra; as econômicas, nos impostos do Parlamento. A tecla Tab vai à próxima construção que já pode pesquisar.",
+            touch: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo e no Parlamento; as militares, no Quartel, no Estábulo e nas outras construções de guerra; as econômicas, nos impostos do Parlamento. Toque em cada construção para ver as dela.",
           },
         ],
       },
@@ -444,6 +447,55 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           {
             title: "Cuide da capital",
             text: "Se o inimigo tomar a cidade, as construções principais param de funcionar. Se você tomar as dele, pode reativá-las por metade do custo.",
+          },
+        ],
+      },
+      {
+        id: "laws",
+        name: "Leis e impostos",
+        summary: "Erguer o Senado, votar uma lei e cobrar impostos",
+        steps: [
+          {
+            title: "Erga o Senado",
+            text: "É o Parlamento dos romanos; cada civilização dá um nome ao seu. Selecione os cidadãos parados e escolha Senado, no grupo Principais. Só cabe um no império.",
+            point: ["parliament"],
+            spot: plot("hall", "parliament"),
+            done: built("parliament"),
+          },
+          {
+            title: "Escolha uma lei",
+            text: "Selecione o Senado. Cada era oferece duas leis, e escolher uma faz a outra desaparecer até o fim da partida. Passe o mouse para comparar Democracia e Despotismo, e clique na que preferir.",
+            touch: "Selecione o Senado. Cada era oferece duas leis, e escolher uma faz a outra desaparecer até o fim da partida. O primeiro toque mostra o que a lei dá; o segundo a escolhe.",
+            point: ["law_democracy", "law_despotism"],
+            spot: at("parliament"),
+            done: (s) => hasLaw(s, false),
+          },
+          {
+            title: "Espere a votação",
+            text: "Leva 20 segundos. Até lá, cancelar a lei traz a outra de volta. Depois, a escolha é para sempre.",
+            done: (s) => hasLaw(s, true),
+          },
+          {
+            title: "Pesquise o Tributo",
+            text: "É a primeira pesquisa de impostos. Cada uma aumenta a alíquota que você pode cobrar e o quanto dela chega aos cofres.",
+            point: ["tax_1"],
+            spot: at("parliament"),
+            done: (s) => s.game.me.taxMax > 0,
+          },
+          {
+            title: "Cobre impostos",
+            text: "Com o Senado selecionado, use a barra de Impostos para cobrar pelo menos 5%. Essa parte do Alimento, da Madeira, do Ferro e do Conhecimento vira Riqueza.",
+            point: [".tax"],
+            spot: at("parliament"),
+            done: (s) => s.game.me.tax >= 5,
+          },
+          {
+            title: "Mude quando quiser",
+            text: "A alíquota pode mudar a qualquer momento, sem custo. Suba quando faltar Riqueza e baixe quando faltar o resto. O que passar do limite de Riqueza se perde.",
+          },
+          {
+            title: "Proteja o Senado",
+            text: "Sem ele, os impostos param e nenhuma lei nova é votada, mas as que você já escolheu continuam valendo. As leis das outras eras dependem das pesquisas civis da Biblioteca, e os impostos, das econômicas.",
           },
         ],
       },
@@ -788,7 +840,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
         steps: [
           {
             title: "Reforce o exército",
-            text: "Você comanda Roma na Era Clássica, com duas cidades e um General. Cartago ataca em cerca de dois minutos, com umas dez tropas. Fique perto das suas defesas e treine até ter 16.",
+            text: "Você comanda Roma na Era Clássica, com duas cidades e um General. Cartago ataca em cerca de três minutos, com pouco mais de dez tropas. Fique perto das suas defesas e treine até ter 16.",
             goal: (s) => [soldiers(s).length, 16],
           },
           {
@@ -800,7 +852,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Tome uma cidade de Cartago",
-            text: "Boa hora para contra-atacar é logo depois de repelir um ataque. Marche com o General e a carruagem, derrube o Centro Urbano e ocupe-o com tropas a pé ou a cavalo.",
+            text: "Boa hora para contra-atacar é logo depois de repelir um ataque. Marche com o General e a carruagem, vença primeiro os soldados que defendem a cidade, derrube o Centro Urbano e ocupe-o com tropas a pé ou a cavalo.",
             spot: nextCity,
             done: (s) => cities(s).some((c) => s.game.building(c.building)?.founder !== s.game.localPlayer),
           },

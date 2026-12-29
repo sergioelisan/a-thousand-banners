@@ -114,6 +114,12 @@
   .actions .grand > button.age { font-size: 11px; gap: 2px; padding: 1px 2px; }
   .actions .grand > button.age:has(.badge) > img { display: none; }
   .actions .grand > .cell > img { width: 29px; height: 29px; }
+  .research.grand.parliament { grid-template-columns: 28px repeat(var(--ages), 88px); }
+  .actions .parliament > .cell { padding: 1px 2px; gap: 2px; font-size: 10px; letter-spacing: -0.3px; }
+  .actions .parliament > .cell > img { width: 21px; height: 21px; }
+  .orders.tax { width: 214px; }
+  .orders.tax button { width: 42px; height: 42px; font-size: 22px; }
+  .orders.tax p { font-size: 12px; line-height: 1.2; }
   .orders button > img, .research button > img { width: 22px; height: 22px; }
   .orders.mixed .label { display: grid; }
   .orders.cards div { grid-template-rows: 87px; }
@@ -193,6 +199,7 @@
   .actions { flex: 1; min-height: 0; }
   :root:has(.research.grand) { --footer: 300px; }
   .research.grand { grid-template-columns: 28px repeat(var(--ages), minmax(0, 66px)); grid-auto-rows: 36px; }
+  .research.grand.parliament { grid-template-columns: 28px repeat(var(--ages), 88px); grid-auto-rows: 40px; }
   .idle { left: calc(12px + var(--left)); bottom: calc(var(--footer) + var(--bottom) + 104px); }
   .touchbar { flex-flow: column-reverse; }
   /* Ao lado dos botões de toque, que ficam em coluna, e acima do losango */

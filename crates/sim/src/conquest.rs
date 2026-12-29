@@ -3,9 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::ai::{AiDifficulty, findNearestTerrain, nextExpansion};
+use crate::ai::findNearestTerrain;
+use crate::growth;
 use crate::command::{BuildingId, Command, PlayerId, UnitId};
-use crate::data::{FormationKind, LIBRARY, MovementDomain, ResourceKind, UnitClass};
+use crate::data::{FormationKind, MovementDomain, UnitClass};
 use crate::map::{SiteKind, TerrainType};
 use crate::mapgen::MapKind;
 use crate::math::Vec2Fx;
@@ -19,6 +20,8 @@ type Tile = (u32, u32);
 const COMMUTE: i32 = 70;
 /// Quantos mercados e quantas carruagens de comércio a IA quer.
 pub(crate) const MARKETS: usize = 4;
+/// De quão longe vêm as tropas que defendem uma cidade: a guerra no resto do mundo continua.
+pub(crate) const DEFENSE: i32 = 60;
 /// Distância mínima entre as cidades de um império: elas nascem dentro das fronteiras, que no começo são estreitas.
 const SPACING: i32 = 13;
 
@@ -27,19 +30,14 @@ pub(crate) fn applies(world: &SimWorld) -> bool {
     world.map.plan.is_some_and(|p| p.kind == MapKind::World)
 }
 
-fn away(a: Tile, b: Tile) -> i32 {
+pub(crate) fn away(a: Tile, b: Tile) -> i32 {
     let (dx, dy) = (i64::from(a.0) - i64::from(b.0), i64::from(a.1) - i64::from(b.1));
     (dx * dx + dy * dy).isqrt() as i32
 }
 
-pub(crate) fn citizenGoal(diff: AiDifficulty, base: usize, cities: usize) -> usize {
-    let each = if diff == AiDifficulty::Easy { 3 } else { 4 };
-    (base + each * (cities - 1)).min(48)
-}
-
 /// O maior exército de um império. O total no mapa é limitado, para o jogo não ficar lento: com menos impérios de pé,
 /// cada um junta mais tropas, e a guerra pelo mundo se decide.
-fn armyCap(world: &SimWorld) -> usize {
+pub(crate) fn armyCap(world: &SimWorld) -> usize {
     const TOTAL: usize = 500;
     let alive = world.players.iter().filter(|p| world.cities.iter().any(|c| c.owner == p.id)).count();
     (TOTAL / alive.max(1)).clamp(36, 110)
@@ -94,7 +92,7 @@ pub(crate) fn builderFor(world: &SimWorld, pid: PlayerId, site: Tile) -> Option<
 }
 
 /// Dá trabalho a quem está ocioso, perto de onde está, e um construtor a cada obra parada.
-pub(crate) fn employ(world: &SimWorld, pid: PlayerId) -> Vec<Command> {
+pub(crate) fn employ(world: &SimWorld, pid: PlayerId, goal: usize) -> Vec<Command> {
     let mut out = Vec::new();
     let mut busy: Vec<UnitId> = Vec::new();
     let build = |units: Vec<UnitId>, b: &Building| Command::GatherAt { owner: pid, units, tile: b.centerTile() };
@@ -116,15 +114,8 @@ pub(crate) fn employ(world: &SimWorld, pid: PlayerId) -> Vec<Command> {
         }
     }
     let rates = &player.gatherRates;
-    // O que já sobra no estoque espera; alimento e madeira sustentam as cidades e as tropas.
-    let need = |resource: ResourceKind, less: i32| rates.get(resource) / less + player.resources.get(resource) / 8;
-    let mut wants = vec![
-        (need(ResourceKind::Food, 2), ResourceKind::Food, "farm"),
-        (need(ResourceKind::Wood, 2), ResourceKind::Wood, "lumber_camp"),
-        (need(ResourceKind::Metal, 1) + 12, ResourceKind::Metal, "mine"),
-        (need(ResourceKind::Wealth, 1) + 12, ResourceKind::Wealth, "market"),
-        (need(ResourceKind::Knowledge, 1) + 4, ResourceKind::Knowledge, "library"),
-    ];
+    // Do que mais falta ao que menos falta; cada um que chega manda o recurso dele para o fim da fila.
+    let mut wants = growth::shortages(world, pid, goal);
     for u in citizens(world, pid).filter(|u| u.order == UnitOrder::Idle) {
         if busy.contains(&u.id) {
             continue;
@@ -139,16 +130,19 @@ pub(crate) fn employ(world: &SimWorld, pid: PlayerId) -> Vec<Command> {
             out.push(build(vec![u.id], b));
             continue;
         }
-        wants.sort_by_key(|&(rate, resource, _)| (rate, resource));
-        let job = wants.iter_mut().find_map(|want| {
+        let job = wants.iter().enumerate().find_map(|(i, &resource)| {
             // O que passa do limite de coleta se perde.
-            if rates.get(want.1) >= player.resourceCaps.get(want.1) && player.resourceCaps.get(want.1) > 0 {
+            if rates.get(resource) >= player.resourceCaps.get(resource) && player.resourceCaps.get(resource) > 0 {
                 return None;
             }
-            let free = |b: &&Building| b.owner == pid && isWork(want.2, b, world) && taken.get(&b.id).copied().unwrap_or(0) < b.workerSlots;
+            let free = |b: &&Building| b.owner == pid && isWork(growth::workOf(resource), b, world) && taken.get(&b.id).copied().unwrap_or(0) < b.workerSlots;
             let place = world.buildings.iter().filter(free).filter(near).min_by_key(|b| (away(at, b.centerTile()), b.id))?;
-            want.0 += 12;
-            Some(place)
+            Some((i, place))
+        });
+        let job = job.map(|(i, place)| {
+            let resource = wants.remove(i);
+            wants.push(resource);
+            place
         });
         if let Some(b) = job {
             *taken.entry(b.id).or_default() += 1;
@@ -243,18 +237,8 @@ pub(crate) fn plan(world: &SimWorld, pid: PlayerId, cities: &[City]) -> Plan {
     site.map_or(Plan::Usual, Plan::Found)
 }
 
-/// Se só faltam recursos para a próxima era, para a pesquisa que ela exige ou para a que permite mais cidades.
-pub(crate) fn awaitsAge(world: &SimWorld, pid: PlayerId) -> bool {
-    let Some(player) = world.player(pid) else { return false };
-    let researching = world.buildings.iter().any(|b| b.owner == pid && b.kind == LIBRARY && !b.researchQueue.is_empty());
-    let next = world.data.age(player.age + 1);
-    // As eras seguintes pedem Conhecimento, que não vem sem uma Universidade.
-    let studies = player.age == 0 || world.buildings.iter().any(|b| b.owner == pid && b.kind == "library" && b.isActive());
-    (next.is_some() || nextExpansion(world, pid).is_some()) && studies && !researching
-}
-
 /// Se ainda pode haver onde fundar outra cidade: sem isso, guardar recursos para ela pararia o império.
-fn hasLand(world: &SimWorld, pid: PlayerId, cities: &[City]) -> bool {
+pub(crate) fn hasLand(world: &SimWorld, pid: PlayerId, cities: &[City]) -> bool {
     world.sails(pid) || cities.iter().any(|c| spots(c.centerTile, SPACING, SPACING + 6).any(|t| isOurs(world, pid, t) && isApart(cities, t)))
 }
 
@@ -316,38 +300,6 @@ fn landfall(world: &SimWorld, pid: PlayerId, cities: &[City]) -> Option<Tile> {
             && isRoomy(world, tile, 11, 80)
             && world.canPlaceBuilding(pid, "city_center", tile, None)
     })
-}
-
-/// Defende o império sem parar a guerra: contra cada grupo de invasores vão só tropas ociosas dali de perto, o bastante
-/// para vencê-lo. As que saem somem de `idle`.
-pub(crate) fn defend(world: &SimWorld, pid: PlayerId, idle: &mut Vec<UnitId>) -> Vec<Command> {
-    /// Até onde se vai atrás de um invasor, e o que conta como um mesmo grupo deles.
-    const REACH: i32 = 60;
-    const GROUP: i32 = 12;
-    let mut out = Vec::new();
-    let mut met: Vec<Tile> = Vec::new();
-    let invaders: Vec<(&Unit, Tile)> = world
-        .units
-        .iter()
-        .filter(|u| u.owner != pid && u.owner != PlayerId::NATIVE && world.territory.ownerAtPos(&world.map, u.pos) == Some(pid))
-        .map(|u| (u, world.posToTile(u.pos)))
-        .collect();
-    for &(enemy, at) in &invaders {
-        if idle.is_empty() || met.iter().any(|&m| away(m, at) <= GROUP) {
-            continue;
-        }
-        met.push(at);
-        let size = invaders.iter().filter(|(_, t)| away(*t, at) <= GROUP).count();
-        let mut near: Vec<(i32, UnitId)> = idle.iter().filter_map(|&id| Some((away(world.posToTile(world.unit(id)?.pos), at), id))).filter(|n| n.0 <= REACH).collect();
-        near.sort_unstable();
-        near.truncate(2 * size + 2);
-        let units: Vec<UnitId> = near.into_iter().map(|(_, id)| id).collect();
-        if !units.is_empty() {
-            idle.retain(|id| !units.contains(id));
-            out.push(Command::AttackUnit { owner: pid, units, target: enemy.id });
-        }
-    }
-    out
 }
 
 /// A cidade rival que a próxima ofensiva deve tomar, e a do império de onde ela parte: as mais próximas entre si, com

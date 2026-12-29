@@ -1,4 +1,4 @@
-//! Construções principais: Palácio Imperial, Fórum, Grande Biblioteca, Templo Supremo e Academia. Cada
+//! Construções principais: Palácio Imperial, Fórum, Grande Biblioteca, Templo Supremo, Academia e Parlamento. Cada
 //! império só tem uma ativa de cada. Quando a cidade de uma é conquistada, ela muda de mãos desativada, e
 //! o novo dono só pode reativá-la se não tiver outra igual.
 //!
@@ -163,11 +163,14 @@ mod tests {
         let mine = world.cities[0].id;
         let theirs = world.cities[1].id;
         let second = secondCity(&mut world);
-        for kind in ["forum", "grand_library", "supreme_temple", "academy"] {
+        for kind in ["forum", "grand_library", "supreme_temple", "academy", "parliament"] {
             let mut world = world.clone();
             let (x, y) = world.city(mine).unwrap().centerTile;
-            world.players[0].age = world.data.building(kind).unwrap().minAge - 1;
-            assert!(!world.canPlaceBuilding(ME, kind, (x + 5, y + 4), None), "{kind}: era");
+            // O Parlamento existe desde a Antiguidade.
+            if let Some(before) = world.data.building(kind).unwrap().minAge.checked_sub(1) {
+                world.players[0].age = before;
+                assert!(!world.canPlaceBuilding(ME, kind, (x + 5, y + 4), None), "{kind}: era");
+            }
             world.players[0].age = 2;
             assert!(world.canPlaceBuilding(ME, kind, (x + 5, y + 4), None), "{kind}");
             let own = raise(&mut world, ME, second, kind, (4, 4));
@@ -339,7 +342,8 @@ mod tests {
         for t in &techs {
             let mut ready = world.clone();
             ready.players[0].researchedTechs.extend(world.data.prerequisites(t).map(String::from));
-            assert!(ready.canResearchTech(ME, id, &t.id), "{}", t.id);
+            // Leis e impostos só no Parlamento.
+            assert_eq!(ready.canResearchTech(ME, id, &t.id), t.building != crate::laws::PARLIAMENT, "{}", t.id);
         }
         // Conduz também as eras; desativada, não pesquisa nada.
         world.players[0].age = 0;

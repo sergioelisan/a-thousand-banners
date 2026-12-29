@@ -13,8 +13,8 @@ use crate::territory::FogState;
 use crate::world::SimWorld;
 
 /// As lições, na ordem do menu.
-pub const LESSONS: [&str; 13] = [
-    "controls", "work", "city", "research", "trade", "principals", "combat", "defense", "general", "merchant", "siege", "fleet", "war",
+pub const LESSONS: [&str; 14] = [
+    "controls", "work", "city", "research", "trade", "principals", "laws", "combat", "defense", "general", "merchant", "siege", "fleet", "war",
 ];
 
 const ME: PlayerId = PlayerId(0);
@@ -250,6 +250,17 @@ pub fn prepare(id: &str, data: GameData) -> Result<Lesson, String> {
             s.spawn(ME, &[("citizen", 8)], (x + 3, y + 4));
             s.suggest("palace", "palace", (x + 7, y + 4))?;
             s.finish(even(2500))
+        }
+        "laws" => {
+            let mut s = plains(1);
+            let (x, y) = s.capital(ME);
+            s.buildAll(ME, &["farm", "farm", "lumber_camp", "mine", "market"], (x + 4, y - 4))?;
+            for kind in ["farm", "lumber_camp", "mine", "market"] {
+                s.staff(ME, kind);
+            }
+            s.spawn(ME, &[("citizen", 5)], (x + 3, y + 4));
+            s.suggest("hall", "parliament", (x + 7, y + 4))?;
+            s.finish(even(900))
         }
         "combat" => {
             let mut s = plains(0);
