@@ -64,6 +64,7 @@ export function showIntro() {
   const skip = () => advance(FADE.skipped);
   addEventListener("pointerdown", skip, { signal: abort.signal });
   addEventListener("keydown", (e) => {
+    if (e.code === "F11") return; // Tela cheia, sem pular nada.
     // A tecla que pula a abertura não pode também ser um atalho do jogo.
     e.stopImmediatePropagation();
     if (!e.repeat) skip();

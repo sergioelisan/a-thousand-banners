@@ -102,6 +102,9 @@ enum Request {
         /// Cena de conferência visual com navios e aeronave perto da capital.
         #[serde(default)]
         demo: bool,
+        /// A IA joga também pelo jogador, que só assiste.
+        #[serde(default)]
+        watch: bool,
     },
     /// Uma partida preparada do tutorial; devolve os lugares e as tropas que os objetivos dela citam.
     Tutorial { lesson: String },
@@ -224,13 +227,16 @@ impl Game {
             serde_json::from_str(request).map_err(|e| format!("pedido invalido: {e}"))?;
         Ok(match request {
             Request::Data => view::gameData(&GameData::loadDefault()),
-            Request::NewMatch { choice, nations, ai, demo } => {
+            Request::NewMatch { choice, nations, ai, demo, watch } => {
                 self.net = None;
                 let ai = if demo { AiDifficulty::Passive } else { ai };
                 let nations: Vec<&str> = nations.iter().map(String::as_str).collect();
                 self.startMatch(choice, &nations, ai)?;
                 if demo {
                     setUpDemo(self.world()?);
+                }
+                if let Some(player) = self.world()?.playerMut(PlayerId(0)).filter(|_| watch) {
+                    player.aiDifficulty = Some(ai);
                 }
                 Value::Null
             }
@@ -452,6 +458,22 @@ mod tests {
         assert_eq!(snap["tick"], 10);
         let moved = snap["units"].as_array().unwrap().iter().find(|u| u["id"] == id).unwrap();
         assert_ne!(moved["x"].as_f64().unwrap(), x);
+    }
+
+    /// Assistida, a partida tem a IA nos dois lados, também depois de salva e aberta, como no hot reload das regras.
+    #[test]
+    fn aWatchedMatchIsPlayedByTheAiAlone() {
+        let mut game = Game::default();
+        let request = json!({"op":"newMatch","seed":7,"nations":["roma","cartago"],"ai":"Hard","watch":true});
+        ok(&mut game, request);
+        let ron = ok(&mut game, json!({"op":"save"}));
+        ok(&mut game, json!({"op":"load","ron":ron}));
+        assert!(game.world().unwrap().players.iter().all(|p| p.aiDifficulty == Some(AiDifficulty::Hard)));
+        let before = game.world().unwrap().buildings.len();
+        ok(&mut game, json!({"op":"step","ticks":1200,"commands":[]}));
+        let world = game.world().unwrap();
+        assert!([0, 1].iter().all(|&i| world.buildings.iter().filter(|b| b.owner == PlayerId(i)).count() > before / 2));
+        assert_eq!(newGame().world().unwrap().players[0].aiDifficulty, None);
     }
 
     #[test]

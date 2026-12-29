@@ -111,13 +111,14 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const plaque = h("div.plaque", {}, h("img", { src: iconUrl(key), alt: name }), total, rate);
     return { key, name, total, rate, plaque };
   });
+  const saveButton = button("Salvar", () => void game.save(), { hotkey: "F5" });
   const top = h("header.hud-top", {},
     h("div.empire", {}, crest, h("div", {}, empire, realm)),
     h("div.ledger", {}, ...amounts.map((a) => a.plaque)),
     h("div.buttons", {},
       button("Pesquisas", click(() => game.openLibrary()), { hotkey: "T" }),
       button("Maravilhas", toggleWonders, { hotkey: "W" }),
-      button("Salvar", () => void game.save(), { hotkey: "F5" }),
+      saveButton,
       button("Menu", click(() => game.setMode("paused")), { hotkey: "F10" }),
     ),
   );
@@ -273,6 +274,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const role = game.net.host ? "anfitrião" : "convidado";
       return `Multiplayer, ${role}, turno ${game.net.turn}${game.net.desync ? ". Dessincronizado!" : ""}`;
     }
+    if (game.watching) return `${game.snap.players.map((p) => game.empireName(p)).join(" contra ")}, IA ${(game.me.ai ?? "").toLowerCase()}`;
     const names = game.rivals.map((p) => `${game.empireName(p)}${p.defeatedBy != null && game.rivals.length > 1 ? " (derrotado)" : p.decadence ? " (em decadência)" : ""}`);
     const ai = (game.rivals[0]?.ai ?? "Passiva").toLowerCase();
     return names.length ? `Contra ${names.join(", ")}, IA ${ai}` : "";
@@ -335,6 +337,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       setText(rate, limit > 0 ? `+${made}/${limit}` : `+${made}`);
     }
     empire.title = realm.title = `${game.nation(me.nation)?.summary}.\n${opponentText()}.`;
+    fogToggle.hidden = saveButton.hidden = game.watching !== null;
     fogToggle.classList.toggle("active", game.showFog);
     gridToggle.classList.toggle("active", game.showGrid);
     soundToggle.classList.toggle("active", !game.muted);
@@ -442,10 +445,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   const siteIcon = (site: Site) => (site.kind === "City" ? "free_city" : site.def);
   /** O que o recurso exclusivo ou a cidade independente é, o que dá e como se consegue. */
   function siteText(site: Site): [string, string] {
-    const holder = site.holder === null ? "" : site.holder === game.localPlayer ? "você" : game.empireName(game.player(site.holder));
-    const mine = site.holder === game.localPlayer;
+    const watching = game.watching !== null;
+    const holder = site.holder === null ? "" : !watching && site.holder === game.localPlayer ? "você" : game.empireName(game.player(site.holder));
+    const mine = !watching && site.holder === game.localPlayer;
     const people = game.data.sites.cities.find((c) => c.id === site.def)?.people;
-    const status = site.kind === "Resource"
+    const status = watching ? holder ? `${site.kind === "City" ? "Controlada" : "Explorado"} por ${holder}.` : site.kind === "City" ? "Independente." : "Livre."
+      : site.kind === "Resource"
       ? mine ? "Explorado por você: proteja o entreposto." : holder ? `Explorado por ${holder}: destrua o entreposto para liberá-lo.`
         : "Livre. Com um Mercador selecionado, clique com o botão direito em cima dele."
       : mine ? `Sob seu controle. ${site.guarded ? "" : "Sem guarnição! "}Mantenha tropas aqui, ou um inimigo a toma.`
@@ -458,7 +463,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const boon = game.siteBoon(site);
     if (!boon) return [];
     const about = game.data.sites.resources.find((r) => r.id === site.def)?.description;
-    return [h("section.orders.boon", {}, h("h3", {}, site.holder === game.localPlayer ? "Dá ao seu império" : "Dá ao império que controlar"),
+    return [h("section.orders.boon", {}, h("h3", {}, !game.watching && site.holder === game.localPlayer ? "Dá ao seu império" : "Dá ao império que controlar"),
       h("ul", {}, ...boonLines(boon).map((line) => h("li", {}, line[0].toUpperCase() + line.slice(1)))), about && h("p", {}, about))];
   }
 
@@ -507,7 +512,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const led = units.filter((x) => x.commanded).length;
     if (units.length === 1 && u.route) return [def?.name ?? u.kind, `${routeText(u.route)}${alert}`];
     if (units.length === 1 && u.class === "Merchant") {
-      return [def?.name ?? u.kind, `${u.order}${alert}\nPara usá-lo, clique com o botão direito em um recurso exclusivo ou, com tropas, em uma cidade livre.`];
+      return [def?.name ?? u.kind, game.watching ? `${u.order}${alert}` : `${u.order}${alert}\nPara usá-lo, clique com o botão direito em um recurso exclusivo ou, com tropas, em uma cidade livre.`];
     }
     const command = `${troops}/${auras.reduce((sum, a) => sum + a.troops, 0)}`;
     if (units.length > 1) {
@@ -538,12 +543,13 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const city = game.snap.cities.find((c) => c.id === b.city);
     const market = hud?.trade?.market === b.id ? hud.trade : null;
     const workers = b.slots ? `Trabalhadores ${b.workers}/${b.slots}\n${market ? `${marketText(market)}\n` : b.efficiency !== 100 ? `${yieldText(b.efficiency)}\n` : ""}` : "";
+    const damaged = game.watching ? "Danificada" : "Danificada (use cidadãos para reformar)";
     if (b.disabled && b.complete && !b.demolition) {
-      return [buildingName(b.kind, b.wonder), `Desativada: veio com uma cidade conquistada.${b.hp < b.maxHp ? "\nDanificada (use cidadãos para reformar)" : ""}`];
+      return [buildingName(b.kind, b.wonder), `Desativada: veio com uma cidade conquistada.${b.hp < b.maxHp ? `\n${damaged}` : ""}`];
     }
     const source = game.snap.sites.find((s) => s.post === b.id);
     if (source && !b.demolition) return [`${buildingName(b.kind, null)}: ${game.siteName(source)}`, siteText(source)[1]];
-    const status = b.demolition ? `Demolindo, ${queueProgress([b.demolition])}%. Clique no ícone para cancelar.`
+    const status = b.demolition ? `Demolindo, ${queueProgress([b.demolition])}%.${game.watching ? "" : " Clique no ícone para cancelar."}`
       : !b.complete
       ? `Em construção ${Math.floor((b.progress * 100) / Math.max(1, b.required))}%`
       // As construções militares treinam e pesquisam ao mesmo tempo.
@@ -552,12 +558,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
           // Com as duas coisas, o nome da pesquisa fica só no cartão dela, para a fila de treino caber aqui.
           b.research.length && `${b.queue.length ? "Pesquisa em curso" : `Pesquisando ${queueTitle(b.research[0].kind)}`}, ${queueProgress(b.research)}%`,
         ].filter(Boolean).join("\n")
-      : b.hp < b.maxHp ? "Danificada (use cidadãos para reformar)" : "Operacional";
-    const rally = b !== game.trainingBuilding || b.queue.length || b.demolition ? ""
+      : b.hp < b.maxHp ? damaged : "Operacional";
+    const rally = game.watching || b !== game.trainingBuilding || b.queue.length || b.demolition ? ""
       : b.autoRally ? `\nEncontro automático: ${AUTO_RALLIES.find(([kind]) => kind === b.autoRally)?.[1].toLowerCase() ?? ""}${b.rally ? "" : ", sem vagas"}.`
       : b.rally ? "\nPonto de encontro definido. Clique direito na construção remove."
       : "\nClique direito no mapa: ponto de encontro.";
-    const next = b === game.researchBuilding && b !== game.trainingBuilding && !b.research.length && !b.demolition ? b.kind === PARLIAMENT ? "\nEscolha uma lei de cada era." : "\nClique numa pesquisa para começar." : "";
+    const next = !game.watching && b === game.researchBuilding && b !== game.trainingBuilding && !b.research.length && !b.demolition ? b.kind === PARLIAMENT ? "\nEscolha uma lei de cada era." : "\nClique numa pesquisa para começar." : "";
     return [city ? `${city.name}` : buildingName(b.kind, b.wonder),
       `${city ? `${cityText(city)}\n` : ""}${workers}${status}${rally}${next}`];
   }
@@ -853,15 +859,16 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const rival = t.excludes === null ? "" : nameOf(t.excludes);
       const opened = isGrand ? data.techs.filter((o) => o.building !== LIBRARY && o.branch === t.branch && o.age === t.age) : [];
       const places = [...new Set(opened.map((o) => buildingName(o.building, null)))];
-      const can = Boolean(hud.techs[t.id]?.can);
+      const watching = game.watching !== null;
+      const can = !watching && Boolean(hud.techs[t.id]?.can);
       const status = done ? "Concluída."
-        : queued ? `${position > 0 ? `Na fila, posição ${position + 1}.` : "Em andamento."}\n${cancelText(elsewhere(t.id) ?? b, t.id)}`
+        : queued ? `${position > 0 ? `Na fila, posição ${position + 1}.` : "Em andamento."}${watching ? "" : `\n${cancelText(elsewhere(t.id) ?? b, t.id)}`}`
         : missing ? `Requer ${nameOf(missing)}${missing === grand?.id && b.kind !== LIBRARY ? ", na Biblioteca" : ""}.`
         : !canAfford(me.resources, cost) ? "Recursos insuficientes."
         : cell && touchScreen && can ? `Toque de novo para ${law ? "escolher" : "pesquisar"}.` : "";
       const act = queued ? cancel(t.id) : ask(t.id, { ResearchTech: { owner: me.id, building: b.id, techId: t.id } });
       const element: HTMLButtonElement = button(t.name, cell ? twice(t.id, act, () => element) : act, {
-        icon: iconUrl(t.id), active: done || queued, disabled: !queued && !can,
+        icon: iconUrl(t.id), active: done || queued, disabled: watching || (!queued && !can),
         badge: done ? "✓" : position >= 0 ? `${position + 1}º` : step,
         tip: {
           title: t.name, cost: done ? undefined : costChips(cost),
@@ -953,12 +960,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         const [queued, missing] = [place(age.id) >= 0 || Boolean(elsewhere(age.id)), age.requiredTechs - me.libraryTechs];
         const act = queued ? cancel(age.id) : ask(age.id, { AdvanceAge: { owner: me.id, building: b.id } });
         const element: HTMLButtonElement = button(label, twice(age.id, act, () => element), {
-          icon: iconUrl(age.id), disabled: !queued && !hud.canAdvance, primary: hud.canAdvance, active: queued,
+          icon: iconUrl(age.id), disabled: game.watching !== null || (!queued && !hud.canAdvance), primary: hud.canAdvance, active: queued,
           badge: missing > 0 ? `${me.libraryTechs}/${age.requiredTechs}` : undefined,
           tip: {
             title: `Avançar para: ${age.name}`, cost: costChips(cost),
             body: ["Melhora todas as tropas, amplia as fronteiras, libera construções e barateia as pesquisas desta coluna em diante.", seconds(age.researchTicks),
-              queued ? `Em andamento.\n${cancelText(elsewhere(age.id) ?? b, age.id)}`
+              queued ? game.watching ? "Em andamento." : `Em andamento.\n${cancelText(elsewhere(age.id) ?? b, age.id)}`
                 : missing > 0 ? `Faltam ${plural(missing, "pesquisa", "pesquisas")} desta tabela (requer ${age.requiredTechs}, de qualquer coluna).`
                 : !canAfford(me.resources, cost) ? "Recursos insuficientes."
                 : touchScreen && hud.canAdvance ? "Toque de novo para avançar." : ""].filter(Boolean).join("\n"),
@@ -992,6 +999,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   let asking: { rate: number; until: number } | null = null;
   let draggingTax = false;
   const sendTax = (rate: number) => {
+    if (game.watching) return;
     const wanted = Math.max(0, Math.min(game.me.taxMax, rate));
     if (wanted !== shownTax()) game.playSound("click");
     asking = { rate: wanted, until: performance.now() + 1500 };
@@ -1018,9 +1026,10 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (asking && (asking.rate === me.tax || performance.now() > asking.until)) asking = null;
     const rate = shownTax();
     taxBox.classList.toggle("off", me.taxMax === 0);
-    taxSlider.disabled = me.taxMax === 0;
+    taxSlider.disabled = me.taxMax === 0 || game.watching !== null;
     if (taxSlider.max !== `${me.taxMax}`) taxSlider.max = `${me.taxMax}`;
     if (!draggingTax && taxSlider.value !== `${rate}`) taxSlider.value = `${rate}`;
+    for (const step of taxSteps) step.hidden = game.watching !== null;
     taxSteps[0].ariaDisabled = String(rate <= 0);
     taxSteps[1].ariaDisabled = String(rate >= me.taxMax);
     setText(taxRate, me.taxMax ? `${rate}% de ${me.taxMax}%` : "");
@@ -1044,6 +1053,13 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (b && b.demolition) return [];
     const source = b && game.snap.sites.find((s) => s.post === b.id);
     if (source) return siteDetails(source);
+    if (b && game.watching) {
+      return b.disabled ? [] : [
+        ...orders("routes.cards", "Rotas de comércio", routeButtons(hud)),
+        ...orders("ruler.cards", "No trono", rulerButtons(b, hud)),
+        ...(b === game.researchBuilding ? researchButtons(b, hud) : []),
+      ];
+    }
     if (b) {
       if (b.disabled) return orders("reactivation.cards", "Construção desativada", reactivationButtons(b, hud));
       return [
@@ -1056,7 +1072,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       ];
     }
     const units = selectedUnits();
-    if (!units.length) return game.site ? siteDetails(game.site) : [];
+    if (!units.length || game.watching) return game.site ? siteDetails(game.site) : [];
     const troops = units.some(isMilitary);
     const citizens = units.some((u) => u.class === "Citizen");
     const available = game.data.buildings.filter((d) => citizens && !d.isWonder && !d.byMerchant && d.minAge <= game.me.age);
@@ -1147,7 +1163,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         }, {
           icon: iconUrl("wonder"), badge: `Era ${w.minAge + 1}`,
           note: h("span", {}, `${w.summary} `, claimed ? "Já construída." : costChips(cost)),
-          disabled: claimed || locked || !canAfford(game.me.resources, cost),
+          disabled: game.watching !== null || claimed || locked || !canAfford(game.me.resources, cost),
         });
       }),
     ];
@@ -1257,12 +1273,15 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       hudKey = key;
       hud = game.hudInfo();
     }
-    announceResearch();
-    announceRuler();
-    announceWagons();
-    announceSeized();
-    announceCitySizes();
-    announceSites();
+    // Quem assiste tem os comentários.
+    if (!game.watching) {
+      announceResearch();
+      announceRuler();
+      announceWagons();
+      announceSeized();
+      announceCitySizes();
+      announceSites();
+    }
     const { buildings, wonders, units, techs } = game.data;
     const affordable = [...buildings, ...wonders, ...units, ...techs]
       .map((d) => RESOURCES.map(([key]) => Number(game.me.resources[key] >= d.cost[key])).join("")).join("");
@@ -1347,7 +1366,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       trainQueue.replaceChildren(...queue.map(({ kind }, index) => {
         const icon = h("img", { src: iconUrl(kind), alt: queueTitle(kind) });
         const demolishing = kind === "demolish";
-        if (!b || isAutomatic(kind)) return h("span.slot", { title: queueTitle(kind) }, icon);
+        if (!b || isAutomatic(kind) || game.watching) return h("span.slot", { title: queueTitle(kind) }, icon);
         const researching = !demolishing && !b.queue.length;
         const slot = h("button.slot", { type: "button", title: demolishing ? "Cancelar a demolição"
           : researching ? `${queueTitle(kind)}. ${cancelText(b, kind)}` : `Cancelar ${queueTitle(kind)} e recuperar o custo`,
@@ -1415,17 +1434,38 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   }
 
   let townsKey = "";
-  /** Um botão por cidade do jogador, a capital primeiro. O nome aparece ao passar o mouse. */
+  /**
+   * Um botão por lugar que o jogador controla: as cidades dele, a capital primeiro, depois as independentes e os recursos
+   * exclusivos. O nome aparece ao passar o mouse, e o dos outros vem com o que eles dão.
+   */
   function updateTowns(): void {
     const mine = game.snap.cities.filter((c) => c.owner === game.localPlayer)
       .sort((a, b) => Number(b.capital) - Number(a.capital));
-    const key = JSON.stringify([game.worldId, mine.map((c) => [c.id, c.name, c.capital])]);
+    const held = game.snap.sites.filter((s) => s.holder === game.localPlayer)
+      .sort((a, b) => Number(b.kind === "City") - Number(a.kind === "City") || a.def.localeCompare(b.def) || a.id - b.id);
+    const key = JSON.stringify([game.worldId, game.localPlayer, innerWidth, innerHeight, mine.map((c) => [c.id, c.name, c.capital]), held.map((s) => [s.id, s.guarded])]);
     if (key === townsKey) return;
     townsKey = key;
+    // Com lugares demais para três colunas, os botões encolhem, para não cobrir o mapa.
+    towns.classList.remove("many");
+    const { gridTemplateRows } = getComputedStyle(towns);
+    towns.classList.toggle("many", mine.length + held.length > 3 * gridTemplateRows.split(" ").length);
     towns.replaceChildren(...mine.map((city) => {
       const element = h("button.town", { type: "button", ariaLabel: city.capital ? `${city.name}, capital` : city.name },
         h("img", { src: iconUrl("city_center"), alt: "" }), city.capital && h("b", {}, "★"), h("span", {}, city.name));
       onPress(element, click(() => game.centerOn(city)));
+      return element;
+    }), ...held.map((site) => {
+      const city = site.kind === "City";
+      const [title, status] = siteText(site);
+      const boon = game.siteBoon(site);
+      const gives = boon ? boonLines(boon).map((line) => line[0].toUpperCase() + line.slice(1)) : [];
+      const element = h(city ? "button.town.free" : "button.town.resource", { type: "button", ariaLabel: title },
+        h("img", { src: iconUrl(siteIcon(site)), alt: "" }),
+        h("span", {}, title, h("small", {}, status), ...gives.map((line) => h("small.gain", {}, line))));
+      // Nas telas de toque, ao segurar o dedo.
+      tips.set(element, { title, body: [status, ...gives].join("\n") });
+      onPress(element, click(() => game.centerOn(site)));
       return element;
     }));
   }
@@ -1443,7 +1483,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const over = snap.winner !== null || game.fallen;
     const rows = over ? [] : snap.players.flatMap((p) => p.decadence ? [{ p, d: p.decadence }] : [])
       .sort((a, b) => Number(b.p.id === localPlayer) - Number(a.p.id === localPlayer) || a.d.left - b.d.left).slice(0, MAX_DECLINES);
-    const free = over || rows.length || game.rivals.some((p) => p.defeatedBy == null) ? []
+    const free = over || rows.length || (game.watching ? snap.players.every((p) => p.defeatedBy == null) : game.rivals.some((p) => p.defeatedBy == null)) ? []
       : snap.cities.filter((c) => c.owner === NATIVE).sort((a, b) => a.id - b.id);
     declines.hidden = !rows.length && !free.length;
     declines.style.setProperty("--declines", `${rows.length || 1}`);
@@ -1452,17 +1492,17 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (key !== declinesKey) {
       declinesKey = key;
       declines.replaceChildren(...rows.map(({ p, d }) => {
-        const mine = p.id === localPlayer;
+        const mine = !game.watching && p.id === localPlayer;
         const capital = cityOf(d.capital)?.name ?? "a capital";
         const holder = cityOf(d.capital)?.owner;
         const row = h(mine ? "button.decline.mine" : "button.decline", { type: "button", title: "Clique para ir até a cidade" }, h("time"),
           h("strong", {}, mine ? `Retome ${capital}!` : `${game.empireName(p)} em decadência`),
           h("small", {}, mine ? `Sua capital está ${holder === NATIVE ? "independente" : `com ${game.empireName(game.player(d.invader))}`}. No fim do prazo, seu império cai.`
-            : holder === localPlayer ? `Segure ${capital} até o fim do prazo.` : `${capital} está ${holder === NATIVE ? "independente" : `com ${game.empireName(game.player(d.invader))}`}.`));
+            : holder === localPlayer && !game.watching ? `Segure ${capital} até o fim do prazo.` : `${capital} está ${holder === NATIVE ? "independente" : `com ${game.empireName(game.player(d.invader))}`}.`));
         onPress(row, click(() => game.focusEmpire(p.id)));
         return row;
       }), ...free.length ? [h("button.decline.hunt", { type: "button", title: "Clique para ir até a próxima" },
-        h("strong", {}, `Para vencer, conquiste ${plural(free.length, "cidade independente", "cidades independentes")}`))] : []);
+        h("strong", {}, `${game.watching ? "Para o fim da guerra, resta conquistar" : "Para vencer, conquiste"} ${plural(free.length, "cidade independente", "cidades independentes")}`))] : []);
       if (free.length) {
         let next = 0;
         onPress(declines.lastElementChild as HTMLElement, click(() => game.centerOn(free[next++ % free.length])));
@@ -1535,6 +1575,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       // Uma partida que já chega decidida (save ou hot reload) não repete o aviso.
       notice = { worldId: game.worldId, ms: won || watching ? 0 : VICTORY_NOTICE_MS, last: now };
     }
+    if (game.watching) return void (messages.hidden = true);
     announceDecadence();
     announceFallen(fresh);
     // Com a janela escondida os quadros param; esse intervalo não conta como aviso lido.
@@ -1568,7 +1609,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       }
       const idlers = visible
         ? game.snap.units.filter((u) => u.owner === game.localPlayer && u.class === "Citizen" && u.idle).length : 0;
-      idle.hidden = !idlers;
+      idle.hidden = !idlers || game.watching !== null;
       setText(idleCount, `${idlers}`);
       if (visible) {
         updateTop();

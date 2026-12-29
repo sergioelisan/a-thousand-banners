@@ -441,6 +441,16 @@ button.slot:is(:hover, :focus-visible)::before {
   position: absolute; top: 66px; left: 50%; translate: -50% 0; max-width: 60vw; padding: 0 12px;
   font-size: 16px; font-style: italic; text-align: center; pointer-events: none; z-index: 6;
 }
+/* O alerta de ataque ocupa o lugar dos outros avisos, que descem. */
+.alarm {
+  display: grid; gap: 1px; min-height: 0; padding: 5px 14px 6px; line-height: 1.15; font-style: normal; pointer-events: auto; color: #fff6dc;
+  background: #7d1f16; border-color: #ff9b80; animation: alarm 0.5s 3 alternate;
+}
+.alarm:hover { background: #96281d; border-color: #ffc3b0; }
+.alarm strong { font-size: 17px; }
+.alarm small { font-size: 13.5px; }
+@keyframes alarm { from { background: #c93a29; } }
+.ui:has(> .alarm:not([hidden])) > :is(.toast:not(.alarm), .messages) { margin-top: 54px; }
 .messages {
   position: absolute; top: 128px; left: 50%; translate: -50% 0; max-width: 90vw; padding: 8px 20px;
   display: grid; gap: 10px; justify-items: center; text-align: center;
@@ -478,11 +488,21 @@ button.slot:is(:hover, :focus-visible)::before {
   background: var(--damask), radial-gradient(ellipse at center, #2a5340, #14291e 80%);
 }
 /* Escurece as bordas do vídeo para o texto aparecer bem. */
-.menu.over-video { background: radial-gradient(ellipse at center, rgb(20 10 6 / 0.35), rgb(20 10 6 / 0.72)); }
+.menu.over-video {
+  background:
+    linear-gradient(transparent 52%, rgb(20 10 6 / var(--veil-foot)) 82%),
+    radial-gradient(ellipse at center, rgb(20 10 6 / var(--veil-center)), rgb(20 10 6 / var(--veil-edge)));
+  transition: --veil-center 0.4s, --veil-edge 0.4s, --veil-foot 0.4s;
+}
+/* No menu principal do computador, o vídeo aparece limpo: só escurece atrás das opções. */
+.menu.over-video:has(> .marquee) { --veil-center: 0; --veil-edge: 0.18; --veil-foot: 0.72; }
+@property --veil-center { syntax: "<number>"; inherits: false; initial-value: 0.35; }
+@property --veil-edge { syntax: "<number>"; inherits: false; initial-value: 0.72; }
+@property --veil-foot { syntax: "<number>"; inherits: false; initial-value: 0; }
 .title { min-height: 100%; width: 100%; padding: 4vh 20px 14px; display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: 3vh; }
 .title h1 {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.35em;
-  font: 700 clamp(44px, 11vh, 104px)/1 "UnifrakturCook", serif; color: #fff3d4;
+  font: 700 clamp(44px, min(11vh, 8vw), 104px)/1 "UnifrakturCook", serif; color: #fff3d4;
   text-shadow: 0 2px 3px rgb(0 0 0 / 0.8), 0 0 28px rgb(0 0 0 / 0.75);
 }
 .title h1 :first-child { text-align: right; }
@@ -490,6 +510,18 @@ button.slot:is(:hover, :focus-visible)::before {
 .title nav { width: min(380px, 90vw); display: grid; gap: 1.6vh; align-content: center; }
 .title nav button { justify-content: center; min-height: clamp(42px, 7.2vh, 62px); font: 700 clamp(18px, 2.9vh, 25px)/1.1 var(--title); }
 .title nav .label { flex: none; }
+.edition { justify-self: end; margin: 0; font-size: 12px; color: #fbeccb; opacity: 0.6; text-shadow: 0 1px 2px #000; }
+/* A faixa de cima, menor que a de baixo, põe a logo um pouco acima do meio da tela. */
+.title.marquee { position: relative; padding: 34px 20px; grid-template-rows: 3fr auto 5fr; gap: 2vh; }
+.marquee h1 { grid-row: 2; font-size: min(10.5vh, 6.2vw); text-shadow: 0 2px 3px rgb(0 0 0 / 0.9), 0 0 12px rgb(0 0 0 / 0.65), 0 0 36px rgb(0 0 0 / 0.6); }
+.marquee h1 img { height: min(30vh, 18.5vw); filter: drop-shadow(0 6px 22px rgb(0 0 0 / 0.7)); }
+.marquee nav { grid-row: 3; width: 100%; align-content: end; gap: 1.4vh; padding-bottom: 8vh; }
+.marquee .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; }
+.marquee nav button { min-height: clamp(40px, 6.6vh, 76px); padding-inline: clamp(12px, 1.7vw, 34px); font-size: clamp(17px, 2.6vh, 32px); white-space: nowrap; }
+.marquee .minor { gap: 4px; }
+.marquee .minor button { min-height: 34px; padding-inline: 12px; font: 700 clamp(16px, 2.1vh, 26px)/1.1 var(--text); text-shadow: 0 1px 3px #000; }
+.marquee .minor button:not(:hover, :active) { background: none; border-color: transparent; box-shadow: none; }
+.marquee .edition { position: absolute; right: 12px; bottom: 8px; }
 .title .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .card { width: min(470px, 94vw); display: grid; gap: 9px; padding: 14px 20px 18px; margin: 12px; }
 .card h1 { font-size: 30px; text-align: center; padding-bottom: 8px; border-bottom: 3px double var(--ink); }
@@ -729,7 +761,7 @@ input {
 }
 .group b { top: -7px; right: -9px; min-width: 19px; height: 19px; padding: 0 4px; font-size: 12px; line-height: 17px; }
 
-/* --- Cidades do império, sob a barra superior, à esquerda --- */
+/* --- O que o império controla, sob a barra superior, à esquerda: cidades, cidades independentes e recursos exclusivos --- */
 
 /* Em coluna, para não ficar sob o relatório de produção. Quando ela chega ao atlas, abre outra ao lado. */
 .cities {
@@ -747,6 +779,19 @@ input {
   font-size: 15px; font-weight: 700; white-space: nowrap; pointer-events: none; visibility: hidden;
   background: rgb(34 16 10 / 0.92); border: 1px solid var(--brass); border-radius: 3px;
 }
+/* Cidade independente em verde; recurso exclusivo redondo, em azul. */
+.town.free { background: linear-gradient(#3f6b45, #1f3d29); }
+.town.free:hover { background: linear-gradient(#528659, #2b5237); }
+.town.resource { background: linear-gradient(#3d5f7d, #1d3348); border-radius: 50%; }
+.town.resource:hover { background: linear-gradient(#4f7799, #29455f); }
+.town.free img { background: #c3dca6; }
+.town.resource img { background: #b5d3ea; }
+.town small { display: block; font-size: 13px; font-weight: 400; line-height: 1.25; }
+.town .gain { color: var(--brass-light); }
+.town:is(.free, .resource) span { top: -4px; translate: none; width: max-content; max-width: 270px; white-space: normal; }
+.cities.many { grid-template-rows: repeat(auto-fill, 32px); gap: 7px 9px; }
+.many .town { width: 32px; height: 32px; padding: 3px; }
+.many .town b { font-size: 16px; }
 .town:is(:hover, :focus-visible) { z-index: 1; }
 .town:is(:hover, :focus-visible) span { visibility: visible; }
 
@@ -915,3 +960,24 @@ input {
 @media (max-width: 760px) {
   .tutorial { grid-template-columns: 1fr; }
 }
+
+/* --- Ver a IA jogando: o painel de quem assiste, no lugar do da lição --- */
+
+.tutorial .show { grid-column: 1 / -1; }
+.watch header { display: flex; align-items: center; justify-content: space-between; }
+.watch header small { font-size: 13px; color: var(--ink-soft); }
+.watch .fold { min-height: 24px; width: 28px; padding: 0; justify-content: center; font-size: 17px; }
+.watch .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.watch .sides button { border-left: 7px solid var(--side); min-width: 0; padding: 3px 6px; }
+.watch .sides .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A altura não muda a cada comentário: os botões embaixo ficam onde o cursor está. */
+.watch .comment { display: grid; align-content: start; gap: 3px; min-height: 124px; }
+.watch .comment strong { font: 700 17px/1.15 var(--title); }
+.watch .comment p { font-size: 15px; line-height: 1.28; }
+.watch .buttons { gap: 4px; }
+.watch .browse button:nth-child(-n + 2) { min-width: 30px; justify-content: center; font-size: 17px; }
+.watch .browse button:nth-child(-n + 2) .label { flex: none; }
+.watch .speeds { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); }
+.watch .speeds .label { justify-items: center; }
+.watch .buttons[hidden], .watch.folded > :not(header, .comment), .watch.folded p { display: none; }
+.watch.folded .comment { min-height: 0; }

@@ -21,7 +21,8 @@ export function createTouchBar(game: Game, ui: HTMLElement, input: ReturnType<ty
     onPress(element, action);
     bar.append(element);
     return () => {
-      element.hidden = !shown();
+      // Quem só assiste não dá ordens: sobra o botão que tira a seleção.
+      element.hidden = !shown() || (game.watching !== null && icon !== "cancel");
       element.classList.toggle("active", active());
       setText(text, typeof label === "string" ? label : label());
     };
@@ -39,7 +40,7 @@ export function createTouchBar(game: Game, ui: HTMLElement, input: ReturnType<ty
     tool("command", "Grupo", () => units() && !aiming(), () => game.toggleGroup()),
     tool("demolish", () => (units() ? "Eliminar" : "Demolir"),
       () => !aiming() && (units() || (building() && !game.building(game.selectedBuilding!)?.demolition)), () => game.deleteSelected()),
-    tool("cancel", "Cancelar", () => aiming() || units() || building() || game.site !== undefined, click(() => {
+    tool("cancel", () => (game.watching ? "Fechar" : "Cancelar"), () => aiming() || units() || building() || game.site !== undefined, click(() => {
       if (aiming()) {
         game.placing = null;
         game.commandMode = "default";

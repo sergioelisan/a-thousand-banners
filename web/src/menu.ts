@@ -6,17 +6,19 @@ import { parseChangelog } from "./changelog";
 import { CHART_COLORS, climateAt } from "./climate";
 import { parseCredits } from "./credits";
 import { button, h } from "./dom";
+import { fullscreen } from "./fullscreen";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
 import { install } from "./install";
 import { LESSON_GROUPS } from "./lessons";
 import logo from "./logo.svg";
+import { version } from "../package.json";
 import battle from "./menu-battle.webm";
 import city from "./menu-city.webm";
 import fleet from "./menu-fleet.webm";
 import march from "./menu-march.webm";
 import { manualPage } from "./manualpage";
 import { media } from "./media";
-import { net, quit } from "./platform";
+import { net, quit, windowed } from "./platform";
 import { touchScreen } from "./touch";
 import { createWorldMap } from "./worldmap";
 import type { ByteRgb, Climate, Level, MapKind, MapPreview, MapSize } from "./types";
@@ -41,6 +43,8 @@ const SCENES = [battle, city, march, fleet];
 const BLEND = 1.2;
 /** Nos últimos segundos, cada arquivo já se funde com o próprio começo, para poder repetir sem corte. */
 const LOOP_BLEND = 1.2;
+/** Velocidade das cenas com o manual aberto, para não distrair quem lê. */
+const READING_SPEED = 0.5;
 
 /** As cenas se alternam atrás do menu. A seguinte só é baixada com a atual em andamento e, se faltar, a atual se repete. */
 function createBackdrop() {
@@ -125,7 +129,10 @@ function createBackdrop() {
   })();
   return {
     root,
-    show(visible: boolean): void {
+    /** `calm` deixa as cenas em câmera lenta. */
+    show(visible: boolean, calm: boolean): void {
+      // O padrão vale para a cena que ainda vai ser carregada.
+      for (const video of [current, spare]) video.playbackRate = video.defaultPlaybackRate = calm ? READING_SPEED : 1;
       shown = visible;
       root.hidden = !visible;
       for (const video of [current, spare]) {
@@ -142,6 +149,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
   ui.append(backdrop.root, root);
   let page = "";
   install.onChange(() => game.uiVersion++);
+  fullscreen.onChange(() => game.uiVersion++);
   let key = "";
   let chart: { key: string; canvas: HTMLCanvasElement } | null = null;
 
@@ -311,21 +319,37 @@ export function createMenu(game: Game, ui: HTMLElement) {
 
   const back = () => act("Voltar", () => game.openPage("main"), { hotkey: "Esc" });
 
-  const mainMenu = () =>
-    h("div.title", {},
-      h("h1", {}, h("span", {}, "Rise of "), h("img", { src: logo, alt: "" }), h("span", {}, "Empires")),
+  /** Versão do jogo e dia da publicação, a seção mais nova das novidades. */
+  const edition = () => {
+    const [latest] = parseChangelog(changelogText);
+    return h("p.edition", {}, `Versão ${version} · ${latest?.published ? latest.date.split(",")[0] : "ainda não publicada"}`);
+  };
+
+  /** No computador, a logo fica no centro da tela e as opções em duas fileiras embaixo; no toque, numa coluna. */
+  function mainMenu(): HTMLElement {
+    const title = h("h1", {}, h("span", {}, "Rise of "), h("img", { src: logo, alt: "" }), h("span", {}, "Empires"));
+    const resume = game.hasAutosave && act("Continuar partida", () => game.resumeAutosave(), { primary: true });
+    const match = act("Nova Partida", () => game.openPage("match"));
+    const lessons = act("Tutorial", () => game.openPage("tutorial"));
+    const manual = act("Manual", () => game.openManual());
+    const conquest = act("Conquista do Mundo", () => game.openConquest());
+    const network = act("Jogar em Rede", () => game.openPage("net"));
+    const options = act("Opções", () => game.openPage("options"));
+    const about = act("Sobre", () => game.openPage("about"));
+    const credits = act("Créditos", () => game.openPage("credits"));
+    const setup = install.way && act("Instalar no aparelho", () => (install.way === "prompt" ? install.ask() : game.openPage("install")));
+    const leave = quit && act("Sair", quit);
+    if (touchScreen) {
+      return h("div.title", {}, title,
+        h("nav", {}, resume, match, h("div.pair", {}, lessons, manual), conquest, network, options, h("div.pair", {}, about, credits), setup, leave),
+        edition());
+    }
+    return h("div.title.marquee", {}, title,
       h("nav", {},
-        game.hasAutosave && act("Continuar partida", () => game.resumeAutosave(), { primary: true }),
-        act("Nova Partida", () => game.openPage("match")),
-        h("div.pair", {}, act("Tutorial", () => game.openPage("tutorial")), act("Manual", () => game.openManual())),
-        act("Conquista do Mundo", () => game.openConquest()),
-        act("Jogar em Rede", () => game.openPage("net")),
-        act("Opções", () => game.openPage("options")),
-        h("div.pair", {}, act("Sobre", () => game.openPage("about")), act("Créditos", () => game.openPage("credits"))),
-        install.way && act("Instalar no aparelho", () => (install.way === "prompt" ? install.ask() : game.openPage("install"))),
-        quit && act("Sair", quit),
-      ),
-    );
+        h("div.row", {}, resume, match, conquest, network),
+        h("div.row.minor", {}, lessons, manual, options, about, credits, setup, leave)),
+      edition());
+  }
 
   function tutorial(): HTMLElement {
     const total = LESSON_GROUPS.reduce((sum, g) => sum + g.lessons.length, 0);
@@ -337,6 +361,9 @@ export function createMenu(game: Game, ui: HTMLElement) {
         h("p", {}, "Cada lição abre uma partida preparada. Faça na ordem ou escolha a que quiser."),
         done > 0 && h("p.note", {}, `${done} de ${total} concluídas`),
       ),
+      h("section.show", {}, act("Ver a IA jogando", () => game.startWatching(), {
+        note: "Duas IAs na dificuldade Difícil, com o mapa todo à vista e comentários do que elas fazem",
+      })),
       ...LESSON_GROUPS.map(({ title, lessons }, group) => h("section", {},
         h("h2", {}, title),
         ...lessons.map((l) => {
@@ -639,10 +666,17 @@ export function createMenu(game: Game, ui: HTMLElement) {
     return h("label.volume", {}, h("span", {}, label), slider, shown);
   }
 
+  const fullscreenSwitch = () => act(`Tela cheia: ${fullscreen.on ? "ligada" : "desligada"}`, () => fullscreen.toggle(), {
+    disabled: fullscreen.foreign,
+    note: fullscreen.foreign ? "Foi o navegador que ligou: saia por ele" : undefined,
+    hotkey: touchScreen ? undefined : "F11",
+  });
+
   /** A mesma tela no menu principal e na pausa. */
   const options = () =>
     h("div.card.paper", {},
       h("h1", {}, "Opções"),
+      fullscreen.available && fullscreenSwitch(),
       act(`Som: ${game.muted ? "desligado" : "ligado"}`, () => game.toggleMute(), { hotkey: "M", note: "Efeitos e música" }),
       musicSwitch(),
       h("h2", {}, "Volume"),
@@ -652,7 +686,9 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("p.note", {}, "Cliques e avisos seguem o volume das construções."),
       act(`Grade do mapa: ${game.showGrid ? "visível" : "oculta"}`, () => game.toggleGrid(),
         touchScreen ? {} : { note: "Na partida, a tecla Q faz o mesmo" }),
-      h("p.note", {}, "Suas escolhas ficam guardadas para a próxima vez."),
+      h("p.note", {}, fullscreen.available && !windowed
+        ? "Suas escolhas ficam guardadas para a próxima vez, menos a tela cheia, que o navegador só abre a pedido."
+        : "Suas escolhas ficam guardadas para a próxima vez."),
       back(),
     );
 
@@ -728,8 +764,9 @@ export function createMenu(game: Game, ui: HTMLElement) {
     h("div.card.paper", {},
       h("h1", {}, "Jogo pausado"),
       h("p", {}, `Tick ${game.snap.tick}, checksum ${game.checksum()}`),
-      act("Continuar partida", () => game.setMode("playing"), { primary: true }),
-      ...(game.lesson ? [act("Recomeçar a lição", () => game.startLesson(game.lesson!.id))] : [
+      act(game.watching ? "Continuar assistindo" : "Continuar partida", () => game.setMode("playing"), { primary: true }),
+      ...(game.lesson ? [act("Recomeçar a lição", () => game.startLesson(game.lesson!.id))]
+        : game.watching ? [act("Ver outra partida", () => game.startWatching())] : [
         act("Salvar partida", () => game.save(), { hotkey: "F5" }),
         game.hasSave && act("Carregar partida salva", () => game.load(), { hotkey: "F9" }),
       ]),
@@ -742,7 +779,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       game.campaign?.battle && act("Recuar para o mapa-múndi", () => game.finishBattle(), {
         note: game.campaign.battle.attacker === game.campaign.nation ? "Desiste da invasão e encerra a sua vez" : "Entrega o setor ao invasor",
       }),
-      act(game.lesson ? "Voltar às lições" : "Voltar ao menu principal", () => game.returnToMenu()),
+      act(game.lesson || game.watching ? "Voltar às lições" : "Voltar ao menu principal", () => game.returnToMenu()),
       quit && act("Sair do jogo", quit),
     );
 
@@ -753,7 +790,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       key = newKey;
       root.hidden = game.mode === "playing";
       const overVideo = game.mode === "menu" || game.mode === "lobby";
-      backdrop.show(overVideo);
+      backdrop.show(overVideo, game.reading);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
       const pages = { main: mainMenu, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits, manual: manualScreen };

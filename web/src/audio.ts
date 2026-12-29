@@ -52,6 +52,16 @@ const VOICES: Record<Sfx, Voice> = {
     seconds: 0.11, volume: 8_000,
     wave: (t) => (sine(980, t) * 0.45 + (Math.random() * 2 - 1) * 0.45) * Math.exp(-t * 32),
   },
+  // Toque de corneta: a mesma nota curta duas vezes e uma mais alta, sustentada.
+  alarm: {
+    seconds: 0.75, volume: 10_500,
+    wave(t) {
+      const start = t < 0.13 ? 0 : t < 0.26 ? 0.13 : 0.26;
+      const f = start < 0.26 ? 392 : 523.25;
+      const horn = sine(f, t) * 0.5 + sine(f * 2, t) * 0.3 + sine(f * 3, t) * 0.17 + sine(f * 4, t) * 0.08;
+      return horn * Math.min(1, (t - start) * 60) * Math.exp(-(t - start) * (start < 0.26 ? 9 : 5)) * Math.min(1, (0.75 - t) * 20);
+    },
+  },
   age: fanfare(0.55, [329.63, 392, 493.88, 659.25]),
   victory: fanfare(0.85, [392, 493.88, 587.33, 783.99]),
 };
@@ -59,7 +69,7 @@ const VOICES: Record<Sfx, Voice> = {
 type Channel = Exclude<VolumeChannel, "music">;
 
 /** O que não é das unidades, como cliques e avisos do império, segue o volume das construções. */
-const UNIT_SFX: ReadonlySet<Sfx> = new Set<Sfx>(["order", "combat"]);
+const UNIT_SFX: ReadonlySet<Sfx> = new Set<Sfx>(["order", "combat", "alarm"]);
 
 export function createAudio(game: Game) {
   const context = new AudioContext();
@@ -88,7 +98,7 @@ export function createAudio(game: Game) {
     // Sem tropas na seleção, como no ponto de encontro de um Quartel, vale o som sintetizado.
     if (sfx === "order" && troops.speak(selected(), "order")) return;
     const now = performance.now() / 1000;
-    const gap = sfx === "combat" ? 0.35 : sfx === "click" ? 0.06 : 0.14;
+    const gap = sfx === "alarm" ? 5 : sfx === "combat" ? 0.35 : sfx === "click" ? 0.06 : 0.14;
     if (now - (lastPlayed.get(sfx) ?? -10) < gap) return;
     lastPlayed.set(sfx, now);
     let buffer = buffers.get(sfx);
@@ -130,13 +140,15 @@ export function createAudio(game: Game) {
     const { snap, me, localPlayer } = game;
     return {
       world: game.worldId,
+      // Quem assiste troca de império: o que o outro já tinha não é novidade.
+      player: localPlayer,
       tick: snap.tick,
       age: me.age,
       techs: me.techs.length,
       buildings: snap.buildings.filter((b) => b.owner === localPlayer && b.complete).length,
       cities: snap.cities.filter((c) => c.owner === localPlayer).length,
       combat: Math.max(0, ...snap.combat.map((e) => e.tick)),
-      won: snap.winner === localPlayer,
+      won: game.watching ? snap.winner !== null : snap.winner === localPlayer,
     };
   }
 
@@ -164,16 +176,16 @@ export function createAudio(game: Game) {
       const now = measure();
       const before = last;
       last = now;
-      if (now.world !== before.world) return;
+      if (now.world !== before.world || now.player !== before.player) return;
       if (now.won && !before.won) play("victory");
       if (now.age > before.age) {
         play("age");
-        game.showToast(`Nova era alcançada: ${game.data.ages[now.age].name}!`);
+        if (!game.watching) game.showToast(`Nova era alcançada: ${game.data.ages[now.age].name}!`);
       }
       if (now.techs > before.techs) play("complete");
       if (now.cities > before.cities) {
         play("age");
-        game.showToast("Nova cidade sob seu controle!");
+        if (!game.watching) game.showToast("Nova cidade sob seu controle!");
       } else if (now.buildings > before.buildings) play("complete");
       if (!game.muted && now.combat > before.combat) {
         const recorded = game.snap.combat.filter((e) => e.tick > before.combat).map((e) => troops.hit(e));

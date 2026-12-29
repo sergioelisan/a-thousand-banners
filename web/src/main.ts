@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import icon from "../electron/icon.png";
+import { createAlarm } from "./alarm";
 import { createAudio } from "./audio";
 import { createBuildings } from "./buildings";
 import { createCamera } from "./camera";
@@ -26,6 +27,7 @@ import { touchScreen } from "./touch";
 import { createTouchBar } from "./touchbar";
 import { createTutor } from "./tutor";
 import { createUnits } from "./units";
+import { createWatcher } from "./watcher";
 import { createWaypoints } from "./waypoints";
 
 // Curva de Reinhard que preserva a saturação dos tons médios, ajustada contra a imagem do cliente original em Bevy.
@@ -107,8 +109,10 @@ function mount(game: Game): () => void {
   const minimap = createMinimap(game);
   const labels = createLabels(game, view.camera, canvas, ui);
   const hud = createHud(game, ui, minimap.canvas, input.selectIdleCitizen);
+  const alarm = createAlarm(game, ui);
   const touchBar = createTouchBar(game, ui, input);
   const tutor = createTutor(game, scene, ui);
+  const watcher = createWatcher(game, ui);
   const menu = createMenu(game, ui);
 
   /** Pixels desenhados por ponto da tela. No celular, cai se a placa de vídeo não der conta. */
@@ -172,6 +176,7 @@ function mount(game: Game): () => void {
     game.advance(dt);
     if (touchScreen) lighten(dt);
     awake?.();
+    watcher.update(dt);
     view.update(dt);
     input.update(dt);
     terrain.update();
@@ -183,6 +188,7 @@ function mount(game: Game): () => void {
     audio.update();
     music.update(dt);
     labels.update();
+    alarm.update();
     minimap.update(dt);
     hud.update();
     touchBar.update();

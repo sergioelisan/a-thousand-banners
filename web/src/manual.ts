@@ -68,12 +68,14 @@ export function manual(data: GameData, touch = false): Chapter[] {
       ["Próximo cidadão parado", "Tecla . (ponto)"],
       ["Próxima tropa parada", "Tecla , (vírgula). Duas vezes pega todo o exército à vista"],
       ["Capital", "H para a sua, E para a dos inimigos"],
+      ["Ir até um ataque", "Espaço, ou clique no alerta ou na marca vermelha do minimapa. De novo, vai ao próximo"],
       ["Pesquisas", "T abre a Biblioteca. Tab vai à próxima construção que já pode pesquisar"],
       ["Maravilhas", "W"],
       ["Exército", "V muda o modo de combate, G a formação, X explora, C seleciona o General com o grupo"],
       ["Eliminar ou demolir", "Delete"],
       ["Mapa", "Q mostra a grade, F a névoa"],
       ["Som", "M silencia tudo, N só a música"],
+      ["Tela cheia", "F11, ou o botão em Opções"],
       ["Partida", "F5 salva, F9 carrega, F10 ou Esc pausa, F1 abre este manual"],
     ] },
   ];
@@ -91,8 +93,10 @@ export function manual(data: GameData, touch = false): Chapter[] {
       ["Pôr ordens em fila", "Ligue Fila antes de dar as ordens"],
       ["Treinar cinco de uma vez", "Ligue ×5 e toque na unidade"],
       ["Formar um agrupamento", "Toque em Grupo"],
+      ["Ir até um ataque", "Toque no alerta ou na marca vermelha do minimapa"],
       ["Ver o que um botão faz", "Toque e segure"],
       ["Ponto de encontro", "Com a construção selecionada, toque e segure no lugar"],
+      ["Tela cheia", "O botão em Opções. No iPhone e no jogo já instalado no Android ele não aparece: instalado, o jogo ocupa a tela"],
     ] },
     "Ao sair do jogo no meio de uma partida, ela fica guardada: volte por Continuar partida, no menu. Isso não vale para as lições do tutorial.",
   ];
@@ -121,6 +125,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
         ] },
         { tip: "O ícone de cidadão acima do rodapé conta quem está sem trabalho. Use-o para achar um por um." },
         "Se preferir aprender fazendo, o Tutorial, no menu principal, tem uma lição para cada assunto deste manual.",
+        "Se preferir ver antes de jogar, escolha Ver a IA jogando, no alto do Tutorial. O computador joga pelos dois impérios, na dificuldade Difícil e com o mapa todo à vista, e comentários explicam o que ele faz. Você muda a velocidade, troca de império e clica em qualquer construção para ver o que há nela.",
       ],
     },
     {
@@ -315,6 +320,8 @@ export function manual(data: GameData, touch = false): Chapter[] {
           { icon: "stance_hold", name: "Parado", text: "Não saem do lugar e só atacam o que alcançam dali. Bom para arqueiros atrás de uma passagem." },
         ] },
         "Uma ordem direta vale em qualquer modo, e tropas em marcha não param para lutar.",
+        { title: "Alerta de ataque" },
+        "Se atacarem suas unidades, construções ou cidades fora da tela, uma corneta toca, um alerta aparece no alto e uma marca vermelha pulsa no minimapa enquanto durar a luta. Cada luta avisa uma vez, e de novo se chegar ao centro de uma cidade.",
         { title: "General e Imperador" },
         `O Castelo treina um General, por ${costOf(unit("general").cost)}. Selecione-o junto com as tropas para pô-las sob o comando dele. O Imperador, coroado de graça pelo Palácio, faz o mesmo e é mais forte.`,
         { table: [
@@ -386,6 +393,8 @@ export function manual(data: GameData, touch = false): Chapter[] {
         ] },
         "Ela rende para você, mas não conta como cidade do império nem aumenta as fronteiras. Sem tropas suas nela, qualquer inimigo com soldados a toma, sem precisar de Mercador. Deixe uma guarnição.",
         "Cada uma dá vantagens próprias, que aparecem ao selecioná-la.",
+        { title: "O que você controla" },
+        "Os ícones à esquerda da tela mostram suas cidades, depois as independentes, em verde, e os recursos, em botões redondos azuis. Clique em um para centralizar a tela no lugar. Passe o mouse, ou segure o dedo, para ver o que ele dá e se falta guarnição na cidade.",
       ],
     },
     {

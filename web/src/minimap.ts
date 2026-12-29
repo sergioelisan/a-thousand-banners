@@ -7,6 +7,10 @@ import type { ByteRgb, Tile } from "./types";
 /** Largura do desenho em pixels; a altura é a metade, como nos tiles 2:1 da câmera. */
 const WIDTH = 640;
 const REFRESH_SECONDS = 0.1;
+/** Distância, em pixels da tela, a que um clique perto da marca de um ataque vai direto a ele. */
+const MAGNET = 11;
+/** Ticks sem golpes em que a marca ainda pulsa. */
+const FADING = 6 * 20;
 const UNEXPLORED: ByteRgb = [58, 44, 32];
 
 /** Losango na projeção da câmera: o canto (0, 0) do mapa em cima e o (largura, 0) à direita. */
@@ -27,6 +31,10 @@ export function createMinimap(game: Game) {
   const project = (x: number, z: number): [number, number] => [
     (x - z + game.map.height) * scale(), ((x + z) / 2) * scale(),
   ];
+  /** Pixels do desenho por pixel da tela: a marca de um ataque tem o mesmo tamanho no celular. */
+  const sharpness = () => WIDTH / Math.max(1, canvas.clientWidth);
+  /** Os ataques com marca: os que acontecem fora da tela. */
+  const marked = () => game.attacks.filter((a) => a.hidden && game.snap.tick - a.last < FADING);
   const target = (e: PointerEvent): [number, number] => {
     const { width, height } = game.map;
     const across = (e.offsetX / canvas.clientWidth) * (width + height) - height;
@@ -45,8 +53,15 @@ export function createMinimap(game: Game) {
       if (!game.queueing) game.commandMode = "default";
       return game.playSound("order");
     }
-    if (e.buttons & 1) [game.camera.x, game.camera.z] = target(e);
-    else if (e.type === "pointerdown" && e.button === 2 && (game.selectedUnits.length || game.trainingBuilding)) {
+    if (e.buttons & 1) {
+      const attack = marked().find((a) => {
+        const [px, py] = project(a.x, a.y);
+        return Math.hypot(px / sharpness() - e.offsetX, py / sharpness() - e.offsetY) <= MAGNET;
+      });
+      if (attack) game.lookAt(attack);
+      else [game.camera.x, game.camera.z] = target(e);
+    }
+    else if (e.type === "pointerdown" && e.button === 2 && !game.watching && (game.selectedUnits.length || game.trainingBuilding)) {
       const spot = target(e);
       // Num recurso ou cidade independente, vale o mesmo que o clique direito no mapa; a marca é maior que ele.
       const near = game.snap.sites.find((s) => game.fogAt(s.tile) !== FOG.unexplored &&
@@ -180,7 +195,7 @@ export function createMinimap(game: Game) {
     }
 
     for (const u of game.snap.units) {
-      const mine = u.owner === game.localPlayer;
+      const mine = game.selects(u.owner);
       if (!mine && !game.isVisible(u.x, u.y)) continue;
       mark(u.x, u.y, 5, u.owner === NATIVE ? [90, 56, 24] : colorOf(u.owner));
       mark(u.x, u.y, 3, mine ? [255, 255, 255] : u.owner === NATIVE ? [224, 200, 150] : [255, 90, 90]);
@@ -194,6 +209,29 @@ export function createMinimap(game: Game) {
     context.strokeStyle = "#fff6dc";
     context.lineWidth = 3;
     context.strokeRect(cx - viewW / 2, cy - viewH / 2, viewW, viewH);
+
+    // Por cima de tudo, os ataques que o jogador não está vendo: um ponto e um anel que se abre.
+    const px = sharpness();
+    const pulse = (performance.now() / 1000) % 1;
+    const ring = (x: number, y: number, radius: number, color: string, width: number) => {
+      context.beginPath();
+      context.arc(x, y, radius * px, 0, 2 * Math.PI);
+      context.strokeStyle = color;
+      context.lineWidth = width * px;
+      context.stroke();
+    };
+    for (const attack of marked()) {
+      const [ax, ay] = project(attack.x, attack.y);
+      context.beginPath();
+      context.arc(ax, ay, 3.5 * px, 0, 2 * Math.PI);
+      context.fillStyle = "#ff2a1a";
+      context.fill();
+      ring(ax, ay, 4.3, "#fff6dc", 1.4);
+      context.globalAlpha = 1 - pulse * 0.8;
+      ring(ax, ay, 5 + pulse * 9, "#2b0d08", 4);
+      ring(ax, ay, 5 + pulse * 9, "#ff4a30", 2.4);
+      context.globalAlpha = 1;
+    }
   }
 
   return {

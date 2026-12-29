@@ -1,7 +1,9 @@
 // Estado do cliente e tudo que mexe na simulação. A tela só lê `snap` e envia comandos por `issue`.
 
+import type { Attack } from "./attacks";
 import { CHUNK } from "./chunks";
 import { LESSONS, type Before } from "./lessons";
+import type { Comment } from "./narrator";
 import { buildRelief, RELIEF_STEPS } from "./mountains";
 import * as platform from "./platform";
 import type {
@@ -34,7 +36,7 @@ export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
 export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits" | "manual";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
-export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "age" | "victory";
+export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "alarm" | "age" | "victory";
 type Sim = Awaited<ReturnType<typeof loadWasm>>;
 
 export const FOG = { unexplored: 0, explored: 1, visible: 2 } as const;
@@ -55,6 +57,20 @@ export interface LessonRun {
   before: Before | null;
   state: "playing" | "done" | "lost";
 }
+
+/** "Ver a IA jogando": a IA comanda os dois impérios, e o jogador só olha. Só dados, para sobreviver ao hot reload. */
+export interface Watching {
+  /** Quantas vezes mais rápido que o normal; 0 é parado, com o mapa livre para olhar. */
+  speed: number;
+  /** Se a câmera vai sozinha aonde o comentário aponta. */
+  follow: boolean;
+  comments: Comment[];
+  /** O comentário na tela, por posição em `comments`. */
+  shown: number;
+}
+
+/** Mapas de "Ver a IA jogando": por terra, para as duas se encontrarem cedo. */
+const WATCHED_MAPS: MapKind[] = ["Plains", "Rivers", "Passes"];
 
 function savedLessons(): Set<string> {
   try {
@@ -142,6 +158,7 @@ export class Game {
   /** Dificuldade e setores da vitória da próxima campanha. */
   conquest = { ai: "Normal" as Difficulty, goal: 18 };
   lesson: LessonRun | null = null;
+  watching: Watching | null = null;
   /** Lições já concluídas neste aparelho. */
   lessonsDone = savedLessons();
 
@@ -196,6 +213,8 @@ export class Game {
   joinAddress = `127.0.0.1:${NET_PORT}`;
   net: { active: boolean; status: string; host: boolean; turn: number; desync: boolean } | null = null;
   toast = { text: "", seconds: 0 };
+  /** Onde o jogador está sendo atacado, da luta mais nova à mais antiga; preenchido pelo módulo do alerta. */
+  attacks: Attack[] = [];
   /** Fração do tick atual já decorrida, para interpolar posições. */
   alpha = 0;
 
@@ -382,12 +401,24 @@ export class Game {
 
   /** Quem já perdeu o império assiste ao resto da guerra com o mapa todo à vista. */
   get foggy(): boolean {
-    return this.showFog && !this.fallen;
+    return this.showFog && !this.fallen && !this.watching;
   }
 
   /** Se o império do jogador já caiu. A guerra pode continuar entre os outros. */
   get fallen(): boolean {
-    return this.me.defeatedBy != null;
+    return !this.watching && this.me.defeatedBy != null;
+  }
+
+  /** Se o jogador pode selecionar o que é de `owner`: o que é dele ou, assistindo, o de qualquer império. */
+  selects(owner: number): boolean {
+    return this.watching ? owner !== NATIVE : owner === this.localPlayer;
+  }
+
+  /** Assistindo, passa a mostrar os recursos, as pesquisas e as cidades de um dos impérios. */
+  viewEmpire(owner: number): void {
+    if (!this.watching || owner === this.localPlayer || !this.player(owner)) return;
+    this.localPlayer = owner;
+    this.refresh();
   }
 
   /** Os outros impérios, na ordem dos jogadores. */
@@ -492,6 +523,11 @@ export class Game {
     this.uiVersion++;
   }
 
+  /** Se o manual está aberto, no menu ou na pausa. */
+  get reading(): boolean {
+    return (this.mode === "menu" || this.mode === "paused") && this.menuPage === "manual";
+  }
+
   /** Abre o manual no índice ou num capítulo. No meio da partida, ela pausa. */
   openManual(chapter: string | null = null): void {
     if (this.mode === "playing") this.setMode("paused");
@@ -548,10 +584,25 @@ export class Game {
     if (city) this.centerOn(city);
   }
 
-  /** Centraliza o mapa no Centro Urbano da cidade. */
-  centerOn(city: City): void {
-    this.camera.x = city.tile[0] + 0.5;
-    this.camera.z = city.tile[1] + 0.5;
+  /** Centraliza o mapa no Centro Urbano da cidade, na praça da independente ou no recurso exclusivo. */
+  centerOn({ tile: [x, y] }: City | Site): void {
+    this.camera.x = x + 0.5;
+    this.camera.z = y + 0.5;
+  }
+
+  lookAt({ x, y }: { x: number; y: number }): void {
+    this.camera.x = x;
+    this.camera.z = y;
+  }
+
+  /** Leva a câmera ao ataque que o jogador não está vendo; com mais de um, um de cada vez. */
+  nextAttack(): void {
+    const next = this.attacks.filter((a) => a.hidden);
+    if (!next.length) return this.showToast(this.attacks.length ? "O único ataque está à vista." : "Nenhum ataque acontecendo agora.");
+    // O que nunca foi visitado, do mais novo ao mais antigo; depois, o visitado há mais tempo.
+    const attack = next.reduce((a, b) => (b.visited < a.visited ? b : a));
+    attack.visited = this.snap.tick;
+    this.lookAt(attack);
   }
 
   /** Definição da construção de um tipo. */
@@ -580,7 +631,8 @@ export class Game {
     const own = this.snap.buildings.filter((b) => b.owner === this.localPlayer && !b.disabled && this.isLibrary(b.kind));
     const ready = own.filter((b) => b.complete);
     if (!ready.length) {
-      this.showToast(own.length ? "A Biblioteca ainda está em obras." : "Construa uma Biblioteca para pesquisar e avançar de era.");
+      if (this.watching) this.showToast(`${this.empireName(this.me)} está sem Biblioteca pronta.`);
+      else this.showToast(own.length ? "A Biblioteca ainda está em obras." : "Construa uma Biblioteca para pesquisar e avançar de era.");
       return;
     }
     this.showBuilding(ready[(ready.findIndex((x) => x.id === this.selectedBuilding) + 1) % ready.length]);
@@ -634,7 +686,7 @@ export class Game {
   }
 
   issue(command: Command): void {
-    if (this.mode === "playing") this.queue.push(command);
+    if (this.mode === "playing" && !this.watching) this.queue.push(command);
   }
 
   /** Forma o agrupamento `n` com a seleção atual, no lugar do anterior. */
@@ -905,9 +957,16 @@ export class Game {
       return;
     }
     this.assignCommand();
-    this.pendingTime = Math.min(this.pendingTime + dt, 0.25);
+    const speed = this.watching?.speed ?? 1;
+    this.pendingTime = Math.min(this.pendingTime + dt * speed, 0.25 * Math.max(1, speed));
     let stepped = false;
+    const started = performance.now();
     while (this.pendingTime >= TICK_SECONDS) {
+      // Acelerada demais para o aparelho, a partida anda no ritmo que der, sem travar a tela.
+      if (speed > 1 && performance.now() - started > 20) {
+        this.pendingTime %= TICK_SECONDS;
+        break;
+      }
       if (!this.tick()) {
         this.pendingTime = Math.min(this.pendingTime, TICK_SECONDS);
         break;
@@ -1041,7 +1100,7 @@ export class Game {
     this.fogKey = "";
     this.refresh();
     this.resetChanges();
-    this.lesson = null;
+    this.lesson = this.watching = null;
     const { width, height, seed, climate } = this.snap;
     const map = {
       width, height, seed, climate,
@@ -1167,6 +1226,23 @@ export class Game {
     this.playSound("age");
   }
 
+  /** Uma partida em que a IA Difícil joga pelos dois lados, com civilizações e mapa sorteados. */
+  startWatching(): void {
+    this.closeNet();
+    this.sim.call("campaignAbandon");
+    this.refreshCampaign();
+    const pick = <T>(list: T[]): T => list.splice(Math.floor(Math.random() * list.length), 1)[0];
+    const nations = this.data.nations.map((n) => n.id);
+    this.sim.call("newMatch", {
+      seed: Math.floor(Math.random() * 100_000), map: pick([...WATCHED_MAPS]), size: "Small", options: DEFAULT_OPTIONS,
+      nations: [pick(nations), pick(nations)], ai: "Hard", watch: true,
+    });
+    this.worldReplaced();
+    this.watching = { speed: 1, follow: true, comments: [], shown: -1 };
+    this.setMode("playing");
+    this.playSound("age");
+  }
+
   /** Encerra a lição em andamento; `won` a marca como concluída no menu. */
   finishLesson(won: boolean): void {
     if (!this.lesson) return;
@@ -1185,6 +1261,7 @@ export class Game {
   async save(): Promise<void> {
     // Um save de lição perderia os objetivos dela e tomaria o lugar da partida guardada.
     if (this.lesson) return this.showToast("As lições não são salvas: cada uma recomeça do início.");
+    if (this.watching) return this.showToast("Esta partida não é salva: você só está assistindo.");
     try {
       const tick = this.snap.tick;
       // Uma batalha da campanha leva a campanha junto, para continuar valendo o setor.
@@ -1224,7 +1301,7 @@ export class Game {
    * Diferente do save comum, traz junto a campanha, para a batalha continuar valendo a província.
    */
   autosave(): void {
-    if (!touchScreen || this.net || this.lesson || (this.mode !== "playing" && this.mode !== "paused")) return;
+    if (!touchScreen || this.net || this.lesson || this.watching || (this.mode !== "playing" && this.mode !== "paused")) return;
     this.hasAutosave = (this.snap.winner === null && !this.fallen) || this.campaign?.battle != null;
     if (!this.hasAutosave) return platform.saves.forget("autosave");
     const campaign = this.campaign && this.sim.call("campaignSave");
@@ -1261,7 +1338,7 @@ export class Game {
     this.sim.call("campaignAbandon");
     this.refreshCampaign();
     this.setMode("menu");
-    if (this.lesson) this.openPage("tutorial");
+    if (this.lesson || this.watching) this.openPage("tutorial");
   }
 
   // --- Campanha ---

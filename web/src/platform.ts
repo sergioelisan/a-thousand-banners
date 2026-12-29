@@ -19,6 +19,9 @@ interface DesktopApi {
   netClose(): void;
   onNet(listener: ((event: NetEvent) => void) | null): void;
   quit(): void;
+  setFullscreen(on: boolean): void;
+  /** Avisa na hora como a janela está e, depois, a cada mudança. */
+  onFullscreen(listener: (on: boolean) => void): void;
 }
 
 declare global {
@@ -55,5 +58,8 @@ export const net = desktop
       listen: desktop.onNet,
     }
   : null;
+
+/** A tela cheia da janela do aplicativo; `null` no navegador, que tem a dele. */
+export const windowed = desktop?.setFullscreen ? { set: desktop.setFullscreen, listen: desktop.onFullscreen } : null;
 
 export const quit = desktop?.quit ?? null;

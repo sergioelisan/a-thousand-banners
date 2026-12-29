@@ -1,6 +1,7 @@
 // Aplicativo desktop: janela, saves em disco e a conexão TCP do multiplayer.
 
 const { app, BrowserWindow, ipcMain, net: http, protocol, shell } = require("electron");
+const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const fs = require("node:fs/promises");
 const net = require("node:net");
 const os = require("node:os");
@@ -114,6 +115,33 @@ ipcMain.on("quit", () => app.quit());
 
 // --- Janela ---
 
+/** Guarda se o jogo foi fechado em tela cheia, para abrir do mesmo jeito. */
+const windowFile = path.join(app.getPath("userData"), "window.json");
+function wasFullscreen() {
+  try {
+    return JSON.parse(readFileSync(windowFile, "utf8")).fullscreen === true;
+  } catch {
+    return false; // Primeira vez, ou arquivo estragado.
+  }
+}
+
+function bindFullscreen(window) {
+  const tell = () => window.webContents.send("fullscreen:change", window.isFullScreen());
+  window.on("enter-full-screen", tell);
+  window.on("leave-full-screen", tell);
+  ipcMain.on("fullscreen:ask", tell);
+  ipcMain.on("fullscreen:set", (_event, on) => window.setFullScreen(on));
+  window.on("close", () => {
+    if (SCREENSHOT) return;
+    try {
+      mkdirSync(path.dirname(windowFile), { recursive: true });
+      writeFileSync(windowFile, JSON.stringify({ fullscreen: window.isFullScreen() }));
+    } catch (error) {
+      console.warn("tela cheia não guardada", error);
+    }
+  });
+}
+
 async function capture(window) {
   // Tempo para os primeiros ticks e quadros.
   await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -133,6 +161,8 @@ app.whenReady().then(async () => {
     title: "Rise of Empires",
     icon: path.join(__dirname, "icon.png"),
     useContentSize: true,
+    // `false` por extenso desligaria o botão verde do macOS.
+    ...(!SCREENSHOT && wasFullscreen() ? { fullscreen: true } : {}),
     autoHideMenuBar: true,
     // Escura como a primeira cartela da abertura, para não piscar outra cor antes dela.
     backgroundColor: "#111111",
@@ -144,6 +174,7 @@ app.whenReady().then(async () => {
     },
   });
   if (app.isPackaged) window.removeMenu();
+  bindFullscreen(window);
   // Os links dos créditos abrem no navegador do sistema, nunca numa janela do jogo.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://")) void shell.openExternal(url);

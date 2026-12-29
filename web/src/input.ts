@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { isMilitary, TERRAIN, type Game } from "./game";
 import { h, setText } from "./dom";
+import { fullscreen } from "./fullscreen";
 import { bindGestures, hint, touchScreen, type Point } from "./touch";
 import type { Building, Tile, Unit } from "./types";
 
@@ -35,10 +36,17 @@ export function trackKeys(signal: AbortSignal): Keys {
 
 export function bindHotkeys(game: Game, signal: AbortSignal): void {
   addEventListener("keydown", (e) => {
+    // Vale em qualquer tela. Se foi o navegador que a ligou, a tecla fica para ele desligar.
+    if (e.code === "F11" && fullscreen.available && !fullscreen.foreign) {
+      e.preventDefault();
+      if (!e.repeat) void fullscreen.toggle();
+      return;
+    }
     // Na partida, segurar TAB também não pode passar o foco pelos botões.
     if (e.code === "Tab" && game.mode === "playing") e.preventDefault();
     if (e.repeat || e.altKey || isTyping(e)) return;
     const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+    if (game.watching && game.mode === "playing" && watchKey(game, e.code)) return e.preventDefault();
     if (digit && game.mode === "playing") {
       if (e.ctrlKey || e.metaKey) game.saveGroup(Number(digit[1]));
       else game.selectGroup(Number(digit[1]));
@@ -90,6 +98,7 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
           game.setFormation(order[(order.indexOf(game.formation) + 1) % 3]);
         } else if (e.code === "KeyH") game.focusCity(true);
         else if (e.code === "KeyE") game.focusCity(false);
+        else if (e.code === "Space") game.nextAttack();
         else if (e.code === "Tab") {
           game.selectResearch();
           click();
@@ -101,6 +110,18 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
     }
     e.preventDefault();
   }, { signal });
+}
+
+/** Assistindo à IA, espaço para e continua, TAB troca de império, e as teclas de ordens não fazem nada. */
+function watchKey(game: Game, code: string): boolean {
+  if (code === "Space") {
+    game.watching!.speed = game.watching!.speed ? 0 : 1;
+    game.playSound("click");
+  } else if (code === "Tab") {
+    game.viewEmpire(game.rivals[0].id);
+    game.playSound("click");
+  } else return /^(?:(?:Digit|Numpad)\d|Delete|Key[CFGVX])$/.test(code);
+  return true;
 }
 
 /** Volta um passo; `false` se não havia para onde. */
@@ -241,11 +262,11 @@ export function createInput(
     return (id === undefined ? undefined : game.building(id)) ?? game.buildingAt(game.tileAt(ground.x, ground.z));
   }
 
-  /** Unidade própria cujo corpo está bem embaixo do cursor. */
+  /** Unidade que se pode selecionar cujo corpo está bem embaixo do cursor. */
   function unitUnder(point: THREE.Vector2): Unit | undefined {
     let best: { unit: Unit; distance: number } | undefined;
     for (const unit of game.snap.units) {
-      if (unit.owner !== game.localPlayer) continue;
+      if (!game.selects(unit.owner)) continue;
       const base = unit.domain === "Air" ? Math.max(game.heightAt(unit.x, unit.y), 0.02) + 3.4 : game.heightAt(unit.x, unit.y);
       const feet = toScreen(unit.x, base, unit.y);
       const body = toScreen(unit.x, base + 0.95, unit.y).sub(feet);
@@ -263,9 +284,9 @@ export function createInput(
   function ownTarget(point: THREE.Vector2): { unit?: Unit; building?: Building } {
     const ground = groundAt(point);
     const under = buildingUnder(point, ground);
-    const building = under?.owner === game.localPlayer ? under : undefined;
+    const building = under && game.selects(under.owner) ? under : undefined;
     const unit = unitUnder(point)
-      ?? (building ? undefined : nearestUnit(ground, point, 1.2, (u) => u.owner === game.localPlayer));
+      ?? (building ? undefined : nearestUnit(ground, point, 1.2, (u) => game.selects(u.owner)));
     return unit ? { unit } : { building };
   }
 
@@ -392,7 +413,8 @@ export function createInput(
   }
 
   function selectUnits(units: Unit[], add: boolean): void {
-    const ids = units.map((u) => u.id);
+    if (units.length) game.viewEmpire(units[0].owner);
+    const ids = units.filter((u) => u.owner === game.localPlayer).map((u) => u.id);
     game.selectedUnits = add ? [...new Set([...game.selectedUnits, ...ids])] : ids;
     if (game.selectedUnits.length) game.selectedBuilding = null;
   }
@@ -401,8 +423,10 @@ export function createInput(
     const min = a.clone().min(b);
     const max = a.clone().max(b);
     const inside = (p: THREE.Vector2) => p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
-    const caught = game.snap.units.filter((u) => u.owner === game.localPlayer &&
-      (inside(bodyOnScreen(u)) || inside(toScreen(u.x, game.heightAt(u.x, u.y) + 0.25, u.y))));
+    const caught = game.snap.units.filter((u) => game.selects(u.owner) &&
+      (inside(bodyOnScreen(u)) || inside(toScreen(u.x, game.heightAt(u.x, u.y) + 0.25, u.y))))
+      // Assistindo, vale o império que já está à mostra, se houver gente dele ali.
+      .sort((a, b) => Number(b.owner === game.localPlayer) - Number(a.owner === game.localPlayer));
     // Uma carruagem de comércio que passava por ali não entra no grupo: uma ordem a tiraria da rota.
     const others = caught.filter((u) => u.class !== "Trade");
     selectUnits(others.length ? others : caught, add);
@@ -413,7 +437,7 @@ export function createInput(
     const { unit } = ownTarget(point);
     if (!unit) return;
     selectUnits(game.snap.units.filter((u) =>
-      u.id === unit.id || (u.owner === game.localPlayer && u.kind === unit.kind && inView(u))), add);
+      u.id === unit.id || (u.owner === unit.owner && u.kind === unit.kind && inView(u))), add);
   }
 
   /** À vista na tela, fora das partes cobertas pelos painéis. */
@@ -478,6 +502,8 @@ export function createInput(
 
   function selectAt(point: THREE.Vector2, add: boolean): void {
     const { unit, building: b } = ownTarget(point);
+    const owner = unit?.owner ?? b?.owner;
+    if (owner !== undefined) game.viewEmpire(owner);
     if (unit) {
       game.selectedBuilding = null;
       const others = game.selectedUnits.filter((id) => id !== unit.id);
@@ -505,6 +531,7 @@ export function createInput(
   // --- Botão direito: ordem conforme o que está sob o cursor ---
 
   function contextOrder(point: THREE.Vector2, queued: boolean): void {
+    if (game.watching) return;
     if (game.placing || game.commandMode !== "default") {
       game.placing = null;
       game.commandMode = "default";
@@ -608,7 +635,7 @@ export function createInput(
   function unitNear(point: THREE.Vector2, reach: number): Unit | undefined {
     let best: { unit: Unit; distance: number } | undefined;
     for (const unit of game.snap.units) {
-      if (unit.owner !== game.localPlayer) continue;
+      if (!game.selects(unit.owner)) continue;
       const distance = bodyOnScreen(unit).distanceTo(point);
       if (distance <= reach && (!best || distance < best.distance)) best = { unit, distance };
     }
@@ -629,7 +656,7 @@ export function createInput(
       }
       return;
     }
-    if (!game.selectedUnits.length) {
+    if (!game.selectedUnits.length || game.watching) {
       const unit = unitNear(point, 22);
       return unit ? selectUnits([unit], false) : selectAt(point, false);
     }
@@ -648,7 +675,7 @@ export function createInput(
 
   function similar(point: THREE.Vector2): void {
     const unit = unitNear(point, 26);
-    if (unit) selectUnits(game.snap.units.filter((u) => u.owner === game.localPlayer && u.kind === unit.kind && inView(u)), false);
+    if (unit) selectUnits(game.snap.units.filter((u) => u.owner === unit.owner && u.kind === unit.kind && inView(u)), false);
   }
 
   const playing = () => game.mode === "playing";
@@ -663,7 +690,7 @@ export function createInput(
       if (playing() && !game.placing && game.commandMode === "default") contextOrder(vector(at), game.queueing);
     },
     holding(at) {
-      holdRing.hidden = !at || !playing() || game.placing !== null;
+      holdRing.hidden = !at || !playing() || game.placing !== null || game.watching !== null;
       if (at) holdRing.style.transform = `translate(${at.x}px, ${at.y}px)`;
     },
     pan: (dx, dy) => playing() && view.drag(dx, dy),

@@ -27,6 +27,8 @@ const FADE = 4;
 const MUTE_FADE = 0.4;
 /** Volume da música com o jogo pausado. */
 const PAUSED = 0.4;
+/** Com o manual aberto, para não atrapalhar a leitura. */
+const READING = 0.12;
 
 /** Uma lista de faixas com o próprio volume. Fora de cena ela pausa, e depois continua de onde parou. */
 function createDeck(
@@ -135,6 +137,11 @@ export function createMusic(game: Game, signal: AbortSignal, context: AudioConte
     if (world !== game.worldId) for (const deck of decks) deck.restart();
     world = game.worldId;
     lastTick = snap.tick;
+    // Quem assiste não torce: há paz ou batalha, e a vitória no fim.
+    if (game.watching) {
+      const now = mood.update({ snap, me: 0, visible: () => true, buildingAttack: (kind) => game.buildingDef(kind)?.attack ?? 0 });
+      return snap.winner !== null ? "winning" : now === "peace" ? "peace" : "battle";
+    }
     return mood.update({
       snap, me,
       visible: (x, y) => {
@@ -150,7 +157,7 @@ export function createMusic(game: Game, signal: AbortSignal, context: AudioConte
       const current = scene();
       const silent = game.muted || game.musicMuted || document.hidden;
       // Nas opções da pausa, a música toca como na partida, para o ajuste ser ouvido de verdade.
-      const duck = game.mode === "paused" && game.menuPage !== "options" ? PAUSED : 1;
+      const duck = game.reading ? READING : game.mode === "paused" && game.menuPage !== "options" ? PAUSED : 1;
       for (const deck of decks) {
         const target = silent || deck.scene !== current ? 0 : deck.volume * Math.sqrt(duck);
         deck.fade(target, dt / (silent ? MUTE_FADE : FADE), game.volumes.music / 100);
