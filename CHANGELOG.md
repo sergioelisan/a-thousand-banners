@@ -4,12 +4,14 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
-## Próxima publicação
+## 29 de dezembro de 2026, 1h09
 
-Conquista do Mundo, queda da capital, leis e Era Moderna
+27 civilizações, Conquista do Mundo, queda da capital e Era Moderna
 
-- Conquista do Mundo tem dois modos. No Mapa-múndi, uma campanha por turnos em 42 setores da Terra, você invade um setor vizinho de cada vez. A campanha antiga, de 8 províncias, saiu.
-- Na Grande partida, as 15 civilizações disputam o mundo inteiro numa guerra só, cada uma perto de onde viveu.
+- Conquista do Mundo tem dois modos. No Mapa-múndi, uma campanha por turnos em 43 setores da Terra, você invade um setor vizinho de cada vez. A campanha antiga, de 8 províncias, saiu.
+- Na Grande partida, as 27 civilizações disputam o mundo inteiro numa guerra só, cada uma perto de onde viveu.
+- Doze civilizações novas, 27 no total: França, Germânicos, Rússia, Brasil, Incas, Astecas, Iroqueses, Inuítes, Bantu, Etiópia, Árabes e Javaneses. Cada uma tem construções, tropas, governantes, vantagens e uma unidade própria, dos gendarmes ao trenó de cães dos inuítes e aos cameleiros. Todas entram na Grande partida, no Mapa-múndi e nas partidas comuns.
+- A Grande partida ficou mais leve: marcha, combate e estradas pesam menos com muitos impérios.
 - A Era Moderna é a quinta era do jogo, e é nela que agora se constrói o Aeródromo.
 - A Biblioteca virou uma tabela com 20 grandes pesquisas, quatro por era. Dá para adiantar as de uma era futura, pagando mais.
 - Cada pesquisa civil da Biblioteca permite fundar mais 2 cidades. As conquistadas não contam nesse limite.

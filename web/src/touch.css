@@ -186,6 +186,7 @@
   /* Falta altura: a lista abre ao lado do ícone e, se for longa, em duas colunas. */
   .players { right: 100%; bottom: 0; max-width: calc(100vw - 76px - var(--left) - var(--right)); padding: 0 6px 0 0; }
   .players.many { grid-template-rows: repeat(8, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .players.crowd { grid-template-rows: repeat(9, auto); }
   .title { grid-template: "name nav" 1fr / 1fr 1fr; align-items: center; align-self: start; padding-block: 8px; }
   .title h1 { grid-area: name; grid-template-columns: auto; justify-items: center; gap: 0; font-size: 38px; }
   .title h1 img { height: 120px; }
@@ -212,6 +213,7 @@
   /* Ao lado dos botões de toque, que ficam em coluna, e acima do losango */
   .ranking { right: calc(72px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 104px); }
   .players { right: -62px; }
+  .players.crowd { grid-template-rows: none; grid-auto-flow: row; }
   .groups { right: calc(72px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 14px); flex-flow: row-reverse wrap; justify-content: start; max-width: 130px; }
   .cities, .studies, .studies.aside { top: calc(92px + var(--top)); }
   .cities { height: calc(100% - 480px - var(--top)); }

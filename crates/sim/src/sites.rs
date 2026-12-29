@@ -139,6 +139,9 @@ pub struct FreeCityDef {
     /// Só aparece no globo da Grande partida, onde cada uma tem o lugar dela.
     #[serde(default)]
     pub worldOnly: bool,
+    /// A civilização desta mesma cidade: com ela na partida, a independente não aparece.
+    #[serde(default)]
+    pub nation: Option<String>,
     pub boon: Boon,
 }
 
@@ -384,7 +387,8 @@ impl SimWorld {
         let colonial = self.map.plan.as_ref().is_some_and(|p| p.kind == MapKind::Colonial);
         (0u64..)
             .zip(&self.data.sites.cities)
-            .filter(|(_, c)| !used.contains(&c.id) && if colonial { c.native } else { !c.colonialOnly && !c.worldOnly })
+            .filter(|(_, c)| !used.contains(&c.id) && !c.nation.as_ref().is_some_and(|n| self.players.iter().any(|p| p.nationId == *n)))
+            .filter(|(_, c)| !c.worldOnly && if colonial { c.native } else { !c.colonialOnly })
             .min_by_key(|(i, _)| mix(hash, *i))
             .map(|(_, c)| c.id.clone())
     }
@@ -937,7 +941,8 @@ mod tests {
         for kind in ResourceKind::ALL {
             assert!(data.sites.resources.iter().any(|r| r.boon.incomeOf(kind) > 0), "{kind:?}");
         }
-        // O Colonial imenso tem quinze cidades, só de povos originários.
-        assert!(data.sites.cities.iter().filter(|c| c.native).count() >= 15);
+        // O Colonial imenso tem quinze cidades, só de povos originários, mesmo sem as das civilizações da partida.
+        assert!(data.sites.cities.iter().filter(|c| c.native && !c.worldOnly && c.nation.is_none()).count() >= 15);
+        assert!(data.sites.cities.iter().filter_map(|c| c.nation.as_ref()).all(|n| data.nation(n).is_some()));
     }
 }

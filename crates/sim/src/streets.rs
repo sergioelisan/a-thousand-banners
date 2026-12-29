@@ -11,7 +11,7 @@ use crate::math::{Fx, Vec2Fx, fxFromHundredths};
 use crate::roads::{TileSet, occupied, sideTiles, wallPoint};
 use crate::sites::TRADING_POST;
 use crate::territory::City;
-use crate::world::{Building, Fnv1a, SimWorld};
+use crate::world::{Building, Fnv1a, SimWorld, tileDistanceSquared};
 
 type Tile = (u32, u32);
 
@@ -176,8 +176,9 @@ impl SimWorld {
         for b in &self.buildings {
             (b.id, b.owner, b.tile, b.footprint, b.isComplete()).hash(&mut hasher);
         }
+        let ranges = self.cityRanges();
         for c in &self.cities {
-            (c.id, c.owner, c.buildingId, self.cityRange(c)).hash(&mut hasher);
+            (c.id, c.owner, c.buildingId, ranges[&c.id]).hash(&mut hasher);
         }
         hasher.finish()
     }
@@ -203,9 +204,11 @@ impl SimWorld {
     /// Com muitos impérios, há sempre uma obra em algum lugar: só se traçam de novo as cidades que ela alcança.
     fn planStreets(&mut self) -> Vec<Street> {
         let taken = occupied(&self.buildings);
+        let ranges = self.cityRanges();
         let mut members: BTreeMap<CityId, Vec<&Building>> = BTreeMap::new();
         for b in self.buildings.iter().filter(|b| b.isComplete() && b.cityId.is_none() && b.kind != TRADING_POST) {
-            if let Some(city) = self.cityInReach(b.owner, b.centerTile()) {
+            let inReach = |c: &&City| tileDistanceSquared(b.centerTile(), c.centerTile) <= ranges[&c.id].pow(2);
+            if let Some(city) = self.nearestCity(b.owner, b.centerTile()).filter(inReach) {
                 members.entry(city.id).or_default().push(b);
             }
         }
@@ -213,7 +216,7 @@ impl SimWorld {
         let mut planned = BTreeMap::new();
         for city in &self.cities {
             let Some((hall, buildings)) = self.building(city.buildingId).zip(members.get(&city.id)) else { continue };
-            let reach = self.cityRange(city) + DETOUR;
+            let reach = ranges[&city.id] + DETOUR;
             let mut hasher = Fnv1a::default();
             (city.owner, city.centerTile, reach, hall.tile, hall.footprint).hash(&mut hasher);
             for b in buildings {
@@ -326,6 +329,7 @@ mod tests {
         let mut world = SimWorld::newMatchAmong(map, GameData::loadDefault(), &nations, &sites, AiDifficulty::Hard);
         let mut plans = BTreeSet::new();
         for _ in 0..240 {
+            assert!(world.cities.iter().all(|c| world.cityRanges()[&c.id] == world.cityRange(c)));
             for _ in 0..50 {
                 world.step(&[]);
             }

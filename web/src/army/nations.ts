@@ -1,7 +1,7 @@
 // Guarda-roupa de cada civilização: tropas de linha, atiradores, cavaleiros e cidadãos por era.
 
 import { BRONZE, GOLD } from "../architecture/kit";
-import type { Rgb } from "../lowpoly";
+import { tint, type Rgb } from "../lowpoly";
 import type { Crest } from "./emblems";
 import { LEATHER, LINEN, RED, STEEL, type ShieldName, type WeaponName } from "./gear";
 import type { Uniform } from "./soldier";
@@ -24,6 +24,8 @@ export interface Army {
   polearm: WeaponName;
   horse: Rgb;
   barding: "saddle" | "pelt" | "plumes" | "scale" | "tassels";
+  /** O que os cavaleiros montam, se não for cavalo. */
+  mount?: "sled";
   prow: Prow;
   hull: Rgb;
   sail: "square" | "lateen" | "battened";
@@ -33,6 +35,13 @@ const BRONZE_BRIGHT: Rgb = [0.66, 0.4, 0.12];
 const NAVY: Rgb = [0.05, 0.08, 0.16];
 const WHITE: Rgb = [0.82, 0.79, 0.72];
 const BLACK_IRON: Rgb = [0.13, 0.12, 0.12];
+const BUCKSKIN: Rgb = [0.56, 0.38, 0.2];
+const FURS: Rgb = [0.5, 0.37, 0.22];
+const BATIK: Rgb = [0.3, 0.15, 0.07];
+/** Placas de osso ou marfim das couraças do Ártico. */
+const BONE: Rgb = [0.8, 0.76, 0.66];
+/** Ripas de madeira das armaduras iroquesas. */
+const SLATS: Rgb = [0.5, 0.33, 0.16];
 
 const uniform = (skin: Rgb, base: Partial<Uniform>) => (over: Partial<Uniform>): Uniform => ({
   skin, armor: "tunic", body: "primary", cloth: "primary", legs: "bare", legColor: LINEN, metal: BRONZE_BRIGHT, hat: "none",
@@ -54,6 +63,18 @@ const mande = uniform([0.16, 0.08, 0.045], { legs: "baggy", legColor: LINEN });
 const turk = uniform([0.58, 0.34, 0.21], { legs: "baggy", legColor: "accent" });
 const english = uniform([0.68, 0.45, 0.33], { legs: "trousers", legColor: [0.3, 0.24, 0.17] });
 const angkor = uniform([0.42, 0.23, 0.12], {});
+const frank = uniform([0.68, 0.45, 0.33], { legs: "trousers", legColor: [0.24, 0.2, 0.18] });
+const german = uniform([0.68, 0.46, 0.34], { legs: "trousers", legColor: [0.28, 0.2, 0.12] });
+const slav = uniform([0.68, 0.46, 0.34], { beard: true, legs: "boots", legColor: "accent" });
+const brazilian = uniform([0.42, 0.24, 0.14], { legs: "trousers", legColor: WHITE });
+const andean = uniform([0.48, 0.27, 0.15], { hem: 0.45 });
+const mexica = uniform([0.46, 0.25, 0.13], { cloth: LINEN });
+const mohawk = uniform([0.52, 0.3, 0.18], { body: BUCKSKIN, cloth: BUCKSKIN, legs: "trousers", legColor: BUCKSKIN });
+const inuk = uniform([0.58, 0.36, 0.23], { armor: "robe", body: FURS, cloth: FURS, legs: "boots", legColor: [0.36, 0.26, 0.16], hem: 0.35 });
+const nguni = uniform([0.17, 0.085, 0.05], { cloth: [0.6, 0.38, 0.14] });
+const habesha = uniform([0.25, 0.13, 0.07], { body: WHITE, cloth: WHITE, legs: "baggy", legColor: WHITE });
+const arab = uniform([0.48, 0.28, 0.16], { beard: true, legs: "baggy", legColor: LINEN });
+const javanese = uniform([0.46, 0.26, 0.14], {});
 
 export const ARMIES: Record<string, Army> = {
   roma: {
@@ -470,5 +491,341 @@ export const ARMIES: Record<string, Army> = {
     shields: ["round", "wicker", "round"], sword: "scimitar", polearm: "naginata",
     general: [{ armor: "scale", metal: GOLD, hat: "lotushelm" }, { metal: GOLD }, { metal: GOLD }, { metal: GOLD }],
     horse: [0.36, 0.22, 0.13], barding: "plumes", prow: "naga", hull: [0.32, 0.15, 0.06], sail: "square",
+  },
+  franca: {
+    infantry: [
+      frank({ armor: "tunic", hat: "hair", hem: 0.4 }),
+      frank({ armor: "mail", metal: STEEL, hat: "spangenhelm", hem: 0.45 }),
+      frank({ armor: "plate", metal: STEEL, hat: "kettle", legColor: STEEL, hem: 0.25 }),
+      frank({ armor: "coat", hat: "tricorne", legs: "boots", legColor: WHITE, hem: 0 }),
+    ],
+    archer: [
+      frank({ body: LINEN, hat: "hood", hem: 0.35 }),
+      frank({ armor: "tunic", hat: "hood", hem: 0.4 }),
+      frank({ armor: "linen", hat: "kettle", hem: 0.35 }),
+      frank({ armor: "coat", hat: "tricorne", legs: "boots", legColor: "accent", hem: 0 }),
+    ],
+    rider: [
+      frank({ armor: "tunic", hat: "hair", cape: "primary" }),
+      frank({ armor: "mail", metal: STEEL, hat: "spangenhelm", cape: "primary" }),
+      frank({ armor: "plate", metal: STEEL, hat: "bascinet", legColor: STEEL, cape: "primary" }),
+      frank({ armor: "plate", metal: STEEL, hat: "tricorne", legs: "boots", cape: "accent" }),
+    ],
+    citizen: [
+      frank({ hat: "hair", hem: 0.4 }), frank({ hat: "hood", hem: 0.45 }),
+      frank({ hat: "hood", hem: 0.5, cloth: LINEN }), frank({ hat: "petasos", legs: "baggy", legColor: LINEN, hem: 0.2, cloth: WHITE }),
+    ],
+    elite: frank({ armor: "plate", metal: tint(STEEL, 1.5), hat: "bascinet", legColor: STEEL, cape: "primary" }),
+    shields: ["round", "kite", "heater"], sword: "gladius", polearm: "halberd",
+    general: [{ armor: "mail", metal: GOLD, hat: "spangenhelm" }, { metal: GOLD }, { metal: GOLD }, { metal: GOLD, cape: "primary" }],
+    horse: [0.42, 0.36, 0.32], barding: "plumes", prow: "lily", hull: [0.3, 0.17, 0.08], sail: "square",
+  },
+  germanicos: {
+    infantry: [
+      german({ armor: "bare", hat: "hair", hem: 0.2, cloth: LEATHER, beard: true }),
+      german({ armor: "mail", metal: STEEL, hat: "spangenhelm", hem: 0.4, beard: true }),
+      german({ armor: "plate", metal: STEEL, hat: "kettle", legs: "baggy", legColor: "accent", hem: 0.2 }),
+      german({ armor: "coat", hat: "pickelhaube", metal: GOLD, legs: "boots", legColor: [0.3, 0.32, 0.34], hem: 0 }),
+    ],
+    archer: [
+      german({ body: LINEN, hat: "hair", hem: 0.35 }),
+      german({ armor: "tunic", hat: "hood", hem: 0.4 }),
+      german({ armor: "mail", metal: STEEL, hat: "kettle", hem: 0.35 }),
+      german({ armor: "coat", hat: "pickelhaube", metal: GOLD, legs: "boots", hem: 0 }),
+    ],
+    rider: [
+      german({ armor: "tunic", hat: "hair", cape: LEATHER, beard: true }),
+      german({ armor: "mail", metal: STEEL, hat: "spangenhelm", cape: "primary" }),
+      german({ armor: "plate", metal: STEEL, hat: "bascinet", legColor: STEEL, cape: "accent" }),
+      german({ armor: "plate", metal: STEEL, hat: "pickelhaube", legs: "boots", cape: "primary" }),
+    ],
+    citizen: [
+      german({ hat: "hair", hem: 0.4, beard: true }), german({ hat: "hood", hem: 0.45, cloth: LINEN }),
+      german({ hat: "barett", hem: 0.4, cloth: LINEN }), german({ hat: "petasos", legs: "boots", hem: 0.3, cloth: LINEN }),
+    ],
+    elite: german({ armor: "plate", metal: STEEL, hat: "barett", cloth: "accent", legs: "baggy", legColor: "accent", hem: 0, beard: true }),
+    shields: ["planks", "round", "heater"], sword: "gladius", polearm: "pike",
+    general: [{ armor: "mail", metal: GOLD, hat: "spangenhelm" }, { metal: GOLD }, { metal: GOLD }, { metal: GOLD, cape: "accent" }],
+    horse: [0.12, 0.09, 0.08], barding: "saddle", prow: "eagle", hull: [0.22, 0.13, 0.07], sail: "square",
+  },
+  russia: {
+    infantry: [
+      slav({ armor: "tunic", hat: "furhat", hem: 0.45 }),
+      slav({ armor: "mail", metal: STEEL, hat: "shishak", hem: 0.45 }),
+      slav({ armor: "lamellar", metal: STEEL, hat: "shishak", hem: 0.5, cape: "accent" }),
+      slav({ armor: "coat", hat: "tricorne", legColor: WHITE, hem: 0, beard: false }),
+    ],
+    archer: [
+      slav({ body: LINEN, hat: "furhat", hem: 0.45 }),
+      slav({ armor: "robe", hat: "furhat", hem: 0.55 }),
+      slav({ armor: "scale", metal: STEEL, hat: "shishak", hem: 0.5 }),
+      slav({ armor: "coat", hat: "furhat", hem: 0 }),
+    ],
+    rider: [
+      slav({ armor: "tunic", hat: "furhat", cape: "accent" }),
+      slav({ armor: "mail", metal: STEEL, hat: "shishak", cape: "primary" }),
+      slav({ armor: "lamellar", metal: STEEL, hat: "shishak", cape: "primary" }),
+      slav({ armor: "coat", hat: "furhat", cape: [0.2, 0.16, 0.13] }),
+    ],
+    citizen: [
+      slav({ body: LINEN, hat: "hair", hem: 0.5 }), slav({ hat: "furhat", hem: 0.5 }),
+      slav({ armor: "robe", hat: "furhat", hem: 0.6 }), slav({ armor: "robe", hat: "furhat", hem: 0.55, cloth: LINEN }),
+    ],
+    elite: slav({ armor: "robe", hat: "kolpak", hem: 0.75, body: "primary", cloth: "primary" }),
+    shields: ["round", "kite", "kite"], sword: "gladius", polearm: "halberd",
+    general: [{ armor: "mail", metal: GOLD, hat: "shishak" }, { metal: GOLD }, { metal: GOLD }, { armor: "coat", metal: GOLD, cape: "primary" }],
+    horse: [0.3, 0.19, 0.12], barding: "tassels", prow: "rider", hull: [0.3, 0.19, 0.1], sail: "square",
+  },
+  brasil: {
+    infantry: [
+      brazilian({ body: LINEN, cloth: LINEN, hat: "petasos", hem: 0.2, legs: "bare" }),
+      brazilian({ armor: "linen", hat: "petasos", hem: 0.3 }),
+      brazilian({ armor: "plate", metal: STEEL, hat: "morion", legs: "baggy", legColor: "primary", hem: 0 }),
+      brazilian({ armor: "coat", hat: "tricorne", legs: "boots", legColor: WHITE, hem: 0 }),
+    ],
+    archer: [
+      brazilian({ body: LINEN, cloth: LINEN, hat: "headcloth", hem: 0.2 }),
+      brazilian({ armor: "tunic", hat: "petasos", hem: 0.25 }),
+      brazilian({ armor: "linen", hat: "morion", metal: STEEL, hem: 0.25 }),
+      brazilian({ armor: "coat", hat: "petasos", hem: 0 }),
+    ],
+    rider: [
+      brazilian({ body: LINEN, hat: "petasos", cape: "primary" }),
+      brazilian({ armor: "linen", hat: "petasos", cape: "primary" }),
+      brazilian({ armor: "plate", metal: STEEL, hat: "morion", legs: "boots", cape: "primary" }),
+      brazilian({ armor: "coat", hat: "tricorne", legs: "boots", cape: "accent" }),
+    ],
+    citizen: [
+      brazilian({ body: LINEN, cloth: LINEN, hat: "petasos", hem: 0.15 }), brazilian({ hat: "petasos", hem: 0.2, cloth: LINEN }),
+      brazilian({ body: WHITE, cloth: WHITE, hat: "petasos", legColor: "primary", hem: 0.15 }), brazilian({ hat: "petasos", hem: 0, cloth: WHITE, legs: "boots", legColor: LINEN }),
+    ],
+    elite: brazilian({ armor: "coat", body: WHITE, cloth: WHITE, hat: "dragoon", legs: "boots", legColor: WHITE, cape: "primary", hem: 0 }),
+    shields: ["round", "round", "heater"], sword: "gladius", polearm: "halberd",
+    general: [{ armor: "linen" }, { armor: "muscle", metal: GOLD }, { metal: GOLD }, { hat: "dragoon", cape: "primary" }],
+    horse: [0.44, 0.24, 0.11], barding: "saddle", prow: "lozenge", hull: [0.34, 0.2, 0.09], sail: "square",
+  },
+  incas: {
+    infantry: [
+      andean({ armor: "tunic", hat: "llautu", hem: 0.4 }),
+      andean({ armor: "linen", hat: "umachina", metal: BRONZE, hem: 0.45 }),
+      andean({ armor: "scale", metal: BRONZE, hat: "umachina", hem: 0.45, cape: "accent" }),
+      andean({ armor: "linen", hat: "umachina", metal: STEEL, legs: "trousers", legColor: "primary", hem: 0.4, cape: "primary" }),
+    ],
+    archer: [
+      andean({ body: LINEN, cloth: LINEN, hat: "llautu", hem: 0.4 }),
+      andean({ armor: "tunic", hat: "llautu", hem: 0.45 }),
+      andean({ armor: "linen", hat: "umachina", metal: BRONZE, hem: 0.45 }),
+      andean({ armor: "tunic", hat: "umachina", metal: STEEL, legs: "trousers", legColor: LINEN, hem: 0.4 }),
+    ],
+    rider: [
+      andean({ armor: "tunic", hat: "llautu", cape: "accent" }),
+      andean({ armor: "linen", hat: "umachina", metal: BRONZE, cape: "primary" }),
+      andean({ armor: "scale", metal: BRONZE, hat: "umachina", cape: "accent" }),
+      andean({ armor: "linen", hat: "umachina", metal: STEEL, legs: "trousers", legColor: "primary", cape: "primary" }),
+    ],
+    citizen: [
+      andean({ body: LINEN, hat: "llautu", hem: 0.45 }), andean({ hat: "llautu", hem: 0.5, cape: "accent" }),
+      andean({ armor: "robe", hat: "llautu", hem: 0.55 }), andean({ armor: "robe", hat: "felt", hem: 0.5, legs: "trousers", legColor: LINEN }),
+    ],
+    elite: andean({ armor: "linen", hat: "umachina", metal: BRONZE, hem: 0.45, cape: "accent" }),
+    shields: ["pullqanqa", "pullqanqa", "pullqanqa"], sword: "axe", polearm: "halberd",
+    general: [{ armor: "scale", metal: GOLD, hat: "umachina" }, { armor: "scale", metal: GOLD }, { metal: GOLD }, { armor: "scale", metal: GOLD }],
+    horse: [0.54, 0.42, 0.28], barding: "tassels", prow: "chakana", hull: [0.62, 0.46, 0.18], sail: "square",
+  },
+  astecas: {
+    infantry: [
+      mexica({ armor: "bare", hat: "temillotl", hem: 0.3 }),
+      mexica({ armor: "linen", hat: "temillotl", hem: 0.35 }),
+      mexica({ armor: "linen", hat: "jaguar", hem: 0.35, cape: "accent" }),
+      mexica({ armor: "linen", hat: "featherband", legs: "trousers", legColor: "primary", hem: 0.3 }),
+    ],
+    archer: [
+      mexica({ armor: "bare", hat: "hair", hem: 0.3 }),
+      mexica({ armor: "bare", hat: "temillotl", hem: 0.35, cape: "primary" }),
+      mexica({ armor: "linen", hat: "featherband", hem: 0.35 }),
+      mexica({ armor: "tunic", hat: "featherband", legs: "trousers", legColor: LINEN, hem: 0.3 }),
+    ],
+    rider: [
+      mexica({ armor: "bare", hat: "temillotl", cape: "primary" }),
+      mexica({ armor: "linen", hat: "jaguar", cape: "accent" }),
+      mexica({ armor: "scale", metal: GOLD, hat: "jaguar", cape: "primary" }),
+      mexica({ armor: "linen", hat: "eaglehelm", legs: "trousers", legColor: "primary", cape: "accent" }),
+    ],
+    citizen: [
+      mexica({ armor: "bare", hat: "hair", hem: 0.3 }), mexica({ body: LINEN, hat: "hair", hem: 0.4, cape: "primary" }),
+      mexica({ body: LINEN, hat: "petasos", hem: 0.45 }), mexica({ body: LINEN, hat: "petasos", legs: "trousers", hem: 0.35 }),
+    ],
+    elite: mexica({ armor: "scale", metal: [0.42, 0.26, 0.13], body: "primary", hat: "eaglehelm", hem: 0.3, cape: [0.36, 0.21, 0.1] }),
+    shields: ["chimalli", "chimalli", "chimalli"], sword: "macuahuitl", polearm: "halberd",
+    general: [{ armor: "scale", metal: GOLD, hat: "jaguar" }, { armor: "scale", metal: GOLD, hat: "eaglehelm" }, { hat: "eaglehelm" }, { armor: "scale", metal: GOLD }],
+    horse: [0.36, 0.19, 0.09], barding: "plumes", prow: "sunstone", hull: [0.36, 0.21, 0.09], sail: "square",
+  },
+  iroqueses: {
+    infantry: [
+      mohawk({ armor: "bare", hat: "roach", hem: 0.25 }),
+      mohawk({ armor: "lamellar", metal: SLATS, body: SLATS, hat: "roach", hem: 0.3 }),
+      mohawk({ armor: "lamellar", metal: SLATS, body: "primary", hat: "gustoweh", hem: 0.3 }),
+      mohawk({ armor: "tunic", body: "primary", cloth: WHITE, hat: "gustoweh", hem: 0.4 }),
+    ],
+    archer: [
+      mohawk({ armor: "bare", hat: "hair", hem: 0.25 }),
+      mohawk({ armor: "tunic", hat: "roach", hem: 0.35 }),
+      mohawk({ armor: "tunic", hat: "gustoweh", hem: 0.4, cape: "primary" }),
+      mohawk({ armor: "tunic", body: WHITE, cloth: WHITE, hat: "roach", hem: 0.45 }),
+    ],
+    rider: [
+      mohawk({ armor: "bare", hat: "roach" }),
+      mohawk({ armor: "tunic", hat: "gustoweh", cape: "primary" }),
+      mohawk({ armor: "lamellar", metal: SLATS, body: "primary", hat: "gustoweh", cape: "primary" }),
+      mohawk({ armor: "tunic", body: "primary", cloth: WHITE, hat: "gustoweh", cape: "accent" }),
+    ],
+    citizen: [
+      mohawk({ hat: "hair", hem: 0.4 }), mohawk({ hat: "hair", hem: 0.5, cape: "primary" }),
+      mohawk({ hat: "gustoweh", hem: 0.5 }), mohawk({ body: "primary", cloth: WHITE, hat: "hair", hem: 0.55 }),
+    ],
+    elite: mohawk({ armor: "bare", hat: "roach", hem: 0.3, cloth: "primary", cape: BUCKSKIN }),
+    shields: ["round", "round", "round"], sword: "axe", polearm: "pike",
+    general: [{ hat: "gustoweh", cape: "primary" }, { armor: "robe", body: "primary" }, { metal: GOLD }, { cape: "primary" }],
+    horse: [0.5, 0.36, 0.22], barding: "tassels", prow: "pine", hull: [0.6, 0.44, 0.27], sail: "square",
+  },
+  inuites: {
+    infantry: [
+      inuk({ hat: "parka" }),
+      inuk({ armor: "lamellar", metal: BONE, body: FURS, hat: "parka", hem: 0.4 }),
+      inuk({ armor: "lamellar", metal: BONE, body: "primary", hat: "goggles", hem: 0.4 }),
+      inuk({ armor: "coat", body: "primary", hat: "parka", hem: 0 }),
+    ],
+    archer: [
+      inuk({ hat: "parka", body: [0.62, 0.52, 0.38] }),
+      inuk({ hat: "goggles" }),
+      inuk({ armor: "scale", metal: BONE, hat: "parka", hem: 0.4 }),
+      inuk({ armor: "coat", body: FURS, hat: "goggles", hem: 0 }),
+    ],
+    rider: [
+      inuk({ hat: "parka" }),
+      inuk({ hat: "goggles", cape: "primary" }),
+      inuk({ armor: "lamellar", metal: BONE, body: "primary", hat: "goggles" }),
+      inuk({ body: "primary", hat: "goggles", cape: FURS }),
+    ],
+    citizen: [
+      inuk({ hat: "parka" }), inuk({ hat: "parka", body: [0.6, 0.5, 0.36], hem: 0.45 }),
+      inuk({ hat: "goggles", hem: 0.45 }), inuk({ hat: "parka", body: "primary", cloth: "primary", hem: 0.3 }),
+    ],
+    elite: inuk({ armor: "lamellar", metal: BONE, body: "primary", cloth: FURS, hat: "goggles", hem: 0.35 }),
+    shields: ["round", "round", "round"], sword: "javelin", polearm: "pike",
+    general: [{ armor: "lamellar", metal: BONE, body: "primary" }, { armor: "lamellar", metal: BONE, body: "primary" }, { metal: GOLD }, { cape: "accent" }],
+    horse: [0.4, 0.34, 0.3], barding: "saddle", mount: "sled", prow: "ulu", hull: [0.6, 0.48, 0.31], sail: "square",
+  },
+  bantu: {
+    infantry: [
+      nguni({ armor: "bare", hat: "hair", hem: 0.25 }),
+      nguni({ armor: "bare", hat: "umqhele", hem: 0.3 }),
+      nguni({ armor: "linen", hat: "umqhele", hem: 0.3, cloth: "primary" }),
+      nguni({ armor: "tunic", hat: "umqhele", hem: 0.3, legs: "greaves", metal: LINEN }),
+    ],
+    archer: [
+      nguni({ armor: "bare", hat: "headcloth", hem: 0.3, cloth: LINEN }),
+      nguni({ armor: "bare", hat: "isicoco", hem: 0.3 }),
+      nguni({ armor: "bare", hat: "umqhele", hem: 0.35, cape: "primary" }),
+      nguni({ armor: "tunic", hat: "isicoco", hem: 0.35, cloth: LINEN }),
+    ],
+    rider: [
+      nguni({ armor: "bare", hat: "isicoco" }),
+      nguni({ armor: "bare", hat: "umqhele", cape: "primary" }),
+      nguni({ armor: "linen", hat: "umqhele", cape: [0.7, 0.46, 0.14] }),
+      nguni({ armor: "tunic", hat: "umqhele", legs: "trousers", legColor: LINEN, cape: "accent" }),
+    ],
+    citizen: [
+      nguni({ armor: "bare", hat: "hair", hem: 0.3 }), nguni({ armor: "bare", hat: "isicoco", hem: 0.4, cloth: "primary" }),
+      nguni({ hat: "headcloth", hem: 0.6, cloth: "primary" }), nguni({ hat: "headcloth", hem: 0.65, cloth: "primary", cape: "accent" }),
+    ],
+    elite: nguni({ armor: "bare", hat: "umqhele", hem: 0.3, legs: "greaves", metal: LINEN }),
+    shields: ["nguni", "nguni", "nguni"], sword: "axe", polearm: "pike",
+    general: [{ cape: [0.7, 0.46, 0.14], hat: "umqhele" }, { cape: [0.7, 0.46, 0.14] }, { metal: GOLD }, { metal: GOLD }],
+    horse: [0.34, 0.2, 0.1], barding: "pelt", prow: "shield", hull: [0.3, 0.17, 0.07], sail: "square",
+  },
+  etiopia: {
+    infantry: [
+      habesha({ hat: "hair", hem: 0.45 }),
+      habesha({ armor: "linen", hat: "shash", hem: 0.45 }),
+      habesha({ armor: "mail", metal: STEEL, hat: "shash", hem: 0.45, cape: "accent", body: "primary" }),
+      habesha({ armor: "robe", body: "primary", hat: "lionmane", hem: 0.45 }),
+    ],
+    archer: [
+      habesha({ armor: "bare", hat: "hair", hem: 0.35 }),
+      habesha({ hat: "shash", hem: 0.5 }),
+      habesha({ armor: "robe", hat: "shash", hem: 0.55, body: "primary" }),
+      habesha({ armor: "tunic", hat: "shash", hem: 0.45, cape: "primary" }),
+    ],
+    rider: [
+      habesha({ hat: "shash", cape: "primary" }),
+      habesha({ armor: "linen", hat: "shash", cape: "primary" }),
+      habesha({ armor: "mail", metal: STEEL, hat: "lionmane", cape: "primary", body: "primary" }),
+      habesha({ armor: "robe", body: "primary", hat: "lionmane", cape: [0.12, 0.09, 0.08] }),
+    ],
+    citizen: [
+      habesha({ hat: "hair", hem: 0.55 }), habesha({ hat: "shash", hem: 0.65 }),
+      habesha({ hat: "shash", hem: 0.7, cape: "primary" }), habesha({ armor: "robe", hat: "shash", hem: 0.7 }),
+    ],
+    elite: habesha({ armor: "linen", hat: "lionmane", hem: 0.4, cape: "primary" }),
+    shields: ["cowhide", "round", "round"], sword: "scimitar", polearm: "pike",
+    general: [{ armor: "scale", metal: GOLD }, { armor: "scale", metal: GOLD, hat: "lionmane" }, { metal: GOLD }, { cape: "primary" }],
+    horse: [0.24, 0.13, 0.08], barding: "tassels", prow: "lattice", hull: [0.34, 0.2, 0.09], sail: "lateen",
+  },
+  arabes: {
+    infantry: [
+      arab({ armor: "tunic", hat: "keffiyeh", hem: 0.55, cloth: LINEN }),
+      arab({ armor: "robe", hat: "turban", hem: 0.6, cloth: LINEN }),
+      arab({ armor: "mail", metal: STEEL, hat: "mamluk", hem: 0.5 }),
+      arab({ armor: "robe", hat: "keffiyeh", hem: 0.6, legs: "boots", cape: "accent" }),
+    ],
+    archer: [
+      arab({ body: LINEN, cloth: LINEN, hat: "keffiyeh", hem: 0.55 }),
+      arab({ armor: "tunic", hat: "keffiyeh", hem: 0.55 }),
+      arab({ armor: "scale", metal: STEEL, hat: "turban", hem: 0.5 }),
+      arab({ armor: "robe", body: LINEN, cloth: LINEN, hat: "keffiyeh", hem: 0.6 }),
+    ],
+    rider: [
+      arab({ armor: "tunic", hat: "keffiyeh", cape: LINEN }),
+      arab({ armor: "mail", metal: STEEL, hat: "turban", cape: "primary" }),
+      arab({ armor: "scale", metal: STEEL, hat: "mamluk", cape: "primary" }),
+      arab({ armor: "robe", hat: "keffiyeh", legs: "boots", cape: "accent" }),
+    ],
+    citizen: [
+      arab({ body: LINEN, cloth: LINEN, hat: "keffiyeh", hem: 0.65 }), arab({ hat: "keffiyeh", hem: 0.7, cloth: LINEN }),
+      arab({ armor: "robe", hat: "turban", hem: 0.75 }), arab({ armor: "robe", hat: "keffiyeh", hem: 0.75 }),
+    ],
+    elite: arab({ armor: "robe", hat: "keffiyeh", hem: 0.6, cape: LINEN }),
+    shields: ["round", "round", "round"], sword: "scimitar", polearm: "pike",
+    general: [{ armor: "scale", metal: GOLD, cape: "primary" }, { metal: GOLD }, { metal: GOLD }, { armor: "scale", metal: GOLD }],
+    horse: [0.62, 0.57, 0.52], barding: "tassels", prow: "star", hull: [0.36, 0.21, 0.09], sail: "lateen",
+  },
+  java: {
+    infantry: [
+      javanese({ armor: "bare", hat: "udeng", hem: 0.35, cloth: BATIK }),
+      javanese({ armor: "scale", metal: BRONZE, hat: "tekes", hem: 0.4, cloth: BATIK }),
+      javanese({ armor: "scale", metal: BRONZE, hat: "tekes", hem: 0.45, cloth: "primary", cape: "accent" }),
+      javanese({ armor: "coat", hat: "udeng", legs: "baggy", legColor: BATIK, hem: 0 }),
+    ],
+    archer: [
+      javanese({ armor: "bare", hat: "hair", hem: 0.35, cloth: BATIK }),
+      javanese({ armor: "bare", hat: "udeng", hem: 0.4, cloth: "primary" }),
+      javanese({ armor: "tunic", hat: "udeng", hem: 0.45, cloth: BATIK }),
+      javanese({ armor: "tunic", hat: "udeng", legs: "baggy", legColor: BATIK, hem: 0.25 }),
+    ],
+    rider: [
+      javanese({ armor: "bare", hat: "udeng", cape: "primary" }),
+      javanese({ armor: "scale", metal: BRONZE, hat: "tekes", cape: "primary" }),
+      javanese({ armor: "scale", metal: GOLD, hat: "tekes", cape: "accent" }),
+      javanese({ armor: "coat", hat: "udeng", legs: "baggy", legColor: BATIK, cape: "accent" }),
+    ],
+    citizen: [
+      javanese({ armor: "bare", hat: "bamboo", hem: 0.4, cloth: BATIK }), javanese({ armor: "bare", hat: "bamboo", hem: 0.5, cloth: "primary" }),
+      javanese({ hat: "bamboo", hem: 0.6, cloth: BATIK }), javanese({ hat: "udeng", hem: 0.65, cloth: BATIK }),
+    ],
+    elite: javanese({ armor: "scale", metal: GOLD, hat: "tekes", hem: 0.45, cloth: BATIK, cape: "primary" }),
+    shields: ["round", "wicker", "round"], sword: "kris", polearm: "naginata",
+    general: [{ armor: "scale", metal: GOLD, hat: "tekes" }, { metal: GOLD }, { metal: GOLD, cape: "primary" }, { armor: "scale", metal: GOLD, hat: "tekes" }],
+    horse: [0.4, 0.24, 0.13], barding: "plumes", prow: "surya", hull: [0.3, 0.15, 0.07], sail: "battened",
   },
 };

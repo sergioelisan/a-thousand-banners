@@ -77,5 +77,5 @@ test("os números escritos no manual são os das regras", async () => {
   const temple = data.buildings.find((b) => b.id === "temple");
   assert.deepEqual([temple.cityRadiusBonus, temple.healRadius], [3, 8]);
   sim.call("campaignNew", { nation: "roma", ai: "Normal", goal: data.campaignGoals[0], seed: 1 });
-  assert.equal(sim.call("campaignView").sectors.length, 42);
+  assert.equal(sim.call("campaignView").sectors.length, 43);
 });

@@ -251,6 +251,8 @@ button.slot:is(:hover, :focus-visible)::before {
 .players .out span { text-decoration: line-through; }
 .players.many { gap: 1px; }
 .players.many li { padding-block: 0 1px; font-size: 12px; line-height: 1.2; }
+/* Os 27 impérios da Grande partida não cabem numa coluna nas telas baixas. */
+@media (max-height: 820px) { .players.crowd { grid-template-rows: repeat(14, auto); grid-auto-flow: column; column-gap: 2px; } }
 /* O recorte também vale para o mouse: fora do losango, o clique chega ao mapa. */
 /* `--corner` é onde fica o canto de cima: no meio nos mapas quadrados, mais à esquerda no globo, que é mais largo. */
 .frame, .minimap {

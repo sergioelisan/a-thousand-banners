@@ -12,6 +12,7 @@ mod coasts;
 pub mod combat;
 pub mod command;
 mod conquest;
+mod crowd;
 mod cabinet;
 pub mod decadence;
 mod growth;

@@ -245,7 +245,7 @@ mod tests {
     fn theGlobeHasItsContinentsAndRoomForEveryone() {
         for size in [MapSize::World, MapSize::CompactWorld] {
             let plan = MapPlan { side: size.tiles(), ..plan() };
-            let seats = plan.startSites(15);
+            let seats = plan.startSites(HOMES.len());
             let map = plan.generate(&seats);
             assert_eq!((map.width, map.height), (2 * size.tiles(), size.tiles()));
             let land = |nation: &str| {

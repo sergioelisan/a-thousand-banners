@@ -872,7 +872,7 @@ mod tests {
             let names: std::collections::BTreeSet<_> = leaders.iter().map(|l| &l.name).collect();
             assert!(names.len() >= 20 && names.len() == leaders.len(), "líderes repetidos em {}", nation.id);
         }
-        assert_eq!(data.nations.len(), 15);
+        assert_eq!(data.nations.len(), 27);
         assert_eq!(data.wonders.len(), 5);
 
         // Toda nação referencia uma unidade única existente.

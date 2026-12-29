@@ -227,7 +227,7 @@ impl MapSize {
             Self::Large => 7,
             Self::Huge => 9,
             // Todas as civilizações.
-            Self::World | Self::CompactWorld => 14,
+            Self::World | Self::CompactWorld => 26,
         }
     }
 

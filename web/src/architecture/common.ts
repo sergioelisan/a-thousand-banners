@@ -8,6 +8,32 @@ import {
 } from "./kit";
 
 type Plan = (c: Ctx, s: Style) => void;
+
+/** Onde a terra não dá lavoura: varais de peixe, o caiaque e o viveiro de água gelada. */
+function fishery(c: Ctx, s: Style): void {
+  const { b, m, primary } = c;
+  b.box(0, -0.04, 0, 1.86, 0.08, 1.86, tint(m.stone, 0.95));
+  b.box(-0.3, 0.03, 0.46, 1.1, 0.03, 0.62, tint(m.stone, 1.3));
+  b.box(-0.3, 0.045, 0.46, 0.98, 0.022, 0.5, WATER);
+  [-0.74, -0.42, -0.08].forEach((z, row) => {
+    for (const x of [-0.82, 0.22]) for (const k of [-1, 1]) b.beam([x, 0.03, z + k * 0.09], [x, 0.5, z], 0.028, tint(WOOD, 1.4));
+    b.beam([-0.86, 0.48, z], [0.26, 0.48, z], 0.024, tint(WOOD, 1.6));
+    b.spread(11, 0.94, (x, i) => {
+      const color: Rgb = (i + row) % 3 ? [0.62, 0.3, 0.2] : [0.56, 0.6, 0.62];
+      b.plate([[0, 0], [0.03, 0.07], [0.022, 0.15], [-0.022, 0.15], [-0.03, 0.07]], x - 0.3, 0.32 - 0.02 * (i % 2), z + 0.014, 0.012, color);
+      b.box(x - 0.3, 0.29 - 0.02 * (i % 2), z + 0.004, 0.045, 0.03, 0.01, tint(color, 0.8));
+    });
+  });
+  // Caiaque de pele, com o remo de duas pás
+  b.at(0.62, 0.1, 0.6, 1.2, () => {
+    b.loftX([[-0.42, 0.03, 0.01, 0.01], [-0.18, 0, 0.05, 0.07], [0.18, 0, 0.05, 0.07], [0.42, 0.03, 0.01, 0.01]], [0.66, 0.54, 0.36], 8);
+    b.cylinder(0, 0.04, 0, 0.055, 0.02, DARK, 10);
+    b.beam([-0.3, 0.09, 0.06], [0.3, 0.09, -0.06], 0.018, tint(WOOD, 1.8));
+    for (const k of [-1, 1]) b.box(k * 0.31, 0.075, k * -0.062, 0.12, 0.03, 0.05, primary);
+  });
+  b.at(0.56, 0, -0.5, 0, () => s.house(c, 0.58, 0.6, 0.42));
+  s.tree(c, 0.8, 0.12, 0.6);
+}
 const ROCK: Rgb = [0.2, 0.18, 0.165];
 
 function fence({ b }: Ctx, x: number, z: number, length: number, yaw: number): void {
@@ -20,6 +46,7 @@ function fence({ b }: Ctx, x: number, z: number, length: number, yaw: number): v
 /** Plantação. Os pontos de trabalho da simulação ficam entre as fileiras, então nada alto entra no campo. */
 const farm: Plan = (c, s) => {
   const { b, m } = c;
+  if (s.crop === "fish") return fishery(c, s);
   b.box(0, -0.04, 0, 1.86, 0.08, 1.86, SOIL);
   const wet = s.crop === "rice";
   const row = (x: number, z: number, length: number, i: number) => {
@@ -227,7 +254,7 @@ const mill: Plan = (c, s) => {
   const { b, m, age, primary } = c;
   b.paving(0, 0.012, 0, 1.8, 1.8, [0.36, 0.27, 0.14], 0.3);
   b.at(-0.4, 0, -0.42, 0, () => s.house(c, 0.86, 0.74, 0.58));
-  if (age >= 2 && s.crop !== "rice" && s.crop !== "maize") {
+  if (age >= 2 && s.crop !== "rice" && s.crop !== "maize" && s.crop !== "fish") {
     // Moinho de vento, com as velas voltadas para a frente
     b.at(0.46, 0, -0.32, 0, () => {
       b.cylinder(0, 0, 0, 0.35, 0.14, m.stone, 12, 0.33);

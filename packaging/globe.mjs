@@ -2,7 +2,7 @@
 // Uso: node packaging/globe.mjs [--svg arquivo.svg]     (grava crates/sim/src/globe/shapes.rs)
 //
 // Os contornos são traçados à mão, em graus (longitude, latitude), com poucos pontos: o gerador do jogo recorta as
-// baías e pontas menores. A projeção amplia a Europa e mais quatro regiões cheias ou estreitas, para cada império ter
+// baías e pontas menores. A projeção amplia a Europa e mais cinco regiões cheias ou estreitas, para cada império ter
 // terra em volta da capital, e encolhe o que fica em redor delas.
 
 import { writeFileSync } from "node:fs";
@@ -23,6 +23,7 @@ const LENSES = [
   [103, 15, 1.4, 330],
   [137, 36, 1.7, 230],
   [-90, 17, 1.5, 320],
+  [111, -7.3, 2.0, 260],
 ];
 
 const flat = ([lon, lat]) => {
@@ -118,7 +119,8 @@ const LAND = {
   "Ceilão": [[79.8, 7.8], [80.4, 9.3], [82, 7.4], [80.6, 5.6]],
   "Madagascar": [[49.3, -12.1], [50.4, -15.7], [47, -25], [44.5, -25.3], [43.4, -22], [44.4, -16.3]],
   "Sumatra": [[95.2, 5.2], [97.6, 4.2], [103, -1.2], [106, -3], [105.8, -5.6], [102, -4.4], [98.2, 1]],
-  "Java": [[105.3, -6.9], [108.5, -6.4], [112.7, -6.7], [114.6, -8.3], [108.5, -8.3]],
+  // Java também é um pouco mais larga do que devia, pela mesma razão.
+  "Java": [[105.2, -6.7], [108.5, -5.9], [112.7, -6.1], [114.8, -8.2], [112.5, -8.9], [108.3, -8.6]],
   "Bornéu": [[109, 1.5], [111.5, 2.5], [115, 5], [117, 7], [119, 5], [117.8, 1], [116.3, -3.9], [114.5, -4], [110.2, -2.9]],
   "Celebes": [[119.7, 0.5], [121, 1.6], [125.2, 1.8], [124.5, 0.4], [121.4, 0], [123.4, -0.9], [122, -2.2], [123, -5], [121.3, -3.2], [120.4, -5.6], [119.3, -5.3], [118.9, -3]],
   "Nova Guiné": [[131, -0.8], [134.2, -0.9], [135, -3.3], [138, -1.7], [145, -4.3], [147.8, -6.2], [150.7, -10.4], [146.5, -8.8], [143.5, -8.7],
@@ -198,14 +200,16 @@ const WOODS = [
 const HOMES = {
   roma: [12.5, 42.2], egito: [31, 28.6], grecia: [22.4, 38.9], persia: [56, 32.5], china: [111, 34.2], vikings: [13.5, 59.8], cartago: [9.4, 36],
   india: [81, 24], japao: [136.4, 35], mongolia: [103, 48], maias: [-89.8, 18.6], mali: [-4.5, 14.5], otomanos: [33, 39.7], inglaterra: [-0.6, 52.2],
-  khmer: [104, 14],
+  khmer: [104, 14], franca: [1.6, 46.6], germanicos: [11.2, 50.6], russia: [38.5, 56], brasil: [-44.5, -20], incas: [-73, -12.5], astecas: [-100.5, 20.5],
+  iroqueses: [-76, 43], inuites: [-46, 65.5], bantu: [29.5, -19.5], etiopia: [38.8, 11.5], arabes: [45, 24], java: [110.8, -7.3],
 };
 
 /** Cidades independentes, com o `id` delas em `data/sites.ron`. */
 const TOWNS = {
-  cahokia: [-90, 38.6], etzanoa: [-98.5, 37.5], acoma: [-108.5, 35], hochelaga: [-74, 46.5], tenochtitlan: [-101, 20.3], bacata: [-72.5, 5], cusco: [-73.5, -12],
-  tiwanaku: [-66.5, -17.5], camutins: [-51, -2.5], kuhikugu: [-53.5, -12.5], axum: [40, 9.5], great_zimbabwe: [30.5, -19.5], palmira: [39.5, 34],
-  samarcanda: [66, 40.5], novgorod: [32, 57.5], ile_ife: [6, 8.5], mbanza_kongo: [16, -6.5], trowulan: [111, -7.4], budj_bim: [143, -36.3],
+  cahokia: [-90, 38.6], etzanoa: [-98.5, 37.5], acoma: [-108.5, 35], nikwasi: [-84, 34], sitka: [-133, 58], bacata: [-72.5, 5], guapondelig: [-78, -3.5],
+  tiwanaku: [-66.5, -17.5], camutins: [-51, -2.5], kuhikugu: [-53.5, -12.5], meroe: [33, 17], hoachanas: [18, -25], palmira: [39.5, 34],
+  samarcanda: [66, 40.5], qashliq: [68, 58], lhasa: [91, 30], ile_ife: [6, 8.5], mbanza_kongo: [16, -6.5], palembang: [102.5, -2.5], budj_bim: [143, -36.3],
+  kaiapoi: [171.6, -43],
 };
 
 const point = (p) => `(${p[0]}, ${p[1]})`;

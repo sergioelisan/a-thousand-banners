@@ -300,6 +300,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (key === playersKey) return;
     playersKey = key;
     players.classList.toggle("many", rows.length > 8);
+    players.classList.toggle("crowd", rows.length > 16);
     players.replaceChildren(...rows.map(({ id, out, text, development: { research, economy, military, total } }) => {
       const [r, g, b] = game.playerNation(id)?.primaryColorRgb ?? [196, 48, 48];
       const row = h("li", { title: `Desenvolvimento: ${total}. Pesquisas ${research}, economia ${economy}, força militar ${military}.` },

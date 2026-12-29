@@ -440,7 +440,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
       id: "world", name: "Conquista do Mundo", summary: "A campanha no Mapa-múndi e a Grande partida", icon: "free_city",
       blocks: [
         { title: "Mapa-múndi" },
-        { image: "mundi", caption: "Os 42 setores. Os coloridos já têm dono." },
+        { image: "mundi", caption: "Os 43 setores. Os coloridos já têm dono." },
         `Uma campanha por turnos. Cada civilização começa com um setor, e os outros não têm dono. Vence quem chegar primeiro a ${data.campaignGoals.join(", ").replace(/, (\d+)$/, " ou $1")} setores, conforme a duração escolhida.`,
         { list: [
           "Na sua vez, invada um setor vizinho, por terra ou pelas rotas marítimas tracejadas. A invasão é uma partida de verdade, e vencer anexa o setor.",
@@ -451,7 +451,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
         ] },
         { title: "Grande partida" },
         { image: "globo", caption: "Onde cada civilização começa." },
-        `Uma guerra só, no mundo inteiro, com as ${data.nations.length} civilizações perto de onde viveram. As Américas, o sul da África e a Oceania têm terras vazias, cidades independentes e recursos exclusivos.`,
+        `Uma guerra só, no mundo inteiro, com as ${data.nations.length} civilizações perto de onde viveram. O oeste da América do Norte, a Patagônia, a Sibéria e a Oceania têm terras vazias, e em toda parte há cidades independentes e recursos exclusivos.`,
         { list: [
           "É uma partida longa. Salve-a para continuar depois.",
           "No celular, escolha o tamanho Compacto.",
@@ -520,4 +520,16 @@ export const NATION_TIPS: Record<string, string> = {
   otomanos: "Ninguém derruba cidades mais rápido: invista no cerco.",
   inglaterra: "Arqueiros longos atrás de uma linha de infantaria vencem de longe.",
   khmer: "Construa mais depressa que todos e cerque com elefantes-balista.",
+  franca: "Abra a linha inimiga com os gendarmes e use o Conhecimento para chegar antes às eras seguintes.",
+  germanicos: "Minas cheias e obras rápidas: levante quartéis cedo e avance com os lansquenetes.",
+  russia: "Ocupe muita terra e leve a guerra para longe: você sofre menos atrito que os outros.",
+  brasil: "A madeira paga cidades e estaleiros. Expanda logo e responda aos ataques com os dragões.",
+  incas: "Construa sem parar e use os fundibulários, que custam só Alimento, Madeira e um pouco de Riqueza.",
+  astecas: "Treine tropas o tempo todo: os guerreiros-águia são velozes e chegam antes do reforço inimigo.",
+  iroqueses: "Combine guerreiros mohawk na frente e arqueiros atrás, desde a Antiguidade.",
+  inuites: "Domine o mar, desembarque onde não esperam e fustigue com arpoadores, que ferem de longe.",
+  bantu: "As fronteiras largas dão espaço para crescer. Os impis alcançam qualquer infantaria.",
+  etiopia: "Aguente o ataque com a infantaria resistente e revide com o shotel. Maravilhas saem mais baratas.",
+  arabes: "Pesquise e comercie, e deixe os cameleiros, baratos em Ferro, protegerem as caravanas.",
+  java: "Encha os portos: navios fortes e Riqueza bastam para tomar as ilhas dos outros.",
 };

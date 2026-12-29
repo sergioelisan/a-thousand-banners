@@ -35,7 +35,7 @@ export interface Ctx {
   accent: Rgb;
 }
 
-export type Crop = "wheat" | "vines" | "olives" | "canal" | "rice" | "maize";
+export type Crop = "wheat" | "vines" | "olives" | "canal" | "rice" | "maize" | "fish";
 
 export interface Style {
   palettes: [Materials, Materials, Materials, Materials];

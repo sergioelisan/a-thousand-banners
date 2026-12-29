@@ -158,6 +158,10 @@ impl CampaignState {
         }
         let mut camp: Self = ron::from_str(ron).map_err(|e| format!("parse campanha: {e}"))?;
         camp.owners.retain(|sector, nation| data.world.sector(sector).is_some() && data.nation(nation).is_some());
+        // Numa campanha de antes de o setor ter civilização própria, ela aparece ali se ninguém o tomou.
+        for (sector, home) in data.world.sectors.iter().filter_map(|s| Some((&s.id, s.home.as_ref()?))) {
+            camp.owners.entry(sector.clone()).or_insert_with(|| home.clone());
+        }
         if data.nation(&camp.playerNation).is_none() {
             return Err(format!("civilizacao desconhecida: {}", camp.playerNation));
         }
@@ -438,7 +442,7 @@ mod tests {
         assert_eq!(camp.finishBattle(&data, true), Some(("galia".into(), true)));
         assert_eq!((camp.owner("galia"), camp.count("roma")), (Some("roma"), 2));
         assert_eq!(camp.events[0], CampaignEvent {
-            attacker: "roma".into(), sector: "galia".into(), defender: None, won: true, fell: false,
+            attacker: "roma".into(), sector: "galia".into(), defender: Some("franca".into()), won: true, fell: true,
         });
         assert_eq!((camp.turn, &camp.threat), (2, &None), "ninguém ataca o jogador no primeiro turno");
         assert!(camp.canInvade(&data, "iberia"));
@@ -530,6 +534,12 @@ mod tests {
         let ron = ron::ser::to_string_pretty(&camp, ron::ser::PrettyConfig::default()).unwrap();
         let back = CampaignState::parse(&ron, &data).unwrap();
         assert_eq!(format!("{back:?}"), format!("{camp:?}"));
+        // Uma campanha de antes das doze civilizações novas as recebe nos setores que ninguém tomou.
+        let (data, mut camp) = campaign("roma", 1);
+        camp.owners.retain(|_, n| n != "franca" && n != "incas");
+        camp.owners.insert("andes".into(), "maias".into());
+        let back = CampaignState::parse(&ron::to_string(&camp).unwrap(), &data).unwrap();
+        assert_eq!((back.owner("galia"), back.owner("andes")), (Some("franca"), Some("maias")));
         let old = r#"(playerNation: "roma", turn: 1, provinces: [], activeBattleProvince: None)"#;
         assert!(CampaignState::parse(old, &data).unwrap_err().contains("mapa antigo"));
     }

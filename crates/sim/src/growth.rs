@@ -152,7 +152,7 @@ fn freeSlots(world: &SimWorld, b: &Building) -> u32 {
 }
 
 /// Quantos cidadãos a IA quer: os que as cidades empregam, até o que a dificuldade permite. Na Grande partida são
-/// quinze impérios no mesmo mapa, e cada um fica com menos gente, para o jogo não pesar.
+/// dezenas de impérios no mesmo mapa, e cada um fica com menos gente, para o jogo não pesar.
 pub(crate) fn citizenGoal(world: &SimWorld, diff: AiDifficulty, cities: usize) -> usize {
     let (base, each, most) = match diff {
         AiDifficulty::Passive => (0, 0, 0),

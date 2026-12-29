@@ -577,24 +577,24 @@ mod tests {
     #[test]
     fn unclaimedSectorsAreHeldByProvisionalPeoples() {
         let mut game = Game::default();
-        ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
-        ok(&mut game, json!({"op":"campaignInvade","sector":"nubia"}));
+        ok(&mut game, json!({"op":"campaignNew","nation":"persia","ai":"Normal","goal":18,"seed":5}));
+        ok(&mut game, json!({"op":"campaignInvade","sector":"mesopotamia"}));
         let snap = ok(&mut game, json!({"op":"snapshot"}));
-        // O Egito, primeira base dos cuxitas, já é do jogador.
-        assert_eq!((&snap["players"][1]["people"], &snap["players"][1]["nation"]), (&json!("Cuxitas"), &json!("mali")));
-        assert_eq!((&snap["players"][0]["people"], &snap["cities"][0]["name"]), (&Value::Null, &json!("Mênfis")));
-        assert_eq!(snap["cities"][1]["name"], "Méroe");
+        // A Pérsia, primeira base dos babilônios, já é do jogador.
+        assert_eq!((&snap["players"][1]["people"], &snap["players"][1]["nation"]), (&json!("Babilônios"), &json!("arabes")));
+        assert_eq!((&snap["players"][0]["people"], &snap["cities"][0]["name"]), (&Value::Null, &json!("Persépolis")));
+        assert_eq!(snap["cities"][1]["name"], "Babilônia");
         let ron = ok(&mut game, json!({"op":"save"}));
         ok(&mut game, json!({"op":"load","ron":ron}));
-        assert_eq!(ok(&mut game, json!({"op":"snapshot"}))["players"][1]["people"], "Cuxitas");
+        assert_eq!(ok(&mut game, json!({"op":"snapshot"}))["players"][1]["people"], "Babilônios");
         for _ in 0..40 {
             ok(&mut game, json!({"op":"step","ticks":500,"commands":[]}));
         }
         let snap = ok(&mut game, json!({"op":"snapshot"}));
         let data = GameData::loadDefault();
-        let nubia = data.people("nubia").unwrap();
+        let babylon = data.people("mesopotamia").unwrap();
         for city in snap["cities"].as_array().unwrap().iter().filter(|c| c["owner"] == 1 && c["id"].as_u64() > Some(1)) {
-            assert!(nubia.cities.iter().any(|n| city["name"] == **n), "{city}");
+            assert!(babylon.cities.iter().any(|n| city["name"] == **n), "{city}");
         }
     }
 

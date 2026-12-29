@@ -17,7 +17,7 @@ pub const UNREACHABLE: u32 = u32::MAX;
 /// Região dentro de um setor: índice do setor e número dela, a partir de 1.
 type Place = (u32, u8);
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Sector {
     /// Regiões dos setores vizinhos de lado que cada região daqui toca.
     links: Vec<Vec<Place>>,
@@ -38,13 +38,15 @@ pub struct RegionMap {
     count: u32,
 }
 
-/// Caminho entre regiões até um destino, a partir de qualquer lugar.
+/// Caminho entre regiões até um destino, a partir de qualquer lugar. A busca sai do destino e só avança até onde alguém
+/// pergunta: quem trabalha perto de casa não paga pelo mundo inteiro.
 #[derive(Clone, Debug)]
 pub struct Route {
-    /// Custo de cada região até o destino.
+    /// Custo de cada região até o destino. Só valem os que a busca já alcançou (ver `settle` e `settleWithin`).
     pub costs: Vec<u32>,
     /// Próxima região do caminho. Na diagonal, entre as duas há outra, mais perto do destino que a primeira.
     next: Vec<Option<u32>>,
+    queue: BinaryHeap<Reverse<(u32, u32)>>,
 }
 
 impl RegionMap {
@@ -76,11 +78,9 @@ impl RegionMap {
         ((x, y), ((x + SECTOR).min(self.width), (y + SECTOR).min(self.height)))
     }
 
-    /// Refaz os setores em que algum tile mudou.
-    pub fn update(&mut self, passable: &[bool], changed: &[u32]) {
-        for &sector in changed {
-            self.label(passable, sector);
-        }
+    /// Refaz os setores em que algum tile mudou. Devolve se as regiões continuam as mesmas, ligadas do mesmo jeito: os
+    /// caminhos entre elas não mudam.
+    pub fn update(&mut self, passable: &[bool], changed: &[u32]) -> bool {
         let columns = self.columns as i32;
         let mut stale: Vec<u32> = changed
             .iter()
@@ -93,8 +93,15 @@ impl RegionMap {
             .collect();
         stale.sort_unstable();
         stale.dedup();
-        for sector in stale {
+        let before: Vec<Sector> = stale.iter().map(|&s| self.sectors[s as usize].clone()).collect();
+        for &sector in changed {
+            self.label(passable, sector);
+        }
+        for &sector in &stale {
             self.link(sector);
+        }
+        if stale.iter().zip(&before).all(|(&s, old)| self.sectors[s as usize] == *old) {
+            return true;
         }
         self.count = 0;
         self.first.clear();
@@ -104,6 +111,7 @@ impl RegionMap {
             self.count += sector.links.len() as u32;
             self.homes.resize(self.count as usize, i);
         }
+        false
     }
 
     fn label(&mut self, passable: &[bool], sector: u32) {
@@ -219,24 +227,11 @@ impl RegionMap {
 
     /// Caminhos de todas as regiões até as de `goals`.
     pub fn route(&self, goals: &[u32]) -> Route {
-        let mut route = Route { costs: vec![UNREACHABLE; self.count as usize], next: vec![None; self.count as usize] };
-        let mut queue = BinaryHeap::new();
+        let (costs, next) = (vec![UNREACHABLE; self.count as usize], vec![None; self.count as usize]);
+        let mut route = Route { costs, next, queue: BinaryHeap::new() };
         for &goal in goals {
             route.costs[goal as usize] = 0;
-            queue.push(Reverse((0, goal)));
-        }
-        while let Some(Reverse((spent, node))) = queue.pop() {
-            if spent > route.costs[node as usize] {
-                continue;
-            }
-            self.steps(node, |other, cost| {
-                let total = spent + cost;
-                if total < route.costs[other as usize] {
-                    route.costs[other as usize] = total;
-                    route.next[other as usize] = Some(node);
-                    queue.push(Reverse((total, other)));
-                }
-            });
+            route.queue.push(Reverse((0, goal)));
         }
         route
     }
@@ -267,6 +262,37 @@ impl RegionMap {
 }
 
 impl Route {
+    /// O custo de `node`. Os de todas as regiões mais perto do destino que ela também passam a valer.
+    pub fn settle(&mut self, regions: &RegionMap, node: u32) -> u32 {
+        while self.queue.peek().is_some_and(|Reverse((spent, _))| *spent <= self.costs[node as usize]) {
+            self.advance(regions);
+        }
+        self.costs[node as usize]
+    }
+
+    /// Faz valerem os custos de todas as regiões a até `reach` do destino.
+    pub fn settleWithin(&mut self, regions: &RegionMap, reach: u32) {
+        while self.queue.peek().is_some_and(|Reverse((spent, _))| *spent <= reach) {
+            self.advance(regions);
+        }
+    }
+
+    fn advance(&mut self, regions: &RegionMap) {
+        let Some(Reverse((spent, node))) = self.queue.pop() else { return };
+        if spent > self.costs[node as usize] {
+            return;
+        }
+        let Self { costs, next, queue } = self;
+        regions.steps(node, |other, cost| {
+            let total = spent + cost;
+            if total < costs[other as usize] {
+                costs[other as usize] = total;
+                next[other as usize] = Some(node);
+                queue.push(Reverse((total, other)));
+            }
+        });
+    }
+
     /// Região aonde o caminho leva a partir de `node` depois de avançar ao menos `length` de custo.
     pub fn after(&self, node: u32, length: u32) -> u32 {
         let goal = self.costs[node as usize].saturating_sub(length);

@@ -85,17 +85,45 @@ struct Passable {
     version: u64,
     territoryVersion: u64,
     area: Area,
+    /// As construções com que `area` foi feita. Só nos mapas grandes.
+    blocked: Vec<bool>,
     /// No domínio anfíbio, só a parte em terra: é nela que as viagens até um prédio ou uma mata terminam.
     ashore: Option<Area>,
     /// Só nos mapas grandes.
     regions: Option<RegionMap>,
     routes: Vec<Cached<Vec<u32>, Route>>,
-    /// Destinos em uso: as regiões onde os caminhos até ele terminam.
-    goals: Vec<Cached<(u32, u32), Vec<u32>>>,
+    /// Destinos em uso: as regiões onde os caminhos até ele terminam, e o quadrado do mapa que decide isso.
+    goals: Vec<Cached<(u32, u32), (Vec<u32>, Span)>>,
     /// Campos que chegam a um destino.
     fields: Vec<Cached<(u32, u32), Local>>,
     /// Campos do próximo trecho de um caminho, pelo destino e pela região onde o trecho começa.
     legs: Vec<Cached<(Vec<u32>, u32), Local>>,
+}
+
+/// Um retângulo do mapa, do primeiro tile ao seguinte ao último.
+#[derive(Clone, Copy, Debug)]
+struct Span {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+impl Span {
+    /// O que `Area::ends` olhou para achar `ends` em volta de `target`; sem nenhum, o mapa inteiro.
+    fn around((cx, cy): (u32, u32), ends: &[(i32, i32)]) -> Self {
+        let (cx, cy) = (cx as i32, cy as i32);
+        let reach = ends.iter().map(|(x, y)| (x - cx).abs().max((y - cy).abs())).max().unwrap_or(i32::MAX / 4);
+        Self { x0: cx - reach, y0: cy - reach, x1: cx + reach + 1, y1: cy + reach + 1 }
+    }
+
+    fn of(area: &Area) -> Self {
+        Self { x0: area.x0, y0: area.y0, x1: area.x0 + area.width, y1: area.y0 + area.height }
+    }
+
+    fn touches(self, other: Self) -> bool {
+        self.x0 < other.x1 && other.x0 < self.x1 && self.y0 < other.y1 && other.y0 < self.y1
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -135,6 +163,7 @@ impl Passable {
             version: ground.version,
             territoryVersion: ground.avoidRivalsOf.map_or(0, |(_, t)| t.version),
             ashore: Self::ashore(ground),
+            blocked: if regions.is_some() { ground.blocked.to_vec() } else { Vec::new() },
             area,
             regions,
             routes: Vec::new(),
@@ -159,18 +188,19 @@ impl Passable {
         }
     }
 
+    /// Se se pisa num terreno, `blocked` se há uma construção nele.
+    fn isOpen(terrain: TerrainType, blocked: bool, domain: MovementDomain) -> bool {
+        let walkable = terrain.isPassable() && !blocked;
+        match domain {
+            MovementDomain::Land => walkable,
+            MovementDomain::Naval => terrain == TerrainType::Water,
+            MovementDomain::Air => true,
+            MovementDomain::Amphibious => terrain == TerrainType::Water || walkable,
+        }
+    }
+
     fn tiles(Ground { map, blocked, domain, avoidRivalsOf, .. }: Ground) -> Vec<bool> {
-        let mut tiles: Vec<bool> = match domain {
-            MovementDomain::Land => map.tiles().iter().zip(blocked).map(|(t, &b)| t.isPassable() && !b).collect(),
-            MovementDomain::Naval => map.tiles().iter().map(|&t| t == TerrainType::Water).collect(),
-            MovementDomain::Air => vec![true; map.tiles().len()],
-            MovementDomain::Amphibious => map
-                .tiles()
-                .iter()
-                .zip(blocked)
-                .map(|(&t, &b)| t == TerrainType::Water || (t.isPassable() && !b))
-                .collect(),
-        };
+        let mut tiles: Vec<bool> = map.tiles().iter().zip(blocked).map(|(&t, &b)| Self::isOpen(t, b, domain)).collect();
         if let Some((me, territory)) = avoidRivalsOf {
             for (tile, owner) in tiles.iter_mut().zip(territory.owners()) {
                 *tile &= owner.is_none_or(|o| o == me);
@@ -179,32 +209,77 @@ impl Passable {
         tiles
     }
 
-    /// Acompanha as construções e as fronteiras. Os caminhos só são esquecidos se o chão mudou de fato.
+    /// Acompanha as construções e as fronteiras. Só são esquecidos os caminhos que passam perto do que mudou: num mapa
+    /// cheio de impérios há sempre uma obra em algum lugar, e refazer todos a cada uma pesava mais que andar.
     fn refresh(&mut self, ground: Ground) {
         let territoryVersion = ground.avoidRivalsOf.map_or(0, |(_, t)| t.version);
         if (self.version, self.territoryVersion) == (ground.version, territoryVersion) {
             return;
         }
         (self.version, self.territoryVersion) = (ground.version, territoryVersion);
-        let tiles = Self::tiles(ground);
-        if tiles == self.area.tiles {
+        let Some(regions) = &mut self.regions else {
+            let tiles = Self::tiles(ground);
+            if tiles != self.area.tiles {
+                self.area.tiles = tiles;
+                self.ashore = Self::ashore(ground);
+                self.forget();
+            }
             return;
-        }
-        if let Some(regions) = &mut self.regions {
-            let row = self.area.width as usize;
-            let mut changed: Vec<u32> = Vec::new();
+        };
+
+        let row = self.area.width as usize;
+        let mut changed: Vec<u32> = Vec::new();
+        if ground.avoidRivalsOf.is_none() {
+            // As construções mudam poucas linhas, e comparar as outras é quase de graça.
+            let rows = self.blocked.chunks_mut(row).zip(ground.blocked.chunks(row)).enumerate().filter(|(_, (old, new))| old != new);
+            for (y, (old, new)) in rows {
+                for x in (0..row).filter(|&x| old[x] != new[x]) {
+                    let i = y * row + x;
+                    let open = Self::isOpen(ground.map.tiles()[i], new[x], ground.domain);
+                    if self.area.tiles[i] != open {
+                        self.area.tiles[i] = open;
+                        changed.push(regions.sectorAt(x as u32, y as u32));
+                    }
+                    if let Some(ashore) = &mut self.ashore {
+                        ashore.tiles[i] = Self::isOpen(ground.map.tiles()[i], new[x], MovementDomain::Land);
+                    }
+                }
+                old.copy_from_slice(new);
+            }
+        } else {
+            let tiles = Self::tiles(ground);
             for (y, (old, new)) in self.area.tiles.chunks(row).zip(tiles.chunks(row)).enumerate() {
                 if old != new {
                     let moved = (0..row).filter(|&x| old[x] != new[x]);
                     changed.extend(moved.map(|x| regions.sectorAt(x as u32, y as u32)));
                 }
             }
-            changed.sort_unstable();
-            changed.dedup();
-            regions.update(&tiles, &changed);
+            self.area.tiles = tiles;
         }
-        self.area.tiles = tiles;
-        self.ashore = Self::ashore(ground);
+        if changed.is_empty() {
+            return;
+        }
+        changed.sort_unstable();
+        changed.dedup();
+        if !regions.update(&self.area.tiles, &changed) {
+            self.forget();
+            return;
+        }
+        // As regiões se ligam como antes: os caminhos entre elas valem, e só mudam os trechos que cruzam esses setores.
+        let sectors: Vec<Span> = changed
+            .iter()
+            .map(|&s| regions.bounds(s))
+            .map(|((x0, y0), (x1, y1))| Span { x0: x0 as i32, y0: y0 as i32, x1: x1 as i32, y1: y1 as i32 })
+            .collect();
+        let isFar = |span: Span| !sectors.iter().any(|s| s.touches(span));
+        let isWhole = |local: &Local| local.area.as_ref().is_some_and(|a| isFar(Span::of(a)));
+        self.goals.retain(|c| isFar(c.value.1));
+        let goals = &self.goals;
+        self.fields.retain(|c| isWhole(&c.value) && goals.iter().any(|g| g.key == c.key));
+        self.legs.retain(|c| isWhole(&c.value));
+    }
+
+    fn forget(&mut self) {
         self.routes.clear();
         self.goals.clear();
         self.fields.clear();
@@ -238,11 +313,13 @@ impl Passable {
 
         let goal = cached(&mut self.goals, target, tick, |_| {
             let ends = Self::ends(&self.area, self.ashore.as_ref(), target);
+            let span = Span::around(target, &ends);
             let mut goal: Vec<u32> = ends.into_iter().filter_map(|(x, y)| regions.at(x as u32, y as u32)).collect();
             goal.sort_unstable();
             goal.dedup();
-            goal
+            (goal, span)
         })
+        .0
         .clone();
         let route = cached(&mut self.routes, goal.clone(), tick, |goal| regions.route(goal));
         let Some(node) = regions.at(from.0, from.1) else {
@@ -253,18 +330,19 @@ impl Passable {
                 .filter(|&(dx, dy)| self.area.canStep(from.0 as i32, from.1 as i32, dx, dy))
                 .filter_map(|(dx, dy)| {
                     let node = regions.at(from.0.wrapping_add_signed(dx), from.1.wrapping_add_signed(dy))?;
-                    Some((route.costs[node as usize], (dx as i8, dy as i8)))
+                    Some((route.settle(regions, node), (dx as i8, dy as i8)))
                 })
                 .filter(|&(cost, _)| cost != UNREACHABLE)
                 .min_by_key(|&(cost, _)| cost)
                 .map_or((0, 0), |(_, direction)| direction);
         };
-        let cost = route.costs[node as usize];
+        let cost = route.settle(regions, node);
         if cost == UNREACHABLE {
             return (0, 0);
         }
         let local = if cost <= LEG {
             // Perto do destino: o campo exato, nas regiões a até um trecho dele.
+            route.settleWithin(regions, LEG);
             cached(&mut self.fields, target, tick, |_| {
                 let near: Vec<u32> = (0u32..).zip(&route.costs).filter(|(_, cost)| **cost <= LEG).map(|(n, _)| n).collect();
                 let area = crop(regions, &near);

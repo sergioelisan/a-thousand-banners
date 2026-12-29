@@ -1,4 +1,4 @@
-// Desenha os 42 setores do mapa-múndi da Conquista do Mundo a partir de `coasts.mjs` e grava `web/src/worldmap.json`.
+// Desenha os 43 setores do mapa-múndi da Conquista do Mundo a partir de `coasts.mjs` e grava `web/src/worldmap.json`.
 // Uso: node packaging/worldmap.mjs. Rode de novo ao mudar um contorno, um setor ou a projeção.
 // Os nomes, os vizinhos e os povos dos setores ficam em `data/world.ron`; os ids têm de ser os mesmos.
 
@@ -12,7 +12,8 @@ const SEEDS = {
   groenlandia: [[-42, 74], [-45, 63], [-30, 70], [-40, 81], [-60, 78]],
   oeste_americano: [[-119, 45], [-110, 45], [-118, 37], [-107, 36], [-101, 45], [-101, 38]],
   leste_americano: [[-90, 45], [-90, 38], [-90, 32], [-82, 36], [-75, 43], [-66, 46], [-81, 28]],
-  mesoamerica: [[-108, 26], [-101, 25], [-98, 19], [-90, 17], [-85, 12], [-113, 28], [-79, 21.5], [-71, 19], [-80, 8.5]],
+  mexico: [[-108, 26], [-101, 25], [-99, 19], [-113, 28]],
+  mesoamerica: [[-90, 17], [-85, 12], [-79, 21.5], [-71, 19], [-80, 8.5]],
   colombia: [[-74, 5], [-66, 7], [-77, 1], [-60, 6]],
   andes: [[-77, -7], [-73, -14], [-67, -18], [-69, -24]],
   brasil: [[-60, -3], [-50, -4], [-41, -7], [-45, -15], [-55, -13], [-50, -23], [-64, -9], [-53, 2]],

@@ -1,4 +1,4 @@
-// Cavalos, com arreios de cada civilização, e o carro de guerra egípcio.
+// Cavalos, com arreios de cada civilização, o trenó de cães dos inuítes, o camelo e o carro de guerra egípcio.
 
 import type { Builder } from "../architecture/builder";
 import { BRONZE, DARK, GOLD, WOOD } from "../architecture/kit";
@@ -93,6 +93,90 @@ export function horse(b: Builder, army: Army, age: number, { primary, accent }: 
       for (const s of [-1, 1]) for (const x of [0.2, 0.27]) b.at(x, 0.585, s * 0.135, s > 0 ? 0 : Math.PI, () => b.box(0, -0.022, 0, 0.045, 0.045, 0.03, GOLD));
       break;
     default:
+  }
+}
+
+/** Um cão de trenó, voltado para +X, com cerca de 0,4 de altura. */
+function husky(b: Builder, fur: Rgb, harness: Rgb, stride: number): void {
+  for (const [x, z, k] of [[-0.13, -0.045, stride], [-0.13, 0.045, -stride], [0.12, -0.045, -stride], [0.12, 0.045, stride]]) b.beam([x, 0.19, z], [x + k, 0.015, z], 0.042, tint(fur, 0.9));
+  b.loftX([[-0.2, 0.23, 0.05, 0.045], [-0.1, 0.23, 0.075, 0.065], [0.08, 0.235, 0.085, 0.075], [0.17, 0.26, 0.06, 0.055]], (_, k) => (k > 1 && k < 5 ? LINEN : tint(fur, k % 2 ? 0.9 : 1.1)), 8);
+  b.beam([0.13, 0.27, 0], [0.21, 0.36, 0], 0.09, fur);
+  b.beam([0.2, 0.36, 0], [0.31, 0.33, 0], 0.075, LINEN);
+  b.box(0.315, 0.325, 0, 0.02, 0.024, 0.03, DARK);
+  for (const s of [-1, 1]) {
+    b.beam([0.2, 0.39, s * 0.03], [0.2, 0.45, s * 0.036], 0.032, fur);
+    b.box(0.245, 0.375, s * 0.036, 0.016, 0.014, 0.012, DARK);
+  }
+  b.beam([-0.19, 0.27, 0], [-0.24, 0.38, 0], 0.06, fur);
+  b.beam([-0.24, 0.38, 0], [-0.16, 0.41, 0], 0.05, LINEN);
+  b.box(0.05, 0.2, 0, 0.035, 0.125, 0.165, harness);
+}
+
+/** Trenó de cães: quatro cães em leque e o qamutiik de madeira e osso. */
+export function dogsled(b: Builder, age: number, { primary, accent }: Player): void {
+  const furs: Rgb[] = [[0.2, 0.2, 0.22], [0.44, 0.33, 0.22], [0.3, 0.28, 0.27], [0.56, 0.5, 0.44]];
+  for (const [i, [x, z]] of [[0.58, -0.17], [0.58, 0.17], [0.2, -0.26], [0.2, 0.26]].entries()) {
+    b.at(x, 0, z, 0, () => husky(b, furs[i], i % 2 ? accent : primary, i % 2 ? 0.05 : -0.05), 1.05);
+    b.beam([x - 0.1, 0.24, z], [-0.14, 0.12, z * 0.3], 0.012, LEATHER);
+  }
+  const bone: Rgb = [0.84, 0.81, 0.73];
+  for (const s of [-1, 1]) {
+    b.beam([-0.72, 0.04, s * 0.14], [-0.14, 0.04, s * 0.14], 0.045, tint(WOOD, 1.5));
+    b.beam([-0.15, 0.04, s * 0.14], [-0.03, 0.15, s * 0.14], 0.042, tint(WOOD, 1.5));
+    b.box(-0.43, 0.0, s * 0.14, 0.58, 0.02, 0.05, bone);
+    b.beam([-0.7, 0.08, s * 0.12], [-0.8, 0.46, s * 0.1], 0.03, age >= 3 ? tint(WOOD, 1.8) : bone);
+  }
+  b.beam([-0.8, 0.45, -0.12], [-0.8, 0.45, 0.12], 0.03, primary);
+  for (let i = 0; i < 7; i++) b.box(-0.68 + i * 0.09, 0.075, 0, 0.055, 0.024, 0.38, tint(WOOD, i % 2 ? 1.7 : 2));
+  // Peles e a carga amarrada
+  b.box(-0.42, 0.1, 0, 0.34, 0.035, 0.31, [0.6, 0.5, 0.36]);
+  b.box(-0.42, 0.115, 0, 0.12, 0.03, 0.32, primary);
+  b.box(-0.17, 0.1, 0, 0.13, 0.11, 0.24, [0.46, 0.33, 0.19]);
+  b.box(-0.17, 0.13, 0, 0.14, 0.022, 0.25, accent);
+}
+
+/** Dromedário de montaria, com a sela alta e as borlas. A sela fica atrás da corcova, a 0,62. */
+export function camel(b: Builder, age: number, { primary, accent }: Player): void {
+  const coat: Rgb = [0.6, 0.41, 0.22];
+  for (const [x, z, knee, foot] of [[-0.27, -0.09, -0.05, 0.04], [-0.27, 0.09, 0.06, -0.07], [0.23, -0.09, 0.08, 0.08], [0.23, 0.09, -0.02, -0.05]]) {
+    const lifted = foot > 0.05 ? 0.06 : 0;
+    b.beam([x, 0.62, z], [x + knee, 0.32 + lifted, z], 0.1, tint(coat, 0.92));
+    b.beam([x + knee, 0.34 + lifted, z], [x + foot, 0.05 + lifted, z], 0.06, tint(coat, 0.82));
+    b.box(x + foot + 0.01, lifted, z, 0.11, 0.045, 0.095, tint(coat, 0.6));
+  }
+  b.loftX([[-0.42, 0.68, 0.06, 0.06], [-0.34, 0.68, 0.14, 0.12], [-0.12, 0.67, 0.17, 0.16], [0.14, 0.66, 0.17, 0.15], [0.3, 0.68, 0.12, 0.1], [0.36, 0.7, 0.05, 0.05]], (_, k) => tint(coat, k > 2 && k < 6 ? 0.85 : 1.06), 9);
+  b.addFacetedCrown(v3(0.08, 0.86, 0), 0.15, 0.14, 0.3, tint(coat, 0.88));
+  // Pescoço em curva e a cabeça erguida
+  const throat: [number, number, number][] = [[0.3, 0.68, 0], [0.46, 0.66, 0], [0.56, 0.8, 0], [0.57, 1.02, 0]];
+  throat.slice(1).forEach((p, i) => b.beam(throat[i], p, 0.13 - i * 0.018, tint(coat, i % 2 ? 0.95 : 1.06)));
+  b.beam([0.54, 1.03, 0], [0.74, 0.97, 0], 0.095, tint(coat, 1.08));
+  b.beam([0.72, 0.965, 0], [0.78, 0.94, 0], 0.07, tint(coat, 0.8));
+  for (const s of [-1, 1]) {
+    b.beam([0.54, 1.07, s * 0.035], [0.52, 1.12, s * 0.05], 0.028, coat);
+    b.box(0.625, 1.02, s * 0.048, 0.024, 0.022, 0.012, DARK);
+    // Manta, alforjes e borlas
+    b.box(-0.14, 0.52, s * 0.172, 0.34, 0.27, 0.024, primary);
+    for (let i = 0; i < 4; i++) b.box(-0.26 + i * 0.08, 0.6, s * 0.186, 0.045, 0.045, 0.012, i % 2 ? GOLD : accent);
+    for (let i = 0; i < 5; i++) b.beam([-0.28 + i * 0.07, 0.53, s * 0.175], [-0.28 + i * 0.07, 0.44, s * 0.18], 0.022, i % 2 ? accent : RED);
+  }
+  b.box(-0.14, 0.78, 0, 0.36, 0.045, 0.32, primary);
+  b.box(-0.16, 0.82, 0, 0.22, 0.05, 0.2, LEATHER);
+  for (const x of [-0.29, -0.03]) b.beam([x, 0.8, 0], [x, 0.97, 0], 0.045, tint(WOOD, 1.6));
+  b.beam([-0.41, 0.72, 0], [-0.48, 0.42, 0], 0.035, coat);
+  b.beam([0.68, 1.0, -0.055], [0.68, 1.0, 0.055], 0.03, accent);
+  for (const s of [-1, 1]) b.beam([0.7, 0.98, s * 0.05], [0.0, 0.92, s * 0.08], 0.013, LEATHER);
+  b.beam([0.55, 0.78, 0], [0.55, 0.64, 0], 0.05, RED);
+  if (age >= 2) b.box(0.42, 0.56, 0, 0.05, 0.16, 0.16, tint(STEEL, 1.1));
+}
+
+/** Desenha a montaria do povo e chama `rider` com a origem na sela. */
+export function mount(b: Builder, army: Army, age: number, player: Player, rider: () => void, scale: number): void {
+  if (army.mount === "sled") {
+    dogsled(b, age, player);
+    b.at(-0.46, -0.08, 0, 0, rider, scale);
+  } else {
+    horse(b, army, age, player);
+    b.at(-0.05, 0.4, 0, 0, rider, scale);
   }
 }
 

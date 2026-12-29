@@ -4,15 +4,26 @@
 import type * as THREE from "three";
 import { tint, type Rgb } from "../lowpoly";
 import { Builder } from "./builder";
-import { china } from "./china";
+import { arabes } from "./arabes";
+import { astecas } from "./astecas";
+import { bantu } from "./bantu";
+import { brasil } from "./brasil";
 import { cartago } from "./cartago";
 import { cityCenter } from "./centers";
+import { china } from "./china";
 import { buildSite, university, WORK_PLANS } from "./common";
 import { egito } from "./egito";
+import { etiopia } from "./etiopia";
+import { franca } from "./franca";
+import { germanicos } from "./germanicos";
 import { grecia } from "./grecia";
+import { incas } from "./incas";
 import { india } from "./india";
 import { inglaterra } from "./inglaterra";
+import { inuites } from "./inuites";
+import { iroqueses } from "./iroqueses";
 import { japao } from "./japao";
+import { java } from "./java";
 import { khmer } from "./khmer";
 import type { Ctx, Style } from "./kit";
 import { archive } from "./libraries";
@@ -23,6 +34,7 @@ import { mongolia } from "./mongolia";
 import { otomanos } from "./otomanos";
 import { academy, forum, grandLibrary, parliament, supremeTemple } from "./principals";
 import { roma } from "./roma";
+import { russia } from "./russia";
 import { tradingPost } from "./sites";
 import { vikings } from "./vikings";
 import { buildWonder } from "./wonders";
@@ -30,6 +42,7 @@ import { buildWonder } from "./wonders";
 const STYLES: Record<string, Style> = {
   roma, grecia, egito, persia: mesopotamia, china,
   vikings, cartago, india, japao, mongolia, maias, mali, otomanos, inglaterra, khmer,
+  franca, germanicos, russia, brasil, incas, astecas, iroqueses, inuites, bantu, etiopia, arabes, java,
 };
 
 export interface BuildingLook {

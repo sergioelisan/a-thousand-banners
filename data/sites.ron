@@ -89,16 +89,16 @@
             boon: (income: [(Wealth, 15)], troops: [(class: Archer, attackPct: 10)]),
         ),
         (
-            id: "axum", name: "Axum", people: "Axumitas", native: false,
+            id: "axum", name: "Axum", people: "Axumitas", native: false, nation: Some("etiopia"),
             boon: (income: [(Food, 15), (Metal, 10)], troops: [(class: Infantry, attackPct: 5)]),
         ),
         (
-            id: "great_zimbabwe", name: "Grande Zimbábue", people: "Xonas", native: false,
+            id: "great_zimbabwe", name: "Grande Zimbábue", people: "Xonas", native: false, nation: Some("bantu"),
             boon: (income: [(Metal, 15), (Wealth, 10)]),
         ),
         // Outros povos originários, que só aparecem no Colonial.
         (
-            id: "tenochtitlan", name: "Tenochtitlán", people: "Mexicas", native: true, colonialOnly: true,
+            id: "tenochtitlan", name: "Tenochtitlán", people: "Mexicas", native: true, nation: Some("astecas"), colonialOnly: true,
             boon: (income: [(Food, 15), (Wealth, 15)]),
         ),
         (
@@ -106,7 +106,7 @@
             boon: (income: [(Metal, 15), (Wealth, 10)]),
         ),
         (
-            id: "cusco", name: "Cusco", people: "Quéchuas", native: true, colonialOnly: true,
+            id: "cusco", name: "Cusco", people: "Quéchuas", native: true, nation: Some("incas"), colonialOnly: true,
             boon: (income: [(Food, 15)], buildSpeedPct: 10),
         ),
         (
@@ -122,7 +122,7 @@
             boon: (income: [(Food, 20), (Knowledge, 8)]),
         ),
         (
-            id: "hochelaga", name: "Hochelaga", people: "Iroqueses do São Lourenço", native: true, colonialOnly: true,
+            id: "hochelaga", name: "Hochelaga", people: "Povos do São Lourenço", native: true, colonialOnly: true,
             boon: (income: [(Wood, 20)], gather: [(Wood, 5)]),
         ),
         (
@@ -133,14 +133,26 @@
             id: "etzanoa", name: "Etzanoa", people: "Wichitas", native: true, colonialOnly: true,
             boon: (income: [(Food, 20)], troops: [(class: Cavalry, hpPct: 5)]),
         ),
+        (
+            id: "cempoala", name: "Cempoala", people: "Totonacas", native: true, colonialOnly: true,
+            boon: (income: [(Food, 15), (Wealth, 10)]),
+        ),
+        (
+            id: "paquime", name: "Paquimé", people: "Casas Grandes", native: true, colonialOnly: true,
+            boon: (income: [(Wealth, 15)], buildSpeedPct: 10),
+        ),
+        (
+            id: "guapondelig", name: "Guapondélig", people: "Cañaris", native: true, colonialOnly: true,
+            boon: (income: [(Metal, 15), (Food, 10)]),
+        ),
+        (
+            id: "nikwasi", name: "Nikwasi", people: "Cherokees", native: true, colonialOnly: true,
+            boon: (income: [(Food, 15)], troops: [(class: Archer, attackPct: 5)]),
+        ),
         // Só na Grande partida, cada uma no lugar dela (ver `packaging/globe.mjs`).
         (
             id: "samarcanda", name: "Samarcanda", people: "Sogdianos", native: false, worldOnly: true,
             boon: (income: [(Wealth, 20)], troops: [(class: Cavalry, hpPct: 5)]),
-        ),
-        (
-            id: "novgorod", name: "Novgorod", people: "Eslavos do Ilmen", native: false, worldOnly: true,
-            boon: (income: [(Wood, 15), (Wealth, 10)]),
         ),
         (
             id: "ile_ife", name: "Ilê-Ifé", people: "Iorubás", native: false, worldOnly: true,
@@ -151,12 +163,45 @@
             boon: (income: [(Food, 15)], troops: [(class: Infantry, hpPct: 5)]),
         ),
         (
-            id: "trowulan", name: "Trowulan", people: "Javaneses", native: false, worldOnly: true,
-            boon: (income: [(Food, 10), (Wealth, 15)]),
-        ),
-        (
             id: "budj_bim", name: "Budj Bim", people: "Gunditjmaras", native: false, worldOnly: true,
             boon: (income: [(Food, 25)]),
+        ),
+        (
+            id: "sitka", name: "Sitka", people: "Tlingits", native: true, worldOnly: true,
+            boon: (income: [(Wood, 15), (Food, 10)]),
+        ),
+        (
+            id: "meroe", name: "Méroe", people: "Cuxitas", native: false, worldOnly: true,
+            boon: (income: [(Metal, 20)], troops: [(class: Archer, attackPct: 5)]),
+        ),
+        (
+            id: "hoachanas", name: "Hoachanas", people: "Namas", native: false, worldOnly: true,
+            boon: (income: [(Food, 25)]),
+        ),
+        (
+            id: "palembang", name: "Palembang", people: "Malaios", native: false, worldOnly: true,
+            boon: (income: [(Wealth, 25)]),
+        ),
+        (
+            id: "kaiapoi", name: "Kaiapoi", people: "Maoris", native: false, worldOnly: true,
+            boon: (income: [(Food, 10), (Wood, 10)], troops: [(class: Infantry, attackPct: 5)]),
+        ),
+        (
+            id: "lhasa", name: "Lhasa", people: "Tibetanos", native: false, worldOnly: true,
+            boon: (income: [(Knowledge, 15), (Wealth, 8)]),
+        ),
+        (
+            id: "qashliq", name: "Qashliq", people: "Tártaros da Sibéria", native: false, worldOnly: true,
+            boon: (income: [(Wealth, 15), (Wood, 10)]),
+        ),
+        // Hoje são cidades de civilizações; ficam para as Grandes partidas salvas antes disso.
+        (
+            id: "novgorod", name: "Novgorod", people: "Eslavos do Ilmen", native: false, nation: Some("russia"), worldOnly: true,
+            boon: (income: [(Wood, 15), (Wealth, 10)]),
+        ),
+        (
+            id: "trowulan", name: "Trowulan", people: "Javaneses", native: false, nation: Some("java"), worldOnly: true,
+            boon: (income: [(Food, 10), (Wealth, 15)]),
         ),
     ],
 )

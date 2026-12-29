@@ -10,6 +10,7 @@ use crate::combat::{Stance,
     CombatEvent, buildingCounterMultiplierPct, canCaptureCities, computeDamage, counterMultiplierPct,
 };
 use crate::command::{BuildingId, CityId, Command, PlayerId, SiteId, UnitId};
+use crate::crowd::Crowd;
 use crate::data::{
     BuildingDef, CommandAura, EmpireBonus, FormationKind, GameData, AHEAD_PCT, LIBRARY, MovementDomain, NationDef, ResourceBundle, ResourceKind, TechDef, TechEffect,
     UnitClass, UnitDef,
@@ -2849,6 +2850,7 @@ impl SimWorld {
             .filter_map(|(p, u)| Some((p.id, u.id.clone(), p.commandAura(&self.data, &u.id)?.speedPct)))
             .collect();
         let positions: Vec<(Vec2Fx, MovementDomain)> = self.units.iter().map(|u| (u.pos, u.domain)).collect();
+        let crowd = Crowd::new(self.map.width, self.map.height, positions.iter().map(|p| p.0));
         let stepSepRadius = Fx::from_num(68) / Fx::from_num(100);
         let sepRadiusSq = stepSepRadius * stepSepRadius;
 
@@ -2958,9 +2960,10 @@ impl SimWorld {
 
             // Força leve de separação entre unidades do mesmo domínio próximas.
             let mut sep = Vec2Fx::ZERO;
-            for (j, &(otherPos, otherBody)) in positions.iter().enumerate() {
+            for j in crowd.near(unitPos, stepSepRadius) {
+                let (otherPos, otherBody) = positions[j];
                 let diff = unitPos - otherPos;
-                // Quase todas estão longe: descarta-as antes da conta cara.
+                // Muitas ainda estão longe: descarta-as antes da conta cara.
                 if diff.x.abs() >= stepSepRadius || diff.y.abs() >= stepSepRadius || i == j || otherBody != body {
                     continue;
                 }
@@ -3172,13 +3175,13 @@ impl SimWorld {
 
     /// Inimigo mais próximo dentro do raio da unidade, contado do posto dela. Na defesa, só vale o que
     /// alcança sem uma grande volta: ela não sai atrás de quem está na outra margem de um rio.
-    fn nearestEnemyUnit(&mut self, unitIndex: usize) -> Option<UnitId> {
+    fn nearestEnemyUnit(&mut self, unitIndex: usize, crowd: &Crowd) -> Option<UnitId> {
         let u = &self.units[unitIndex];
         let radius = u.aggroRadius() + if u.stance == Stance::Hold { fxFromHundredths(UNIT_REACH) } else { Fx::ZERO };
         let center = if u.stance == Stance::Defend { u.post.unwrap_or(u.pos) } else { u.pos };
-        let near = self
-            .units
-            .iter()
+        let near = crowd
+            .near(center, radius)
+            .map(|i| &self.units[i])
             // A guarda das cidades independentes deixa passar quem não é de guerra.
             .filter(|o| u.owner != PlayerId::NATIVE || !o.class.isCivilian())
             .filter(|o| (center.x - o.pos.x).abs() <= radius && (center.y - o.pos.y).abs() <= radius)
@@ -3264,7 +3267,11 @@ impl SimWorld {
             .buildings
             .iter()
             .filter(|b| b.owner != u.owner && (b.hp > 0 || (!hold && b.cityId.is_some() && canCaptureCities(u.class))))
-            .filter(|b| b.edgeDistance(center) <= radius)
+            .filter(|b| {
+                // Quase todas estão longe: descarta-as antes da conta cara.
+                let (at, reach) = (b.centerPos(), radius + Fx::from_num(b.footprint));
+                (at.x - center.x).abs() <= reach && (at.y - center.y).abs() <= reach && b.edgeDistance(center) <= radius
+            })
             .map(|b| {
                 let armed = b.isActive() && self.data.building(&b.kind).is_some_and(|d| d.attack > 0);
                 let rank = if b.hp <= 0 { 0 } else if armed { 1 } else { 2 };
@@ -3298,6 +3305,8 @@ impl SimWorld {
     }
 
     fn stepCombatAndCapture(&mut self) {
+        // Ninguém anda nem morre até os danos serem aplicados.
+        let crowd = Crowd::new(self.map.width, self.map.height, self.units.iter().map(|u| u.pos));
         // 1. Limpeza de alvos perdidos e escolha automática dos próximos.
         for i in 0..self.units.len() {
             if self.units[i].attackCooldown > 0 {
@@ -3331,7 +3340,7 @@ impl SimWorld {
             let isBlocked = matches!(u.order, UnitOrder::AttackBuilding(id) if canCaptureCities(u.class) && self.building(id)
                 .is_some_and(|b| b.owner == PlayerId::NATIVE && b.hp <= 0 && b.centerPos().distance(u.pos) <= Fx::from_num(AGGRO_RADIUS)));
             if isBlocked {
-                if let Some(guard) = self.nearestEnemyUnit(i) {
+                if let Some(guard) = self.nearestEnemyUnit(i, &crowd) {
                     self.engage(i, UnitOrder::AttackUnit(guard));
                     continue;
                 }
@@ -3342,7 +3351,7 @@ impl SimWorld {
             if self.isAfloat(u) || !(u.isAvailable() || returning) || !u.tasks.is_empty() || u.exploring || u.class == UnitClass::Supply {
                 continue;
             }
-            if let Some(tid) = self.nearestEnemyUnit(i) {
+            if let Some(tid) = self.nearestEnemyUnit(i, &crowd) {
                 self.engage(i, UnitOrder::AttackUnit(tid));
                 continue;
             }
@@ -3446,13 +3455,13 @@ impl SimWorld {
             let range = fxFromHundredths(def.attackRangeHundredths);
             let rangeSq = range * range;
             let mut best: Option<(Fx, UnitId, Vec2Fx, i32, PlayerId)> = None;
-            for u in &self.units {
+            for u in crowd.near(bCenter, range).map(|i| &self.units[i]) {
                 // Como a guarda delas, as cidades independentes deixam passar quem não é de guerra.
                 if u.owner == bOwner || u.hp <= 0 || (bOwner == PlayerId::NATIVE && u.class.isCivilian()) {
                     continue;
                 }
                 let dSq = bCenter.distanceSquared(u.pos);
-                if dSq <= rangeSq && best.is_none_or(|(bd, ..)| dSq < bd) {
+                if dSq <= rangeSq && best.is_none_or(|(bd, id, ..)| (dSq, u.id) < (bd, id)) {
                     best = Some((dSq, u.id, u.pos, u.armor, u.owner));
                 }
             }
@@ -4139,7 +4148,11 @@ impl SimWorld {
     /// Alcance da própria cidade, sem os bônus do império. A cidade inicial não encolhe se o Palácio levar
     /// a capital para outra. A fronteira vai além: ver `EMPIRE_REACH_PCT`.
     fn cityRadius(&self, city: &City) -> u32 {
-        if !Self::isFoundingCity(city) && !self.isCapital(city) {
+        self.radiusAs(city, Self::isFoundingCity(city) || self.isCapital(city))
+    }
+
+    fn radiusAs(&self, city: &City, isCapital: bool) -> u32 {
+        if !isCapital {
             return city.baseRadius;
         }
         self.building(city.buildingId)
@@ -4153,17 +4166,40 @@ impl SimWorld {
         self.cityRadius(city) + bonus + self.templeBonus(city)
     }
 
+    /// O alcance de todas as cidades (ver `cityRange`), numa passada só pelas construções: com muitos impérios, percorrê-las
+    /// para cada cidade pesa.
+    pub(crate) fn cityRanges(&self) -> BTreeMap<CityId, u32> {
+        let mut temples: BTreeMap<CityId, u32> = BTreeMap::new();
+        for (city, bonus) in self.temples() {
+            let most = temples.entry(city).or_default();
+            *most = (*most).max(bonus);
+        }
+        let empires: BTreeMap<PlayerId, (Option<CityId>, u32)> =
+            self.players.iter().map(|p| (p.id, (self.capitalOf(p.id).map(|c| c.id), p.borderRadiusBonus(&self.data)))).collect();
+        self.cities
+            .iter()
+            .map(|c| {
+                let (capital, bonus) = empires.get(&c.owner).copied().unwrap_or_default();
+                let radius = self.radiusAs(c, Self::isFoundingCity(c) || capital == Some(c.id));
+                (c.id, radius + bonus + temples.get(&c.id).copied().unwrap_or(0))
+            })
+            .collect()
+    }
+
     /// Alcance que a cidade ganha do Templo dela. Não acumula.
     fn templeBonus(&self, city: &City) -> u32 {
-        self.buildings
-            .iter()
-            .filter(|b| b.owner == city.owner && b.isActive())
-            .filter_map(|b| {
-                let bonus = self.data.building(&b.kind)?.cityRadiusBonus;
-                (bonus > 0 && self.nearestCity(b.owner, b.centerTile())?.id == city.id).then_some(bonus)
-            })
-            .max()
-            .unwrap_or(0)
+        self.temples().filter(|(at, _)| *at == city.id).map(|(_, bonus)| bonus).max().unwrap_or(0)
+    }
+
+    /// As construções que alargam uma cidade: qual, e quanto.
+    fn temples(&self) -> impl Iterator<Item = (CityId, u32)> {
+        let kinds: Vec<(&str, u32)> =
+            self.data.buildings.iter().filter(|d| d.cityRadiusBonus > 0).map(|d| (d.id.as_str(), d.cityRadiusBonus)).collect();
+        self.buildings.iter().filter_map(move |b| {
+            let bonus = kinds.iter().find(|(kind, _)| *kind == b.kind)?.1;
+            let city = self.nearestCity(b.owner, b.centerTile()).filter(|_| b.isActive())?;
+            Some((city.id, bonus))
+        })
     }
 
     pub(crate) fn recomputeTerritory(&mut self) {
@@ -4527,7 +4563,7 @@ fn marketWorkSpot(market: &Building, unitId: UnitId, tick: u64) -> Vec2Fx {
     )
 }
 
-fn tileDistanceSquared(a: (u32, u32), b: (u32, u32)) -> u32 {
+pub(crate) fn tileDistanceSquared(a: (u32, u32), b: (u32, u32)) -> u32 {
     a.0.abs_diff(b.0).pow(2) + a.1.abs_diff(b.1).pow(2)
 }
 

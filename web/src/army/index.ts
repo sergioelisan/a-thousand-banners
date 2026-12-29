@@ -10,7 +10,7 @@ import { ballista } from "./emblems";
 import type { WeaponName } from "./gear";
 import { emperor, general } from "./general";
 import { aircraft, ship, siege, supplyWagon, tradeCart } from "./machines";
-import { chariot, horse, warElephant } from "./mounts";
+import { camel, chariot, mount, warElephant } from "./mounts";
 import { ARMIES, type Army } from "./nations";
 import { soldier, type Kit } from "./soldier";
 
@@ -45,6 +45,15 @@ const ELITE_KITS: Record<string, Kit> = {
   holkan: { weapon: "atlatl", shield: "chimalli" },
   janissary: { weapon: "bow", back: "quiver" },
   longbowman: { weapon: "longbow", back: "quiver" },
+  landsknecht: { weapon: "zweihander" },
+  strelets: { weapon: "bow", back: "quiver" },
+  andean_slinger: { weapon: "sling", back: "pack" },
+  eagle_warrior: { weapon: "macuahuitl", shield: "chimalli" },
+  mohawk_warrior: { weapon: "warclub", back: "quiver" },
+  harpooner: { weapon: "harpoon" },
+  impi: { weapon: "iklwa", shield: "nguni" },
+  shotel_warrior: { weapon: "shotel", shield: "round" },
+  bhayangkara: { weapon: "kris", shield: "round" },
 };
 
 /** Cavaleiros próprios de um povo, com o uniforme `elite` dele. */
@@ -52,6 +61,9 @@ const LIGHT_RIDERS: Record<string, (tier: number) => Kit> = {
   numidian: () => ({ weapon: "javelin", shield: "cowhide" }),
   mangudai: (tier) => ({ weapon: tier === 3 ? "musket" : "bow", back: "quiver" }),
   mandekalu: () => ({ weapon: "lance", shield: "round" }),
+  gendarme: () => ({ weapon: "lance" }),
+  independence_dragoon: (tier) => ({ weapon: tier === 3 ? "sabre" : "lance" }),
+  camel_rider: (tier) => ({ weapon: tier === 3 ? "musket" : "lance", shield: "round" }),
 };
 
 export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
@@ -70,8 +82,9 @@ export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
     case "Infantry":
     case "Archer": {
       const elite = ELITE_KITS[kind];
-      // O janízaro troca o arco pelo mosquete quando a pólvora chega.
-      if (elite && army.elite) soldier(b, army.elite, player, kind === "janissary" && tier === 3 ? { weapon: "musket", back: "pack" } : elite);
+      // O janízaro e o strelets trocam o arco pelo mosquete quando a pólvora chega.
+      const gunner = tier === 3 && (kind === "janissary" || kind === "strelets");
+      if (elite && army.elite) soldier(b, army.elite, player, gunner ? { weapon: "musket", back: "pack" } : elite);
       else if (unitClass === "Infantry") soldier(b, army.infantry[tier], player, infantryKit(army, tier));
       else soldier(b, army.archer[tier], player, { weapon: ARCHER_WEAPONS[tier], back: tier === 1 || tier === 2 ? "quiver" : "pack" });
       break;
@@ -98,13 +111,13 @@ export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
           driver ? { seated: true } : { weapon: tier === 3 ? "musket" : z > 0 ? "lance" : "bow", back: "quiver" }), 0.66));
         break;
       }
-      horse(b, army, tier, player);
-      const light = LIGHT_RIDERS[kind];
-      if (light) {
-        b.at(-0.05, 0.4, 0, 0, () => soldier(b, army.elite ?? rider, player, { seated: true, ...light(tier) }), 0.94);
-        break;
-      }
-      b.at(-0.05, 0.4, 0, 0, () => soldier(b, rider, player, { seated: true, weapon: tier === 3 ? "sabre" : "lance" }), 0.94);
+      const light = kind in LIGHT_RIDERS ? LIGHT_RIDERS[kind] : null;
+      const uniform = light ? army.elite ?? rider : rider;
+      const kit: Kit = { seated: true, ...(light ? light(tier) : { weapon: tier === 3 ? "sabre" as const : "lance" as const }) };
+      if (kind === "camel_rider") {
+        camel(b, tier, player);
+        b.at(-0.16, 0.54, 0, 0, () => soldier(b, uniform, player, kit), 0.92);
+      } else mount(b, army, tier, player, () => soldier(b, uniform, player, kit), 0.94);
       break;
     }
     case "Siege":

@@ -218,4 +218,185 @@
             "Kampot", "Kampong Chhnang", "Kampong Luong", "Sambor", "Muang Tam", "Bati", "Tonlé",
         ],
     ),
+    (
+        nation: "franca",
+        capital: "Paris",
+        cities: [
+            "Reims", "Orléans", "Tours", "Lyon", "Marselha", "Bordéus", "Toulouse", "Rouen", "Dijon",
+            "Estrasburgo", "Lille", "Amiens", "Chartres", "Bourges", "Poitiers", "Angers", "Nantes", "Rennes",
+            "Caen", "Le Mans", "Limoges", "Clermont", "Grenoble", "Avinhão", "Arles", "Nîmes", "Montpellier",
+            "Narbona", "Carcassonne", "Bayonne", "La Rochelle", "Calais", "Metz", "Nancy", "Troyes", "Besançon",
+            "Versalhes", "Toulon",
+        ],
+        villages: [
+            "Vézelay", "Cluny", "Domrémy", "Conques", "Rocamadour", "Riquewihr", "Azincourt", "Valmy",
+            "Barbizon", "Giverny", "Saint-Émilion", "Saint-Denis", "Gordes", "Honfleur",
+        ],
+    ),
+    (
+        nation: "germanicos",
+        capital: "Aachen",
+        cities: [
+            "Colônia", "Mainz", "Trier", "Worms", "Speyer", "Frankfurt", "Nuremberg", "Augsburgo", "Regensburg",
+            "Ulm", "Würzburg", "Bamberg", "Magdeburgo", "Quedlinburg", "Goslar", "Lübeck", "Hamburgo", "Bremen",
+            "Hildesheim", "Erfurt", "Leipzig", "Dresden", "Berlim", "Potsdam", "Heidelberg", "Friburgo",
+            "Constança", "Munique", "Passau", "Salzburgo", "Viena", "Innsbruck", "Graz", "Linz", "Münster",
+            "Braunschweig", "Rostock", "Weimar",
+        ],
+        villages: [
+            "Rothenburg", "Dinkelsbühl", "Wartburg", "Haithabu", "Feddersen Wierde", "Hallstatt",
+            "Oberammergau", "Mittenwald", "Meissen", "Celle", "Bernkastel", "Cochem", "Monschau", "Alpirsbach",
+        ],
+    ),
+    (
+        nation: "russia",
+        capital: "Moscou",
+        cities: [
+            "São Petersburgo", "Novgorod", "Pskov", "Smolensk", "Vladimir", "Suzdal", "Rostov", "Iaroslavl",
+            "Tver", "Riazan", "Kostroma", "Uglich", "Tula", "Kaluga", "Nijni Novgorod", "Kazan", "Astracã",
+            "Samara", "Saratov", "Tsaritsin", "Vologda", "Arkhangelsk", "Kholmogory", "Staraya Ladoga",
+            "Viborg", "Orenburg", "Perm", "Ecaterimburgo", "Tobolsk", "Tiumen", "Tomsk", "Ieniseisk", "Irkutsk",
+            "Iakutsk", "Okhotsk", "Vladivostok", "Murom", "Voronej",
+        ],
+        villages: [
+            "Kiji", "Bogoliubovo", "Kolomenskoie", "Izborsk", "Borodino", "Gjel", "Palekh", "Valdai", "Plios",
+            "Belozersk", "Peterhof", "Tsarskoe Selo", "Mandroga", "Radonej",
+        ],
+    ),
+    (
+        nation: "brasil",
+        capital: "Rio de Janeiro",
+        cities: [
+            "Salvador", "São Paulo", "Olinda", "Recife", "Ouro Preto", "São Luís", "Belém", "Manaus",
+            "Fortaleza", "Natal", "Paraíba", "Maceió", "Aracaju", "Vitória", "Santos", "Curitiba",
+            "Porto Alegre", "Desterro", "Cuiabá", "Goiás Velho", "Diamantina", "Mariana", "Sabará",
+            "São João del-Rei", "Petrópolis", "Niterói", "Campinas", "Sorocaba", "Pelotas", "Rio Grande",
+            "Teresina", "Oeiras", "Cachoeira", "Ilhéus", "Porto Seguro", "Belo Horizonte", "Brasília", "Laguna",
+        ],
+        villages: [
+            "Paraty", "Tiradentes", "Congonhas", "Penedo", "Alcântara", "Pirenópolis", "Lençóis",
+            "São Cristóvão", "São Miguel das Missões", "Trancoso", "Palmares", "Canudos", "Serro",
+            "São Vicente", "Marechal Deodoro",
+        ],
+    ),
+    (
+        nation: "incas",
+        capital: "Cusco",
+        cities: [
+            "Machu Picchu", "Ollantaytambo", "Písac", "Quito", "Cajamarca", "Tumebamba", "Vilcabamba",
+            "Choquequirao", "Huánuco Pampa", "Pachacámac", "Vilcashuamán", "Jauja", "Ingapirca",
+            "Tambo Colorado", "Raqchi", "Moray", "Tipón", "Pikillaqta", "Chinchero", "Incahuasi",
+            "Huaytará", "Coricancha", "Sacsayhuamán", "Puruchuco", "Tumbes", "Huamachuco", "Hatunqolla",
+            "Samaipata", "Incallajta", "Oroncota", "Pukará de Tilcara", "Shincal", "Copacabana", "Aypate",
+            "Limatambo",
+        ],
+        villages: [
+            "Maras", "Urubamba", "Patallacta", "Wiñay Wayna", "Llactapata", "Tambomachay", "Puca Pucara",
+            "Zurite", "Calca", "Yucay", "Pacaritambo", "Queshuachaca", "Lares", "Paucartambo",
+        ],
+    ),
+    (
+        nation: "astecas",
+        capital: "Tenochtitlán",
+        cities: [
+            "Tlatelolco", "Texcoco", "Tlacopan", "Azcapotzalco", "Coyoacán", "Xochimilco", "Chalco",
+            "Iztapalapa", "Culhuacán", "Coatlinchan", "Huexotla", "Otumba", "Cuauhnáhuac", "Tepoztlán",
+            "Malinalco", "Tollocan", "Calixtlahuaca", "Teotenango", "Tepeaca", "Tochtepec", "Coixtlahuaca",
+            "Huaxyacac", "Xoconochco", "Cuetlaxtlan", "Cuauhtochco", "Tochpan", "Quiahuiztlan", "Oztoman",
+            "Tepecoacuilco", "Xilotepec", "Tula", "Cuauhtitlán", "Zumpango", "Mixcoac", "Cholula", "Oaxtepec",
+        ],
+        villages: [
+            "Aztlán", "Chapultepec", "Tacubaya", "Tepeyac", "Tenayuca", "Mízquic", "Cuitláhuac", "Milpa Alta",
+            "Ecatepec", "Tepetlaoztoc", "Teopanzolco", "Acolman", "Tultepec", "Ixtapaluca",
+        ],
+    ),
+    (
+        nation: "iroqueses",
+        capital: "Onondaga",
+        cities: [
+            "Oneida", "Ossernenon", "Tionontoguen", "Canajoharie", "Caughnawaga", "Andagaron", "Ganondagan",
+            "Totiakton", "Gandachioragou", "Chenussio", "Canandaigua", "Goiogouen", "Tiohero",
+            "Onontare", "Kanadesaga", "Unadilla",
+            "Chonodote", "Kendaia", "Tuscarora", "Ganienkeh", "Akwesasne", "Kahnawake", "Kanesatake",
+            "Ohsweken", "Tonawanda", "Cattaraugus", "Allegany", "Oswego", "Tioga", "Shamokin", "Logstown",
+        ],
+        villages: [
+            "Caneadea", "Nunda", "Canawaugus", "Conesus", "Honeoye", "Little Beard's Town", "Schoharie",
+            "Buffalo Creek", "Conewango", "Coldspring", "Tyendinaga", "Wahta", "Onaquaga", "Chugnut",
+        ],
+    ),
+    (
+        nation: "inuites",
+        capital: "Nuuk",
+        cities: [
+            "Iqaluit", "Iglulik", "Arviat", "Kinngait", "Pangnirtung", "Naujaat", "Kugluktuk", "Kugaaruk",
+            "Taloyoak", "Uqsuqtuuq", "Tuktoyaktuk", "Kuujjuaq", "Inukjuak", "Puvirnituq", "Ivujivik", "Salluit",
+            "Kangirsuk", "Nain", "Utqiaġvik", "Tikiġaq", "Qikiqtaġruk", "Kaktovik", "Nuiqsut", "Ilulissat",
+            "Sisimiut", "Qaqortoq", "Aasiaat", "Maniitsoq", "Paamiut", "Narsaq", "Nanortalik", "Upernavik",
+            "Uummannaq", "Qaanaaq", "Tasiilaq", "Qeqertarsuaq", "Kimmirut", "Qikiqtarjuaq",
+        ],
+        villages: [
+            "Sermermiut", "Siorapaluk", "Savissivik", "Kapisillit", "Kangaamiut", "Saqqaq", "Kulusuk",
+            "Akulivik", "Quaqtaq", "Aupaluk", "Tasiujaq", "Umiujaq", "Sanikiluaq", "Hebron", "Sisualik",
+        ],
+    ),
+    (
+        nation: "bantu",
+        capital: "Grande Zimbábue",
+        cities: [
+            "Khami", "Danangombe", "Naletale", "Mapungubwe", "Zvongombe", "Manyikeni", "Kilwa",
+            "Mombaça", "Sofala", "Mbanza Soyo", "Kabasa", "Loango", "Mwibele", "Nshyeeng", "Musumba", "Mengo",
+            "Kasubi", "Hoima", "Nyanza", "Urambo", "Tabora", "Ulundi", "KwaDukuza", "Mgungundlovu",
+            "KwaBulawayo", "Bulawayo", "Thaba Bosiu", "Dithakong", "Molepolole", "Serowe", "Shoshong",
+            "Mandlakazi", "Lobamba", "Lealui", "Bagamoyo", "Gedi", "Songo Mnara",
+        ],
+        villages: [
+            "Bambandyanalo", "Schroda", "Ntusi", "Bigo", "Kaditshwene", "Sanga", "Katoto", "Ziwa", "Nyanga",
+            "Nodwengu", "Nobamba", "Ingombe Ilede", "Matola",
+        ],
+    ),
+    (
+        nation: "etiopia",
+        capital: "Axum",
+        cities: [
+            "Adúlis", "Lalibela", "Gondar", "Yeha", "Adis Abeba", "Harar", "Mekele", "Adua", "Ankober",
+            "Dessie", "Debre Berhan", "Debre Tabor", "Debre Markos", "Bahir Dar", "Matara", "Qohaito",
+            "Keskese", "Magdala", "Tegulet", "Barara", "Entoto", "Jimma", "Bonga", "Nekemte", "Arba Minch",
+            "Goba", "Dire Dawa", "Debarwa", "Hawzen", "Adigrat", "Woldiya", "Sekota",
+            "Emfraz", "Danqaz", "Ibnat",
+        ],
+        villages: [
+            "Wuqro", "Debre Damo", "Gorgora", "Zege", "Tiya", "Melka Kunture", "Hadar", "Konso",
+            "Debre Libanos", "Gishen", "Hayq", "Bishoftu", "Melazo",
+        ],
+    ),
+    (
+        nation: "arabes",
+        capital: "Damasco",
+        cities: [
+            "Bagdá", "Cufa", "Baçorá", "Samarra", "Raqqa", "Mossul", "Alepo", "Homs", "Fustat", "Cairo",
+            "Alexandria", "Cairuão", "Mahdia", "Fez", "Córdoba", "Sevilha", "Granada", "Medina Azahara",
+            "Toledo", "Palermo", "Saná", "Áden", "Zabid", "Shibam", "Mascate", "Sohar", "Siraf", "Taif", "Jidá",
+            "Tabuk", "Najran", "Hira", "Bosra", "Ramla", "Wasit", "Anjar", "Tiro", "Trípoli",
+        ],
+        villages: [
+            "Hegra", "Qaryat al-Faw", "Tayma", "Dumat al-Jandal", "Diriyah", "Shabwa", "Marib", "Amra",
+            "Ukhaidir", "Resafa", "Al-Ula", "Khaybar", "Qusayr", "Bahla", "Jabrin",
+        ],
+    ),
+    (
+        nation: "java",
+        capital: "Trowulan",
+        cities: [
+            "Kediri", "Singhasari", "Kahuripan", "Tuban", "Gresik", "Surabaya", "Demak", "Kudus", "Jepara",
+            "Cirebon", "Banten", "Pajang", "Mataram", "Kotagede", "Jogjacarta", "Surakarta", "Pajajaran",
+            "Pakuan", "Sunda Kelapa", "Galuh", "Malang", "Blambangan", "Pasuruan", "Panarukan", "Madiun",
+            "Semarang", "Lasem", "Rembang", "Magelang", "Wengker", "Daha", "Blitar", "Lumajang", "Sumenep",
+            "Kartasura", "Plered", "Banyumas", "Ponorogo",
+        ],
+        villages: [
+            "Borobudur", "Prambanan", "Kalasan", "Dieng", "Penataran", "Ratu Boko", "Mendut", "Sukuh", "Cetho",
+            "Sewu", "Imogiri", "Trinil", "Sangiran", "Mojokerto", "Gedong Songo",
+        ],
+    ),
 ]
