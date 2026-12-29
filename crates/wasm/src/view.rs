@@ -99,7 +99,7 @@ fn waypoints(u: &Unit) -> Vec<[f64; 2]> {
 fn route(w: &SimWorld, u: &Unit) -> Value {
     u.route.as_ref().map_or(Value::Null, |r| json!({
         "home": r.home, "target": r.target, "returning": r.returning,
-        "trading": u.order == UnitOrder::Trade, "active": w.isTrading(u),
+        "trading": u.order == UnitOrder::Trade, "active": w.isTrading(u), "needsDock": w.awaitsDock(u), "overseas": w.marketsOverseas(u),
     }))
 }
 

@@ -1,11 +1,13 @@
 //! Comércio entre mercados. Cada mercado tem uma carruagem só, que visita os outros um de cada vez: vai a um,
 //! volta, e parte para o seguinte. Um destino começa a render quando ela volta dele pela primeira vez, e só
 //! enquanto ela existir e estiver em rota. Um mercado sem destinos visitados trabalha com metade da eficiência.
+//! Entre mercados que o mar separa ela vai de barco, se o império tiver um Estaleiro, como as tropas.
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::{BuildingId, CityId, PlayerId, UnitId};
 use crate::data::{GameData, UnitClass};
+use crate::map::TerrainType;
 use crate::math::{Fx, Vec2Fx, fxFromHundredths};
 use crate::world::{Building, SimWorld, Unit, UnitOrder};
 
@@ -93,6 +95,8 @@ pub enum RouteState {
     Active,
     /// Já visitado, mas a carruagem saiu da rota por ordem do jogador.
     Stopped,
+    /// Do outro lado do mar, sem um Estaleiro no império: não se vai lá nem rende, mas a visita fica guardada.
+    NoDock,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,24 +155,48 @@ impl SimWorld {
         self.building(id).filter(|b| b.isActive() && self.data.jobOf(&b.kind) == MARKET)
     }
 
-    /// Mercados aonde a carruagem de `home` pode ir, do mais próximo ao mais distante.
+    /// Os outros mercados do império, do mais próximo ao mais distante, também os que falta um Estaleiro para
+    /// alcançar (ver `crosses`).
     fn tradeTargets(&self, home: &Building) -> Vec<&Building> {
         let mut targets: Vec<&Building> = self
             .buildings
             .iter()
             .filter(|b| b.id != home.id && self.tradesWith(home.owner, b.owner) && self.market(b.id).is_some())
-            // As carruagens não embarcam.
-            .filter(|b| self.map.sameLand(home.centerTile(), b.centerTile()))
             .collect();
         targets.sort_by_key(|b| (home.centerPos().distanceSquared(b.centerPos()), b.id));
         targets
+    }
+
+    /// Se uma carruagem de `owner` vai de um lugar ao outro: por terra ou, com um Estaleiro, pelo mar.
+    fn crosses(&self, owner: PlayerId, a: (u32, u32), b: (u32, u32)) -> bool {
+        self.map.sameLand(a, b) || self.sails(owner)
+    }
+
+    fn isWithinReach(&self, home: &Building, target: &Building) -> bool {
+        self.crosses(home.owner, home.centerTile(), target.centerTile())
+    }
+
+    /// Se a carruagem está parada à espera de um Estaleiro: os mercados que restam ficam do outro lado do mar.
+    pub fn awaitsDock(&self, u: &Unit) -> bool {
+        let Some(route) = u.route.as_ref().filter(|_| !self.isAfloat(u) && !self.sails(u.owner)) else { return false };
+        let Some(home) = self.market(route.home) else { return false };
+        let away = u.order == UnitOrder::Trade && !self.map.sameLand(self.posToTile(u.pos), home.centerTile());
+        away || (route.target.is_none() && !self.tradeTargets(home).is_empty())
+    }
+
+    /// Mercados aonde a carruagem não pode ir por falta de um Estaleiro.
+    pub fn marketsOverseas(&self, u: &Unit) -> Vec<BuildingId> {
+        let home = u.route.as_ref().filter(|_| !self.sails(u.owner)).and_then(|r| self.market(r.home));
+        home.map_or(Vec::new(), |home| {
+            self.tradeTargets(home).iter().filter(|b| !self.isWithinReach(home, b)).map(|b| b.id).collect()
+        })
     }
 
     /// Carruagens de um mercado, com a da fila de treino, e quantas ele pode ter: uma, se houver aonde ir.
     pub fn tradeSlots(&self, home: BuildingId) -> (u32, u32) {
         let Some(b) = self.building(home) else { return (0, 0) };
         let alive = self.units.iter().filter(|u| isWagonOf(u, b)).count();
-        let limit = self.market(home).is_some_and(|b| !self.tradeTargets(b).is_empty());
+        let limit = self.market(home).is_some_and(|b| self.tradeTargets(b).iter().any(|t| self.isWithinReach(b, t)));
         ((alive + self.wagonsInTraining(b)) as u32, u32::from(limit))
     }
 
@@ -181,7 +209,9 @@ impl SimWorld {
     pub fn isTrading(&self, u: &Unit) -> bool {
         u.order == UnitOrder::Trade
             && u.route.as_ref().is_some_and(|r| {
-                self.market(r.home).is_some() && r.visited.iter().any(|&t| self.market(t).is_some())
+                self.market(r.home).is_some_and(|home| {
+                    r.visited.iter().any(|&t| self.market(t).is_some_and(|b| self.isWithinReach(home, b)))
+                })
             })
     }
 
@@ -211,6 +241,7 @@ impl SimWorld {
                     market: target.id,
                     city: self.nearestCity(target.owner, target.centerTile()).map(|c| c.id),
                     state: match (visited, trading) {
+                        _ if !self.isWithinReach(home, target) => RouteState::NoDock,
                         (true, true) => RouteState::Active,
                         (true, false) => RouteState::Stopped,
                         _ if current => RouteState::FirstTrip,
@@ -250,7 +281,12 @@ impl SimWorld {
     /// Próximo mercado a visitar: o mais próximo aonde ela ainda não foi ou, conhecidos todos, o seguinte na
     /// volta, depois de `last`.
     fn nextTarget(&self, home: &Building, visited: &[BuildingId], last: Option<BuildingId>) -> Option<BuildingId> {
-        let targets: Vec<BuildingId> = self.tradeTargets(home).into_iter().map(|b| b.id).collect();
+        let targets: Vec<BuildingId> = self
+            .tradeTargets(home)
+            .into_iter()
+            .filter(|b| self.isWithinReach(home, b))
+            .map(|b| b.id)
+            .collect();
         targets.iter().copied().find(|t| !visited.contains(t)).or_else(|| {
             let at = targets.iter().position(|&t| Some(t) == last).map_or(0, |i| (i + 1) % targets.len());
             targets.get(at).copied()
@@ -264,7 +300,7 @@ impl SimWorld {
             let Ok(i) = self.units.binary_search_by_key(id, |u| u.id) else { continue };
             let Some(mut route) = self.units[i].route.clone().filter(|_| self.units[i].owner == owner) else { continue };
             if let Some(t) = target.filter(|&t| route.target != Some(t)) {
-                if self.market(route.home).is_some_and(|home| self.tradeTargets(home).iter().any(|b| b.id == t)) {
+                if self.market(route.home).is_some_and(|home| self.tradeTargets(home).iter().any(|b| b.id == t && self.isWithinReach(home, b))) {
                     (route.target, route.returning) = (Some(t), false);
                 }
             }
@@ -322,13 +358,15 @@ impl SimWorld {
             }
             let home = self.market(route.home).filter(|b| b.owner == owner);
             let open = |t: BuildingId| {
-                t != route.home
-                    && self.market(t).is_some_and(|b| {
-                        self.tradesWith(owner, b.owner) && home.is_none_or(|h| self.map.sameLand(h.centerTile(), b.centerTile()))
-                    })
+                t != route.home && self.market(t).is_some_and(|b| self.tradesWith(owner, b.owner))
+            };
+            // Quem já saiu da própria terra termina a viagem, ou espera por um Estaleiro novo onde está.
+            let away = home.is_some_and(|h| !self.map.sameLand(self.posToTile(pos), h.centerTile()));
+            let bound = |t: BuildingId| {
+                open(t) && (away || home.zip(self.market(t)).is_none_or(|(h, b)| self.isWithinReach(h, b)))
             };
             let visited: Vec<BuildingId> = route.visited.iter().copied().filter(|&t| open(t)).collect();
-            if !route.target.is_some_and(open) {
+            if !route.target.is_some_and(bound) {
                 let target = home.and_then(|home| self.nextTarget(home, &visited, None));
                 (route.target, route.returning) = (target, false);
             }
@@ -361,11 +399,12 @@ impl SimWorld {
         self.steerWagons();
     }
 
-    /// Rota ainda sem destino no mercado mais próximo que não tem carruagem.
+    /// Rota ainda sem destino no mercado mais próximo que não tem carruagem, e a que se chega de `pos`.
     fn nearestHome(&self, owner: PlayerId, pos: Vec2Fx) -> Option<TradeRoute> {
         self.buildings
             .iter()
             .filter(|b| b.owner == owner && self.market(b.id).is_some())
+            .filter(|b| self.map.tileAtPos(pos) == Some(TerrainType::Water) || self.crosses(owner, self.posToTile(pos), b.centerTile()))
             .filter(|b| {
                 let (owned, limit) = self.tradeSlots(b.id);
                 owned < limit

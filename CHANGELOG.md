@@ -26,6 +26,7 @@ Conquista do Mundo, queda da capital, leis e Era Moderna
 - Avançar de era agora pede 3, 6, 10 e 15 pesquisas da tabela da Biblioteca.
 - O computador pesquisa desde cedo, em vez de esperar pela terceira cidade, e não cerca mais o próprio Mercado de prédios.
 - A abertura do jogo é nova: primeiro a Venosyd, que patrocina o jogo, e depois a United Gamers of America, que o produz. Um clique, um toque ou uma tecla adianta cada tela.
+- O Mercado passa a comerciar com as suas cidades de outras ilhas. Com um Estaleiro pronto, a carruagem atravessa o mar de barco; sem ele, o painel do Mercado avisa o que falta.
 - Manual ilustrado dentro do jogo, com 17 capítulos: controles, cidades, economia, comércio, pesquisas, leis, tropas, conquista, civilizações, mapas e estratégias. Abre no menu principal, na pausa e, no computador, com F1.
 - Esta tela de novidades, em Sobre.
 

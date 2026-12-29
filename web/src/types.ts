@@ -137,8 +137,9 @@ export interface Unit {
   order: string; idle: boolean; exploring: boolean; stance: Stance; tasks: string[]; waypoints: Tile[]; attrition: boolean; supplied: boolean;
   /** General do grupo da unidade, e se ela está perto dele o bastante para receber os bônus. */
   commander: number | null; commanded: boolean; work: WorkAnim; carrying: "log" | "ore" | null;
-  /** Só das carruagens de comércio: `trading` se está em rota, `active` se algum destino já rende. */
-  route: { home: number; target: number | null; returning: boolean; trading: boolean; active: boolean } | null;
+  /** Só das carruagens de comércio: `trading` se está em rota, `active` se algum destino já rende e `needsDock` se
+   *  espera por um Estaleiro para atravessar o mar. `overseas` são os mercados a que não vai sem ele. */
+  route: { home: number; target: number | null; returning: boolean; trading: boolean; active: boolean; needsDock: boolean; overseas: number[] } | null;
 }
 /** Item da fila de treino ou de pesquisa; o primeiro é o que está em andamento. */
 export interface QueueItem { kind: string; left: number; total: number }
@@ -179,7 +180,7 @@ export interface MarketTrade {
   /** Os outros mercados, do mais próximo ao mais distante. `current` é o da viagem atual da carruagem. */
   destinations: {
     market: number; city: number | null; current: boolean; income: number;
-    state: "Pending" | "FirstTrip" | "Active" | "Stopped";
+    state: "Pending" | "FirstTrip" | "Active" | "Stopped" | "NoDock";
   }[];
 }
 

@@ -208,7 +208,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   const yieldText = (pct: number) =>
     `Rendimento ${pct}%${pct > 100 ? " (beneficiado na cidade)" : pct === 100 ? "" : pct > 70 ? " (fora das cidades)" : " (fora do império)"}`;
   /** Rendimento dos mercadores conforme os destinos que a carruagem já visitou. */
-  const marketText = ({ active, efficiency }: MarketTrade) => `Rendimento ${efficiency}%, com ${plural(active, "destino", "destinos")}`;
+  const marketText = ({ active, efficiency, destinations }: MarketTrade) =>
+    `Rendimento ${efficiency}%, com ${plural(active, "destino", "destinos")}${
+      destinations.some((d) => d.state === "NoDock") ? "\nFalta um Estaleiro para cruzar o mar" : ""}`;
   /** O nome da cidade de um mercado e, sendo o Fórum, também o dele. */
   const marketName = (market: number, city: number | null) => {
     const kind = game.building(market)?.kind ?? "market";
@@ -518,13 +520,14 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   }
 
   /** O que a carruagem de comércio faz agora e se já rende. */
-  function routeText({ home, target, returning, trading, active }: NonNullable<Unit["route"]>): string {
+  function routeText({ home, target, returning, trading, active, needsDock }: NonNullable<Unit["route"]>): string {
     const name = (id: number) => {
       const m = game.building(id);
       const city = m && game.snap.cities.filter((c) => c.owner === m.owner)
         .sort((a, b) => Math.hypot(a.tile[0] - m.tile[0], a.tile[1] - m.tile[1]) - Math.hypot(b.tile[0] - m.tile[0], b.tile[1] - m.tile[1]))[0];
       return marketName(id, city?.id ?? null);
     };
+    if (needsDock) return "Parada: falta um Estaleiro para atravessar o mar";
     if (target === null) return "Sem outro mercado para visitar";
     if (!trading) return "Fora da rota: não rende";
     return `${returning ? "Voltando de" : "A caminho de"} ${name(target)}\n${active ? "Em operação: rende Riqueza" : `Primeira viagem: rende ao voltar a ${name(home)}`}`;
@@ -589,7 +592,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       .map((d) => {
         const name = unitName(d, me.age);
         const wagon = d.class === "Trade";
-        const quota = wagon ? hud.trade && { owned: hud.trade.owned, limit: Number(hud.trade.destinations.length > 0) } : hud.unitLimits[d.id];
+        const quota = wagon ? hud.trade && { owned: hud.trade.owned, limit: Number(hud.trade.destinations.some((x) => x.state !== "NoDock")) } : hud.unitLimits[d.id];
         const aura = hud.command[d.id];
         const merchant = d.class === "Merchant";
         return button(`${d.nationOnly ? "★ " : ""}${name}`, (e) => {
@@ -606,8 +609,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
           tip: {
             title: `Treinar ${name}`,
             cost: costChips(d.cost),
-            body: wagon ? `Vida ${d.hp}. Não luta.\nCada mercado tem uma. Ela visita os seus outros mercados sozinha, um de cada vez, sempre pelas ruas e estradas. Cada destino rende Riqueza depois da primeira ida e volta, mais quanto maior a distância, e só enquanto ela existir.\nMercadores deste mercado: 50%; com 2 destinos visitados, 75%; com 3, 100%.\n` +
-              (quota?.limit ? quota.owned >= quota.limit ? "Este mercado já tem a sua." : "" : "Requer outro mercado no império.")
+            body: wagon ? `Vida ${d.hp}. Não luta.\nCada mercado tem uma. Ela visita os seus outros mercados sozinha, um de cada vez, sempre pelas ruas e estradas. Com um Estaleiro, vai de barco aos que ficam em outras ilhas. Cada destino rende Riqueza depois da primeira ida e volta, mais quanto maior a distância, e só enquanto ela existir.\nMercadores deste mercado: 50%; com 2 destinos visitados, 75%; com 3, 100%.\n` +
+              (quota?.limit ? quota.owned >= quota.limit ? "Este mercado já tem a sua." : ""
+                : hud.trade?.destinations.length ? "Requer um Estaleiro: os seus outros mercados ficam do outro lado do mar." : "Requer outro mercado no império.")
               : merchant ? `Vida ${d.hp}. Não luta.\nErgue um entreposto num recurso exclusivo do mapa: enquanto ele estiver de pé, seu império recebe a produção e a vantagem dele. Com tropas junto, toma uma cidade independente.\nNos dois casos ele se estabelece ali e sai de cena.\nLimite: ${d.maxPerTrainer} por Mercado, em campo e em treino.`
               : `Vida ${d.hp}   ${d.supplyRadius ? "" : `Ataque ${d.attack}   `}Armadura ${d.armor}\n${d.supplyRadius
               ? `Não luta. Em solo inimigo, livra do atrito as suas tropas a até ${d.supplyRadius} tiles. Mandada atacar, acompanha o grupo a distância.\n` : ""}${aura
@@ -653,7 +657,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   /** Um por destino do mercado, com o que rende: clicar vai até a carruagem, se ela estiver a caminho dele, ou até o destino. */
   function routeButtons(hud: HudInfo): HTMLElement[] {
     const { wagon = null, destinations = [] } = hud.trade ?? {};
-    const NOTES = { Pending: "não visitado", FirstTrip: "1ª viagem", Active: "", Stopped: "fora da rota" };
+    const NOTES = { Pending: "não visitado", FirstTrip: "1ª viagem", Active: "", Stopped: "fora da rota", NoDock: "sem Estaleiro" };
     return destinations.map(({ market, city, state, current, income }) => {
       const name = marketName(market, city);
       const gain = `+${perMinute(income)}/min`;
@@ -674,6 +678,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
             FirstTrip: "Na primeira viagem: começa a render quando ela voltar.",
             Active: current ? "Já visitado. A carruagem está nesta viagem." : "Já visitado.",
             Stopped: "A carruagem saiu da rota e não rende. Selecione-a e use Retomar rota.",
+            NoDock: "Fica do outro lado do mar. Construa um Estaleiro para a carruagem ir até lá de barco.",
           }[state]}\n${state === "Active" ? "Rende" : "Renderá"} ${gain} de Riqueza, sem contar o bônus do império.\nClique para ir até ${current ? "a carruagem" : "o destino"}.`,
         },
       });

@@ -204,7 +204,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
           `Cada Mercado tem uma, por ${costOf(wagon.cost)}. Ela visita os seus outros mercados sozinha, um de cada vez.`,
           "Um destino começa a render quando ela volta dele: 8 de Riqueza por minuto, mais 1 a cada 3 quadrados de distância, até 24.",
           "Com 2 destinos visitados, os mercadores rendem 75%. Com 3 ou mais, 100%.",
-          "Ela só anda por ruas e estradas, e não atravessa o mar.",
+          "Ela só anda por ruas e estradas. Para visitar mercados em outra ilha, precisa de um Estaleiro no império: com ele, atravessa o mar de barco.",
           "Se ela for destruída, a renda para. Se você a mandar a outro lugar, use Retomar rota para voltar.",
         ] },
         { title: "Compra e venda" },
@@ -395,7 +395,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
         { list: [
           "Rios rasos se atravessam a pé, com metade da velocidade.",
           "Com um Estaleiro pronto, tropas e cidadãos embarcam sozinhos: mande-os para o outro lado do mar. No barco ninguém luta, então escolte-os com navios.",
-          "Carruagens de comércio não embarcam.",
+          "Com o Estaleiro, as carruagens de comércio também cruzam o mar, entre mercados de ilhas diferentes. Sem ele, o painel do Mercado avisa o que falta.",
           "Navios andam só na água e bombardeiam construções perto da costa. São bons para abrir caminho a um desembarque.",
           `Biplanos vêm do Aeródromo, na ${ages[building("airfield").minAge].name}. Voam sobre tudo e enxergam longe.`,
           "Navios e aeronaves derrubam cidades, mas não as conquistam.",

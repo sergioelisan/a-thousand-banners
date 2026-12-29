@@ -752,6 +752,10 @@ export class Game {
   /** Põe as carruagens selecionadas de volta na rota ou, com `target`, manda-as a esse mercado agora. */
   resumeTrade(target: number | null = null): void {
     const units = this.selectedUnits.filter((id) => this.unit(id)?.route);
+    if (target !== null && units.some((id) => this.unit(id)!.route!.overseas.includes(target))) {
+      this.showToast("Esse mercado fica do outro lado do mar: construa um Estaleiro para a carruagem ir até lá.");
+      return;
+    }
     this.issue({ Trade: { owner: this.localPlayer, units, target } });
     this.playSound("order");
   }

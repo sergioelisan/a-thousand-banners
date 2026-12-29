@@ -185,7 +185,7 @@
     (
         id: "market",
         name: "Mercado",
-        description: "Gera Riqueza (moedas) com mercadores no pátio comercial e com uma carruagem que visita os seus outros mercados, um de cada vez. Os mercadores rendem 50%; com 2 mercados visitados, 75%, e com 3, 100%. Limite de 1 por cidade.",
+        description: "Gera Riqueza (moedas) com mercadores no pátio comercial e com uma carruagem que visita os seus outros mercados, um de cada vez, de barco entre ilhas se houver um Estaleiro. Os mercadores rendem 50%; com 2 mercados visitados, 75%, e com 3, 100%. Limite de 1 por cidade.",
         minAge: 0,
         footprint: 2,
         hp: 320,

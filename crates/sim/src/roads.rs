@@ -1,7 +1,8 @@
 //! Estradas entre mercados. A primeira carruagem a ir de um mercado a outro abre a estrada tile a tile, por
 //! onde passa; as seguintes, nos dois sentidos, andam por ela. O traçado sai da porta de cada mercado e
 //! aproveita as ruas (`streets.rs`) e as estradas que já existem. Fora da própria rota, uma carruagem só anda
-//! por essa rede de ruas e estradas.
+//! por essa rede de ruas e estradas. Entre terras que o mar separa, a estrada tem um trecho de mar, que a
+//! carruagem faz de barco e que só o minimapa mostra.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
@@ -45,7 +46,7 @@ impl Hasher for TileHasher {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoadTile {
     pub at: (u32, u32),
-    /// Já aberta. Só estes aparecem no mapa.
+    /// Já aberta. Só estes aparecem no mapa, menos os do mar, só no minimapa.
     pub built: bool,
 }
 
@@ -143,12 +144,17 @@ impl SimWorld {
     pub(crate) fn nearestStreet(&mut self, owner: PlayerId, from: Vec2Fx, target: Vec2Fx) -> Vec2Fx {
         self.refreshStreets();
         let mut network = self.network(owner, &self.takenTiles());
+        if !self.sails(owner) && self.map.tileAtPos(from) != Some(TerrainType::Water) {
+            network.retain(|&t| !self.isSea(t));
+        }
         let near = |set: &TileSet, p: Vec2Fx| {
             set.iter().copied().min_by_key(|&(x, y)| (center((x, y)).distanceSquared(p), y, x))
         };
         if let Some(start) = near(&network, from) {
             network = self.spread(&network, [start]).into_keys().collect();
         }
+        // Ninguém para no meio do mar.
+        network.retain(|&t| !self.isSea(t));
         near(&network, target).map_or(target, center)
     }
 
@@ -170,13 +176,23 @@ impl SimWorld {
         costs
     }
 
+    fn isSea(&self, (x, y): (u32, u32)) -> bool {
+        self.map.tile(x, y) == Some(TerrainType::Water)
+    }
+
+    /// Se de um tile se passa ao vizinho na diagonal sem raspar numa quina. Entre dois tiles de terra, a água ao
+    /// lado também é uma: só quem está embarcando, no mar ou desembarcando passa por ela.
+    fn clearsCorners(&self, from: (u32, u32), to: (u32, u32)) -> bool {
+        let sails = self.isSea(from) || self.isSea(to);
+        [(to.0, from.1), (from.0, to.1)].into_iter().all(|t| self.isTileWalkable(t.0, t.1) || (sails && self.isSea(t)))
+    }
+
     /// Vizinhos de um tile, sem cortar quinas, e o custo do passo.
     fn streetSteps(&self, (x, y): (u32, u32)) -> impl Iterator<Item = ((u32, u32), u32)> {
         [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)].into_iter().filter_map(move |(dx, dy)| {
             let next = (x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
             let diagonal = dx != 0 && dy != 0;
-            let clear = !diagonal || (self.isTileWalkable(next.0, y) && self.isTileWalkable(x, next.1));
-            clear.then_some((next, if diagonal { OPEN.1 } else { OPEN.0 }))
+            (!diagonal || self.clearsCorners((x, y), next)).then_some((next, if diagonal { OPEN.1 } else { OPEN.0 }))
         })
     }
 
@@ -184,6 +200,28 @@ impl SimWorld {
     /// nova, ou foi tirado da rede por uma obra, pisa fora dela.
     pub(crate) fn steerWagons(&mut self) {
         self.wagonGoals.clear();
+        self.followRoads();
+        // Sem Estaleiro ninguém embarca: a carruagem espera onde está.
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            if u.class == UnitClass::Trade && !self.sailors.contains(&u.owner) && !self.isAfloat(u) && self.wagonSails(u) {
+                let (id, pos) = (u.id, u.pos);
+                self.wagonGoals.insert(id, pos);
+            }
+        }
+    }
+
+    /// Se a carruagem precisa de um barco para chegar ao próximo ponto do caminho.
+    pub(crate) fn wagonSails(&self, u: &Unit) -> bool {
+        let next = self.wagonGoals.get(&u.id).copied().or_else(|| match u.order {
+            UnitOrder::Move { target } => Some(target),
+            UnitOrder::Trade => self.tradeGoal(u).map(|(goal, _)| goal),
+            _ => None,
+        });
+        next.is_some_and(|p| !self.map.sameLand(self.posToTile(u.pos), self.posToTile(p)))
+    }
+
+    fn followRoads(&mut self) {
         let mut networks: BTreeMap<PlayerId, TileSet> = BTreeMap::new();
         for i in 0..self.units.len() {
             let u = &self.units[i];
@@ -216,11 +254,14 @@ impl SimWorld {
             // Também para quem pisa ao lado da rua, ao cortar uma curva: segue adiante, em vez de voltar a ela.
             let next = self.streetSteps(from).filter_map(|(t, step)| Some((costs.get(&t)? + step, t))).min();
             // Sem rede na mesma terra, não há a que voltar: procurar custaria percorrer a terra inteira a cada tick.
-            let stranded = self.map.landAt(from.0, from.1).is_some() && !costs.keys().any(|&t| self.map.sameLand(from, t));
-            let goal = if stranded || costs.get(&from) == Some(&0) {
+            // Daí, como do meio do mar, vai direto ao destino.
+            let stranded = !costs.keys().any(|&t| self.map.sameLand(from, t));
+            let goal = if costs.get(&from) == Some(&0) {
                 None
             } else if let Some((_, next)) = next {
                 Some(next)
+            } else if stranded {
+                None
             } else {
                 // Volta à rua mais próxima a pé, não em linha reta: assim nunca fica indo e vindo atrás de uma quina.
                 let ground = Ground {
@@ -248,11 +289,13 @@ impl SimWorld {
 
     fn findRoad(&self, from: &Building, to: &Building, taken: &TileSet, byDoor: bool) -> Vec<RoadTile> {
         let paved = self.network(from.owner, taken);
-        let free = |(x, y): (u32, u32)| self.isTileWalkable(x, y) && !taken.contains(&(x, y));
+        // Por terra, mesmo que o barco cortasse caminho; pelo mar, só quando ele separa os dois mercados.
+        let overseas = !self.map.sameLand(from.centerTile(), to.centerTile());
+        let free = |t: (u32, u32)| (self.isTileWalkable(t.0, t.1) || (overseas && self.isSea(t))) && !taken.contains(&t);
         // Pela porta em que a rua do mercado termina; sem rua, por qualquer lado.
         let gates = |b: &Building| -> TileSet {
             let door = self.streetDoor(b.id).filter(|&t| byDoor && free(t));
-            door.map_or_else(|| ring(b).filter(|&t| free(t)).collect(), |t| TileSet::from_iter([t]))
+            door.map_or_else(|| ring(b).filter(|&t| free(t) && !self.isSea(t)).collect(), |t| TileSet::from_iter([t]))
         };
         let goals = gates(to);
         let starts = gates(from);
@@ -292,7 +335,7 @@ impl SimWorld {
                 let next = (x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
                 let diagonal = dx != 0 && dy != 0;
                 // Na diagonal, sem raspar nas quinas.
-                if !free(next) || (diagonal && !(free((next.0, y)) && free((x, next.1)))) {
+                if !free(next) || (diagonal && !(free((next.0, y)) && free((x, next.1)) && self.clearsCorners(tile, next))) {
                     continue;
                 }
                 let step = if paved.contains(&next) { PAVED } else { OPEN };
@@ -431,7 +474,7 @@ impl SimWorld {
     /// Se do ponto se vai em linha reta ao tile, que é o mesmo ou um vizinho, sem raspar numa quina.
     pub(crate) fn stepsTo(&self, pos: Vec2Fx, (x, y): (u32, u32)) -> bool {
         let here = (pos.x.to_num::<u32>(), pos.y.to_num::<u32>());
-        here.0.abs_diff(x) <= 1 && here.1.abs_diff(y) <= 1 && self.isTileWalkable(here.0, y) && self.isTileWalkable(x, here.1)
+        here.0.abs_diff(x) <= 1 && here.1.abs_diff(y) <= 1 && self.clearsCorners(here, (x, y))
     }
 
     /// Trechos abertos de cada estrada, com o dono dela. As pontas entram um pouco na parede dos mercados.

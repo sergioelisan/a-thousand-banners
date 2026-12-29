@@ -1362,13 +1362,18 @@ impl SimWorld {
     }
 
     /// Por onde a unidade anda agora. Quem já está no mar termina a travessia mesmo que o Estaleiro caia. As
-    /// carruagens de comércio só andam por ruas e estradas, e ninguém em terra entra no mar atrás de um navio.
+    /// carruagens de comércio só embarcam onde a estrada delas entra no mar, e ninguém em terra entra nele atrás
+    /// de um navio.
     pub fn travelDomain(&self, u: &Unit) -> MovementDomain {
-        if u.domain != MovementDomain::Land || u.class == UnitClass::Trade {
+        if u.domain != MovementDomain::Land {
             return u.domain;
         }
         if self.isAfloat(u) {
             return MovementDomain::Amphibious;
+        }
+        if u.class == UnitClass::Trade {
+            let boards = self.sailors.contains(&u.owner) && self.wagonSails(u);
+            return if boards { MovementDomain::Amphibious } else { MovementDomain::Land };
         }
         let atSea = |id: UnitId| self.unit(id).is_some_and(|t| self.map.tileAtPos(t.pos) == Some(TerrainType::Water));
         let chasesShip = matches!(u.order, UnitOrder::AttackUnit(id) if atSea(id));
