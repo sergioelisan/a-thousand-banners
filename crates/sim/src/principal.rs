@@ -28,6 +28,7 @@ impl SimWorld {
         };
         let (Some(player), Some(def)) = (self.player(owner), self.data.building(&b.kind)) else { return false };
         player.age >= def.minAge
+            && !(def.isPalace && player.decadence.is_some())
             && self.buildingCountOfKind(owner, &b.kind) == 0
             && self.reactivationCost(building).is_some_and(|cost| player.resources.canAfford(&cost))
     }
@@ -320,7 +321,8 @@ mod tests {
                 }
             }
 
-            // Conquistada, ninguém fica trabalhando nela, e ela não emprega nem rende.
+            // Conquistada, ninguém fica trabalhando nela, e ela não emprega nem rende. O exílio só dura com um exército.
+            world.spawnUnitInternal(ME, "infantry", Vec2Fx::tileCenter(100, 100));
             world.transferCity(city, FOE);
             assert!(staff.iter().all(|&u| world.unit(u).unwrap().order == UnitOrder::Idle));
             let theirs = world.spawnUnitInternal(FOE, "citizen", Vec2Fx::tileCenter(tile.0, tile.1 + 4));

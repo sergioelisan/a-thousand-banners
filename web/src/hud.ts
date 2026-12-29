@@ -3,7 +3,7 @@
 import { boonLines } from "./boons";
 import { byDevelopment, developmentOf } from "./development";
 import { button, h, onPress, setText, tips } from "./dom";
-import { isMilitary, LIBRARY, type CommandMode, type Game } from "./game";
+import { isMilitary, LIBRARY, NATIVE, type CommandMode, type Game } from "./game";
 import { iconUrl } from "./icons";
 import { lawLines, lawOf, PARLIAMENT, taxOf, taxPreview } from "./laws";
 import { hint, onTap, showTip, tippedElement, touchScreen } from "./touch";
@@ -66,6 +66,15 @@ const MODE_HINTS: Record<Exclude<CommandMode, "default">, [string, string]> = {
   move: ["Mover", "Clique no destino."],
   attack: ["Atacar", "Clique no inimigo ou no terreno."],
   repair: ["Reformar", "Clique numa construção sua danificada ou em obras."],
+};
+
+const EXILED = "Sem a capital, não: outro Palácio não a substitui. Retome-a primeiro.";
+/** Prazos mostrados ao mesmo tempo; os outros ficam na lista de jogadores. */
+const MAX_DECLINES = 3;
+/** Ticks em minutos e segundos: 4:05. */
+const clock = (ticks: number) => {
+  const seconds = Math.ceil(ticks / TICKS_PER_SECOND);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -170,7 +179,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   const towns = h("nav.cities");
   const studies = h("div.studies");
   const report = h("div.report.paper");
-  ui.append(top, bottom, atlas, groups, ranking, towns, studies, idle, drawer, tip, messages, toast, report);
+  const declines = h("div.declines");
+  ui.append(top, bottom, atlas, groups, ranking, towns, studies, idle, declines, drawer, tip, messages, toast, report);
 
   // --- Textos ---
 
@@ -261,7 +271,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const role = game.net.host ? "anfitrião" : "convidado";
       return `Multiplayer, ${role}, turno ${game.net.turn}${game.net.desync ? ". Dessincronizado!" : ""}`;
     }
-    const names = game.rivals.map((p) => `${game.empireName(p)}${p.defeatedBy != null && game.rivals.length > 1 ? " (derrotado)" : ""}`);
+    const names = game.rivals.map((p) => `${game.empireName(p)}${p.defeatedBy != null && game.rivals.length > 1 ? " (derrotado)" : p.decadence ? " (em decadência)" : ""}`);
     const ai = (game.rivals[0]?.ai ?? "Passiva").toLowerCase();
     return names.length ? `Contra ${names.join(", ")}, IA ${ai}` : "";
   }
@@ -281,7 +291,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const [ruler, name] = [rulers.get(p.id), game.empireName(p)];
       return {
         id: p.id, out: p.defeatedBy != null, development: developmentOf(game.data, p, units),
-        text: ruler ? `${ruler} (${name}) - ${game.data.ages[p.age]?.name}` : name,
+        text: (ruler ? `${ruler} (${name}) - ${game.data.ages[p.age]?.name}` : name) + (p.decadence ? `, em decadência (${clock(p.decadence.left)})` : ""),
       };
     }));
     const key = JSON.stringify([game.worldId, game.localPlayer, rows]);
@@ -724,6 +734,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const def = game.buildingDef(b.kind);
     const status = hud.buildings[b.kind]?.owned ? `Seu império já tem: ${name}. Para trocar, demola a outra (Delete).`
       : def && def.minAge > game.me.age ? `Requer ${game.data.ages[def.minAge].name}.`
+      : def?.isPalace && game.me.decadence ? EXILED
       : !canAfford(game.me.resources, cost) ? "Recursos insuficientes." : "";
     return [button("Reativar", () => {
       game.issue({ Reactivate: { owner: game.localPlayer, building: b.id } });
@@ -762,6 +773,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         lines.push(`Ocupa o lugar da construção comum da cidade (${buildingName(def.replaces, null)}). Se já houver uma, ela sai quando esta fica pronta, e o que estava nela passa para cá.`);
       }
     }
+    const exiled = def.isPalace && game.me.decadence !== null;
+    if (exiled) lines.push(EXILED);
     if (def.isCityCenter) {
       lines.push(`Fundadas: ${owned} de ${limit}. Cada pesquisa civil da Biblioteca permite mais duas; as cidades conquistadas não contam.`);
       lines.push(`Cresce com os tipos diferentes de construção da cidade: ${game.citySizes.slice(1).map((s) => `${s.name} com ${s.minKinds}`).join(", ")}.`);
@@ -782,7 +795,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       icon: iconUrl(def.id),
       badge: limit === null ? undefined : `${owned}/${limit}`,
       active: game.placing?.kind === def.id,
-      disabled: full || (def.isPrincipal && owned > 0) || !canAfford(game.me.resources, def.cost),
+      disabled: full || exiled || (def.isPrincipal && owned > 0) || !canAfford(game.me.resources, def.cost),
       tip: { title: name, cost: costChips(def.cost), body: lines.join("\n") },
     });
   }
@@ -1249,7 +1262,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       .map((d) => RESOURCES.map(([key]) => Number(game.me.resources[key] >= d.cost[key])).join("")).join("");
     const classes = new Set(selectedUnits().map((u) => u.class === "Citizen" ? "Citizen" : u.route ? `Trade ${u.route.trading}` : ""));
     const newActionKey = JSON.stringify([
-      game.worldId, game.selectedBuilding, game.site?.id, game.site?.holder, game.rulerOf(game.localPlayer)?.id, game.building(game.selectedBuilding ?? -1)?.complete, game.building(game.selectedBuilding ?? -1)?.disabled, hud.reactivation, Boolean(game.building(game.selectedBuilding ?? -1)?.demolition), [...classes], game.me.age, game.formation, game.commandMode, game.exploring, game.stances,
+      game.worldId, game.selectedBuilding, game.site?.id, game.site?.holder, game.rulerOf(game.localPlayer)?.id, game.building(game.selectedBuilding ?? -1)?.complete, game.building(game.selectedBuilding ?? -1)?.disabled, hud.reactivation, game.me.decadence !== null, Boolean(game.building(game.selectedBuilding ?? -1)?.demolition), [...classes], game.me.age, game.formation, game.commandMode, game.exploring, game.stances,
       game.placing, hud.buildings, hud.unitLimits, hud.trade, hud.exchange, hud.exchange && [game.me.resources.wealth, ...hud.exchange.goods.map((g) => game.me.resources[g.resource.toLowerCase() as ResourceKey] >= hud!.exchange!.lot)], hud.command, selectedUnits().some((u) => game.isGeneral(u)), affordable,
       game.building(game.selectedBuilding ?? -1)?.autoRally, game.selectedBuilding !== null && AUTO_RALLIES.map(([kind]) => [freeJobs(kind), cityQuota(kind)]),
       game.researchBuilding && [hud.techs, hud.canAdvance, hud.ageCost, game.me.techs, game.snap.buildings.map((b) => b.research.map((r) => r.kind))],
@@ -1413,19 +1426,95 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
 
   /** Tempo que falta para o aviso de fim de jogo sumir; só corre com a partida em andamento. */
   let notice = { worldId: -1, ms: 0, last: 0 };
+
+  let declinesKey = "";
+  /**
+   * O prazo de cada império sem capital, o do jogador primeiro: clicar vai até a cidade perdida. Caídos todos os rivais,
+   * as cidades independentes que ainda faltam para vencer.
+   */
+  function updateDeclines(): void {
+    const { snap, localPlayer } = game;
+    const over = snap.winner !== null || game.fallen;
+    const rows = over ? [] : snap.players.flatMap((p) => p.decadence ? [{ p, d: p.decadence }] : [])
+      .sort((a, b) => Number(b.p.id === localPlayer) - Number(a.p.id === localPlayer) || a.d.left - b.d.left).slice(0, MAX_DECLINES);
+    const free = over || rows.length || game.rivals.some((p) => p.defeatedBy == null) ? []
+      : snap.cities.filter((c) => c.owner === NATIVE).sort((a, b) => a.id - b.id);
+    declines.hidden = !rows.length && !free.length;
+    declines.style.setProperty("--declines", `${rows.length || 1}`);
+    const cityOf = (id: number) => snap.cities.find((c) => c.id === id);
+    const key = JSON.stringify([game.worldId, rows.map(({ p, d }) => [p.id, d.invader, cityOf(d.capital)?.owner]), free.map((c) => c.id)]);
+    if (key !== declinesKey) {
+      declinesKey = key;
+      declines.replaceChildren(...rows.map(({ p, d }) => {
+        const mine = p.id === localPlayer;
+        const capital = cityOf(d.capital)?.name ?? "a capital";
+        const holder = cityOf(d.capital)?.owner;
+        const row = h(mine ? "button.decline.mine" : "button.decline", { type: "button", title: "Clique para ir até a cidade" }, h("time"),
+          h("strong", {}, mine ? `Retome ${capital}!` : `${game.empireName(p)} em decadência`),
+          h("small", {}, mine ? `Sua capital está ${holder === NATIVE ? "independente" : `com ${game.empireName(game.player(d.invader))}`}. No fim do prazo, seu império cai.`
+            : holder === localPlayer ? `Segure ${capital} até o fim do prazo.` : `${capital} está ${holder === NATIVE ? "independente" : `com ${game.empireName(game.player(d.invader))}`}.`));
+        onPress(row, click(() => game.focusEmpire(p.id)));
+        return row;
+      }), ...free.length ? [h("button.decline.hunt", { type: "button", title: "Clique para ir até a próxima" },
+        h("strong", {}, `Para vencer, conquiste ${plural(free.length, "cidade independente", "cidades independentes")}`))] : []);
+      if (free.length) {
+        let next = 0;
+        onPress(declines.lastElementChild as HTMLElement, click(() => game.centerOn(free[next++ % free.length])));
+      }
+    }
+    rows.forEach(({ d }, i) => {
+      const row = declines.children[i] as HTMLElement;
+      setText(row.querySelector("time")!, clock(d.left));
+      row.style.setProperty("--left", `${(100 * d.left) / d.total}%`);
+      row.classList.toggle("urgent", d.left < 60 * TICKS_PER_SECOND);
+    });
+  }
+
+  let exiles: { worldId: number; known: Map<number, { capital: number; choices: number }> } | null = null;
+  /** Avisa da queda de uma capital, do lado que cada cidade escolhe e da retomada. */
+  function announceDecadence(): void {
+    const { worldId, snap, localPlayer } = game;
+    const before = exiles;
+    exiles = { worldId, known: new Map(snap.players.flatMap((p) => p.decadence
+      ? [[p.id, { capital: p.decadence.capital, choices: p.decadence.choices.length }] as const] : [])) };
+    if (before?.worldId !== worldId || snap.winner !== null || game.fallen) return;
+    const nameOf = (id: number) => snap.cities.find((c) => c.id === id)?.name ?? "A cidade";
+    const messages: string[] = [];
+    // O que é do jogador por último: é o aviso que fica.
+    for (const p of [...snap.players].sort((a, b) => Number(a.id === localPlayer) - Number(b.id === localPlayer))) {
+      const [old, now, mine, empire] = [before.known.get(p.id), p.decadence, p.id === localPlayer, game.empireName(p)];
+      if (now && !old) {
+        const by = now.invader === localPlayer ? "Você" : game.empireName(game.player(now.invader));
+        messages.push(mine ? `${nameOf(now.capital)}, sua capital, caiu! Retome-a em ${Math.round(now.total / TICKS_PER_SECOND / 60)} minutos, ou seu império acaba.`
+          : `${by} tomou ${nameOf(now.capital)}, a capital: ${empire} entrou em decadência.`);
+      } else if (!now && old && p.defeatedBy === null) {
+        messages.push(mine ? `${nameOf(old.capital)} é sua de novo! A decadência acabou, e as cidades que mudaram de lado voltaram.`
+          : `${empire} retomou ${nameOf(old.capital)}: a decadência acabou, e as cidades que mudaram de lado voltaram para o império.`);
+      } else if (now && old && (mine || now.invader === localPlayer)) {
+        for (const { city, side } of now.choices.slice(old.choices)) {
+          messages.push(side === "Loyal" ? `${nameOf(city)} continua fiel a ${mine ? "você" : empire}.`
+            : side === "Independent" ? `${nameOf(city)} se declarou independente${mine ? "" : ` de ${empire}`}.`
+            : mine ? `${nameOf(city)} se aliou a ${game.empireName(game.player(now.invader))}.` : `${nameOf(city)} se aliou a você!`);
+        }
+      }
+    }
+    if (messages.length) game.showToast(messages.at(-1)!);
+  }
+
   /** Impérios que já tinham caído no último quadro. */
   let fallen = new Set<number>();
 
-  /** Avisa quando um rival perde a última cidade e a guerra continua. */
+  /** Avisa quando um rival cai e a guerra continua. */
   function announceFallen(fresh: boolean): void {
     const out = game.rivals.filter((p) => p.defeatedBy != null);
     const news = out.filter((p) => !fallen.has(p.id));
     fallen = new Set(out.map((p) => p.id));
     if (fresh || !news.length || game.snap.winner !== null || game.fallen) return;
     const left = game.rivals.length - out.length;
+    const free = game.snap.cities.filter((c) => c.owner === NATIVE).length;
     game.showToast(`Império derrotado: ${news.map((p) => game.empireName(p)).join(", ")}. ` +
-      `Última cidade tomada por ${news.map((p) => game.empireName(game.player(p.defeatedBy!))).join(", ")}. ` +
-      `${left === 1 ? "Resta 1 rival" : `Restam ${left} rivais`}.`);
+      `Quem o derrubou: ${news.map((p) => game.empireName(game.player(p.defeatedBy!))).join(", ")}. ` +
+      `${!left ? `Para vencer, conquiste ${plural(free, "cidade independente", "cidades independentes")}` : left === 1 ? "Resta 1 rival" : `Restam ${left} rivais`}.`);
   }
 
   function updateMessages(): void {
@@ -1440,6 +1529,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       // Uma partida que já chega decidida (save ou hot reload) não repete o aviso.
       notice = { worldId: game.worldId, ms: won || watching ? 0 : VICTORY_NOTICE_MS, last: now };
     }
+    announceDecadence();
     announceFallen(fresh);
     // Com a janela escondida os quadros param; esse intervalo não conta como aviso lido.
     const elapsed = Math.min(250, now - notice.last);
@@ -1449,8 +1539,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if ((won || watching) && mode === "playing") notice.ms -= elapsed;
     const conqueror = game.empireName(game.player(game.me.defeatedBy ?? snap.winner!));
     const champion = game.empireName(game.player(snap.winner ?? -1));
+    const alone = game.rivals.filter((p) => p.defeatedBy == null).length === 1;
     setText(victory, won ? `Vitória de ${champion}! Todas as cidades inimigas foram conquistadas.`
-      : watching ? `Derrota! ${conqueror} conquistou seu império. Os outros seguem em guerra, e você pode assistir com o mapa aberto.`
+      : watching ? `Derrota! ${conqueror} conquistou seu império. ${alone ? "Ainda há cidades independentes a conquistar" : "Os outros seguem em guerra"}, e você pode assistir com o mapa aberto.`
       : `Derrota! ${conqueror} conquistou seu império.${champion === conqueror ? "" : ` ${champion} venceu a guerra.`}`);
     finish.hidden = game.campaign?.battle == null || mode !== "playing";
     setText(finish.querySelector<HTMLElement>(".text")!, !won ? "Recuar para o mapa-múndi" : game.campaign?.battle?.attacker === game.campaign?.nation ? "Anexar o setor e voltar ao mapa" : "Setor defendido: voltar ao mapa");
@@ -1462,11 +1553,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   return {
     update(): void {
       const visible = game.mode === "playing" || game.mode === "paused";
-      top.hidden = bottom.hidden = atlas.hidden = groups.hidden = ranking.hidden = towns.hidden = studies.hidden = !visible;
+      top.hidden = bottom.hidden = atlas.hidden = groups.hidden = ranking.hidden = towns.hidden = studies.hidden = declines.hidden = !visible;
       if (visible) {
         updateGroups();
         updateTowns();
         updateStudies();
+        updateDeclines();
       }
       const idlers = visible
         ? game.snap.units.filter((u) => u.owner === game.localPlayer && u.class === "Citizen" && u.idle).length : 0;

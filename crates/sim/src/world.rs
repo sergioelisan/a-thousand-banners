@@ -14,6 +14,7 @@ use crate::data::{
     BuildingDef, CommandAura, EmpireBonus, FormationKind, GameData, AHEAD_PCT, LIBRARY, MovementDomain, NationDef, ResourceBundle, ResourceKind, TechDef, TechEffect,
     UnitClass, UnitDef,
 };
+use crate::decadence::Decadence;
 use crate::exchange::Prices;
 use crate::formation::{Role, battleOrder, looseSpots};
 use crate::laws::withheld;
@@ -351,9 +352,12 @@ pub struct PlayerState {
     pub mapRevealed: bool,
     /// Se preenchido, este jogador é controlado pela IA determinística da fase 8.
     pub aiDifficulty: Option<AiDifficulty>,
-    /// Quem tomou a última cidade deste império, tirando-o da partida.
+    /// Quem tinha a capital deste império quando a decadência dele acabou, tirando-o da partida.
     #[serde(default)]
     pub defeatedBy: Option<PlayerId>,
+    /// Preenchida enquanto o império está sem a capital (ver `decadence.rs`).
+    #[serde(default)]
+    pub decadence: Option<Decadence>,
     /// O que os recursos exclusivos e as cidades independentes lhe dão; sai de `SimWorld::sites`.
     #[serde(skip)]
     pub boon: Boon,
@@ -383,6 +387,7 @@ impl PlayerState {
             mapRevealed: false,
             aiDifficulty: None,
             defeatedBy: None,
+            decadence: None,
             boon: Boon::default(),
         }
     }
@@ -1129,6 +1134,10 @@ impl SimWorld {
         if player.age < def.minAge || def.byMerchant {
             return false;
         }
+        // No exílio, só a retomada da capital conta: outro Palácio não a substitui.
+        if def.isPalace && player.decadence.is_some() {
+            return false;
+        }
         // Os limites de cada cidade são conferidos adiante, na cidade do lugar.
         if counting && def.isPrincipal && self.buildingCountOfKind(owner, kind) > 0 {
             return false;
@@ -1528,6 +1537,7 @@ impl SimWorld {
         self.stepMovement();
         self.stepCombatAndCapture();
         self.stepAttrition();
+        self.stepDecadence();
         self.stepTasks();
         self.stepExploration();
 
@@ -1552,6 +1562,9 @@ impl SimWorld {
             p.wondersBuilt.len().hash(&mut hasher);
             if p.taxRate > 0 {
                 p.taxRate.hash(&mut hasher);
+            }
+            if let Some(decadence) = &p.decadence {
+                decadence.hash(&mut hasher);
             }
         }
         for unit in &self.units {
@@ -2342,10 +2355,11 @@ impl SimWorld {
             .unwrap_or_default()
     }
 
-    /// O último Centro Urbano não pode ser demolido: o império ficaria sem cidade.
+    /// O último Centro Urbano não pode ser demolido: o império ficaria sem cidade. Nem a capital tomada de um império
+    /// que ainda pode retomá-la.
     pub fn canDemolish(&self, owner: PlayerId, building: BuildingId) -> bool {
         self.building(building).is_some_and(|b| {
-            b.owner == owner && b.hp > 0 && (b.cityId.is_none() || self.cityCount(owner) > 1)
+            b.owner == owner && b.hp > 0 && b.cityId.is_none_or(|city| self.cityCount(owner) > 1 && !self.isLostCapital(city))
         })
     }
 
@@ -3306,6 +3320,17 @@ impl SimWorld {
                 self.units[i].order = UnitOrder::Idle;
                 self.units[i].target = None;
             }
+            // Caído o centro de uma cidade independente, quem a cerca enfrenta a guarda, que não sai de lá: esperando, seria
+            // morto aos poucos.
+            let u = &self.units[i];
+            let isBlocked = matches!(u.order, UnitOrder::AttackBuilding(id) if canCaptureCities(u.class) && self.building(id)
+                .is_some_and(|b| b.owner == PlayerId::NATIVE && b.hp <= 0 && b.centerPos().distance(u.pos) <= Fx::from_num(AGGRO_RADIUS)));
+            if isBlocked {
+                if let Some(guard) = self.nearestEnemyUnit(i) {
+                    self.engage(i, UnitOrder::AttackUnit(guard));
+                    continue;
+                }
+            }
             // Com tarefas na fila ou explorando, segue adiante em vez de parar para lutar.
             let u = &self.units[i];
             let returning = u.isReturning();
@@ -3417,7 +3442,8 @@ impl SimWorld {
             let rangeSq = range * range;
             let mut best: Option<(Fx, UnitId, Vec2Fx, i32, PlayerId)> = None;
             for u in &self.units {
-                if u.owner == bOwner || u.hp <= 0 {
+                // Como a guarda delas, as cidades independentes deixam passar quem não é de guerra.
+                if u.owner == bOwner || u.hp <= 0 || (bOwner == PlayerId::NATIVE && u.class.isCivilian()) {
                     continue;
                 }
                 let dSq = bCenter.distanceSquared(u.pos);
@@ -3492,6 +3518,7 @@ impl SimWorld {
                 .iter()
                 .filter(|u| {
                     u.owner != cOwner
+                        && u.owner != PlayerId::NATIVE
                         && canCaptureCities(u.class)
                         && u.pos.distance(cPos) <= Fx::from_num(CAPTURE_RADIUS)
                 })
@@ -3515,7 +3542,7 @@ impl SimWorld {
         }
 
         for (cid, newOwner) in capturedCities {
-            // Neste mesmo tick, ele pode ter perdido a última cidade.
+            // Neste mesmo tick, ele pode ter caído.
             if self.player(newOwner).is_some_and(|p| p.defeatedBy.is_none()) {
                 self.transferCity(cid, newOwner);
             }
@@ -3533,7 +3560,8 @@ impl SimWorld {
         self.recomputeTerritory();
     }
 
-    pub(crate) fn transferCity(&mut self, cityId: CityId, newOwner: PlayerId) {
+    /// Passa a cidade, com as construções dela, a outro dono. `stormed` se foi tomada à força.
+    pub(crate) fn handCity(&mut self, cityId: CityId, newOwner: PlayerId, stormed: bool) {
         let Some(cIdx) = self.cities.iter().position(|c| c.id == cityId) else { return };
         let oldOwner = self.cities[cIdx].owner;
         let centerTile = self.cities[cIdx].centerTile;
@@ -3557,13 +3585,15 @@ impl SimWorld {
             if b.id == cityBid {
                 b.founder = b.founder.or(Some(oldOwner));
                 b.owner = newOwner;
-                b.hp = (b.maxHp * 40) / 100;
+                if stormed {
+                    b.hp = (b.maxHp * 40) / 100;
+                }
                 b.trainQueue.clear();
                 b.rallyPoint = None;
                 b.autoRally = None;
                 b.researchQueue.clear();
                 b.demolition = None;
-            } else if b.owner == oldOwner && b.cityId.is_none() {
+            } else if b.owner == oldOwner && b.cityId.is_none() && (newOwner != PlayerId::NATIVE || b.kind != TRADING_POST) {
                 let isPrincipal = self.data.building(&b.kind).is_some_and(|d| d.isPrincipal);
                 let (bx, by) = b.centerTile();
                 let dx = bx as i32 - centerTile.0 as i32;
@@ -3592,27 +3622,6 @@ impl SimWorld {
         }
 
         self.recomputeTerritory();
-        self.refreshAllFog();
-
-        if self.cityCount(oldOwner) == 0 {
-            self.eliminate(oldOwner, newOwner);
-        }
-    }
-
-    /// Um império sem cidades caiu. Vence quem fica sozinho; enquanto houver outros em guerra, o que restava dele
-    /// some do mapa, para ninguém perder tempo caçando sobras.
-    fn eliminate(&mut self, fallen: PlayerId, by: PlayerId) {
-        if let Some(p) = self.playerMut(fallen) {
-            p.defeatedBy = Some(by);
-        }
-        if self.cities.iter().all(|c| c.owner == by) {
-            self.winner = Some(by);
-            return;
-        }
-        self.units.retain(|u| u.owner != fallen);
-        let ruins: Vec<BuildingId> = self.buildings.iter().filter(|b| b.owner == fallen).map(|b| b.id).collect();
-        self.removeBuildings(&ruins);
-        self.freeCitiesOf(fallen);
         self.refreshAllFog();
     }
 
@@ -4156,11 +4165,12 @@ impl SimWorld {
         self.refreshPrincipals();
         self.refreshCitySizes();
         let mut sources: Vec<(PlayerId, (u32, u32), u32)> = Vec::new();
-        for city in &self.cities {
+        // As cidades que se separaram de um império não têm fronteiras.
+        for city in self.cities.iter().filter(|c| c.owner != PlayerId::NATIVE) {
             sources.push((city.owner, city.centerTile, self.cityRange(city) * EMPIRE_REACH_PCT / 100));
         }
         for b in &self.buildings {
-            if !b.isComplete() || b.disabled || b.cityId.is_some() {
+            if !b.isComplete() || b.disabled || b.cityId.is_some() || b.owner == PlayerId::NATIVE {
                 continue;
             }
             if let Some(def) = self.data.building(&b.kind) {
@@ -4172,7 +4182,7 @@ impl SimWorld {
         self.territory.recompute(&sources);
     }
 
-    fn refreshAllFog(&mut self) {
+    pub(crate) fn refreshAllFog(&mut self) {
         let (w, h) = (self.map.width, self.map.height);
         for pi in 0..self.players.len() {
             let pid = self.players[pi].id;
@@ -6999,19 +7009,23 @@ mod tests {
         let left = |world: &SimWorld, owner: u8| {
             world.units.iter().filter(|u| u.owner.0 == owner).count() + world.buildings.iter().filter(|b| b.owner.0 == owner).count()
         };
+        let disarm = |world: &mut SimWorld, owner: u8| world.units.retain(|u| u.owner.0 != owner || u.class.isCivilian());
         // Longe da cidade, uma torre não troca de mãos com ela.
         world.spawnCompletedBuilding(PlayerId(2), "tower", (64, 64), None).unwrap();
+        disarm(&mut world, 2);
         world.transferCity(capital(&world, 2), PlayerId(1));
-        assert_eq!((world.winner, left(&world, 2)), (None, 0));
+        assert_eq!((world.winner, left(&world, 2)), (None, 0), "sem tropas para o exílio, cai na hora");
         assert_eq!(world.player(PlayerId(2)).unwrap().defeatedBy, Some(PlayerId(1)));
 
         // O jogador cai, e os outros seguem em guerra.
+        disarm(&mut world, 0);
         world.transferCity(capital(&world, 0), PlayerId(3));
         assert_eq!((world.winner, left(&world, 0)), (None, 0));
         world.step(&[]);
         let mut loaded = crate::save::deserializeWorld(&crate::save::serializeWorld(&world).unwrap(), GameData::loadDefault()).unwrap();
         assert_eq!(loaded.player(PlayerId(0)).unwrap().defeatedBy, Some(PlayerId(3)));
         for w in [&mut world, &mut loaded] {
+            disarm(w, 1);
             w.transferCity(capital(w, 1), PlayerId(3));
             assert_eq!(w.winner, None, "o império 1 ainda tem a cidade que tomou");
             w.transferCity(capital(w, 2), PlayerId(3));

@@ -267,7 +267,8 @@ test("na batalha final, quem se prepara e contra-ataca vence", async () => {
     if (attacking && second % 5 === 0) {
       const general = p.units((u) => u.kind === "general").map((id) => game.unit(id))[0] ?? { x: 32, y: 95 };
       const far = (c) => Math.hypot(c.tile[0] - general.x, c.tile[1] - general.y);
-      const [city] = game.snap.cities.filter((c) => c.owner === 1).sort((a, b) => far(a) - far(b));
+      // Primeiro a capital; depois as outras, com as que ficaram independentes.
+      const [city] = game.snap.cities.filter((c) => c.owner !== 0).sort((a, b) => Number(b.capital) - Number(a.capital) || far(a) - far(b));
       p.game.issue({ AssignCommand: { owner: 0, units: p.army() } });
       p.besiege(city);
       // Antes da cidade, os soldados que a defendem: quem só ataca o centro perde o exército.
@@ -275,7 +276,7 @@ test("na batalha final, quem se prepara e contra-ataca vence", async () => {
         const u = game.unit(id);
         const far = (foe) => Math.hypot(foe.x - u.x, foe.y - u.y);
         const [foe] = game.snap.units
-          .filter((f) => f.owner === 1 && f.attack > 0 && f.class !== "Citizen" && far(f) < 8)
+          .filter((f) => f.owner !== 0 && f.attack > 0 && f.class !== "Citizen" && far(f) < 8)
           .sort((a, b) => far(a) - far(b));
         if (foe) game.issue({ AttackUnit: { owner: 0, units: [id], target: foe.id } });
       }

@@ -129,7 +129,8 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
       meshes.clear();
     }
     for (const b of game.snap.buildings) {
-      const age = game.player(b.owner)?.age ?? 0;
+      // As das cidades que se separaram continuam como o império as deixou.
+      const age = (game.player(b.owner) ?? game.player(b.founder))?.age ?? 0;
       const size = b.city === null ? 0 : game.snap.cities.find((c) => c.id === b.city)?.size ?? 0;
       const key = `${b.kind}:${b.wonder}:${b.footprint}:${b.owner}:${b.founder}:${age}:${size}:${b.complete}`;
       let view = views.get(b.id);

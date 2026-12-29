@@ -133,6 +133,10 @@ pub fn snapshot(w: &SimWorld) -> Value {
             "fogVersion": p.fogVersion,
             "ai": p.aiDifficulty.map(AiDifficulty::label),
             "defeatedBy": p.defeatedBy,
+            "decadence": p.decadence.as_ref().map(|d| json!({
+                "capital": d.capital, "invader": d.invader, "left": d.remaining, "total": d.total,
+                "choices": d.choices.iter().map(|(city, side)| json!({ "city": city, "side": side })).collect::<Vec<_>>(),
+            })),
         })).collect::<Vec<_>>(),
         "units": w.units.iter().map(|u| json!({
             "id": u.id,

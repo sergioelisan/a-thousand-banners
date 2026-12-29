@@ -151,6 +151,13 @@
   }
   .toast { top: calc(50px + var(--top)); max-width: 74vw; font-size: 14.5px; }
   .messages { top: calc(54px + var(--top)); padding: 2px 10px; }
+  .declines { top: calc(50px + var(--top)); }
+  .decline { padding: 2px 9px 6px; gap: 0 9px; max-width: min(340px, 100vw - 240px); }
+  .decline time { font-size: 21px; }
+  .decline strong { font-size: 13.5px; }
+  .decline small { font-size: 12px; }
+  .ui:has(> .declines:not([hidden])) > .toast { top: calc(54px + var(--declines) * 46px + var(--top)); }
+  .ui:has(> .declines:not([hidden])) > .messages { top: calc(58px + var(--declines) * 46px + var(--top)); }
   .victory { font-size: 19px; }
   .tip { width: 300px; border-width: 9px; border-image-width: 9px; padding: 0 2px; gap: 2px; }
   .tip strong { font-size: 15px; }
@@ -214,6 +221,13 @@
   .drawer, .groups:not(:empty) ~ .drawer { top: calc(90px + var(--top)); max-height: calc(100% - 100px - var(--top) - var(--bottom)); }
   .toast { top: calc(92px + var(--top)); max-width: 92vw; width: max-content; }
   .messages { top: calc(96px + var(--top)); width: 92vw; }
+  /* De pé, à esquerda ficam as cidades e à direita as pesquisas, que descem. */
+  .declines { top: calc(92px + var(--top)); }
+  .decline { max-width: calc(100vw - 120px); }
+  .ui:has(> .declines:not([hidden])) > .toast { top: calc(96px + var(--declines) * 48px + var(--top)); }
+  .ui:has(> .declines:not([hidden])) > .messages { top: calc(100px + var(--declines) * 48px + var(--top)); }
+  .ui:has(> .declines:not([hidden])) > .studies { top: calc(96px + var(--declines) * 48px + var(--top)); }
+  .ui:has(> .declines:not([hidden])) > .lesson { top: calc(96px + var(--declines) * 48px + var(--top)); }
   .tip { width: calc(100% - 20px); max-width: 360px; }
   .title h1 { grid-template-columns: auto; justify-items: center; gap: 4px; }
   .title h1 img { height: 150px; }

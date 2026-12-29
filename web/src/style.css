@@ -148,6 +148,9 @@ kbd {
 }
 .city.capital { font-size: 15px; border-color: var(--brass); border-bottom: 3px solid var(--owner); }
 .city.capital::before { content: "★ "; color: var(--brass-light); }
+/* A capital perdida de um império em decadência */
+.city.lost { font-size: 15px; border-color: #e0573e; }
+.city.lost::before { content: "☆ "; color: #ff9b80; }
 /* Cidades independentes e recursos exclusivos */
 .city.free, .city.resource { --owner: #d9cba4; font-style: italic; }
 .city.resource { padding: 0 6px 1px; font-size: 11px; color: var(--brass-light); }
@@ -414,6 +417,24 @@ button.slot:is(:hover, :focus-visible)::before {
 }
 .spot-tip strong { font: 700 16px/1.2 var(--title); }
 .spot-tip p { font-size: 14.5px; }
+/* O prazo dos impérios que perderam a capital, sob a barra superior, no meio */
+.declines { position: absolute; top: 66px; left: 50%; translate: -50% 0; display: grid; gap: 4px; justify-items: center; pointer-events: none; z-index: 2; }
+.decline {
+  position: relative; display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 12px; min-height: 0; padding: 3px 12px 8px;
+  max-width: min(520px, 92vw); text-align: left; line-height: 1.15; pointer-events: auto;
+}
+.decline time { grid-row: span 2; font: 900 25px/1 var(--title); font-variant-numeric: tabular-nums; }
+.decline strong { font-size: 15.5px; }
+.decline small { font-size: 13px; }
+.decline::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: var(--left); background: var(--brass-light); }
+.decline.mine { background: #7d1f16; border-color: #ff9b80; color: #fff6dc; }
+.decline.mine.urgent time { animation: hurry 1s infinite alternate; }
+.decline.hunt { grid-template-columns: auto; padding-bottom: 4px; }
+.decline.hunt :is(time, small), .decline.hunt::after { display: none; }
+@keyframes hurry { to { color: #ffd75e; } }
+/* Os avisos descem para não cobrir o prazo. */
+.ui:has(> .declines:not([hidden])) > .toast { top: calc(74px + var(--declines) * 54px); }
+.ui:has(> .declines:not([hidden])) > .messages { top: calc(110px + var(--declines) * 54px); }
 .toast {
   position: absolute; top: 66px; left: 50%; translate: -50% 0; max-width: 60vw; padding: 0 12px;
   font-size: 16px; font-style: italic; text-align: center; pointer-events: none; z-index: 6;
@@ -651,7 +672,8 @@ input {
   .selection { flex-basis: 180px; }
 }
 @media (max-width: 1180px) {
-  .drawer, .toast { top: 104px; }
+  .drawer, .toast, .declines { top: 104px; }
+  .ui:has(> .declines:not([hidden])) > .toast { top: calc(112px + var(--declines) * 54px); }
 }
 @media (max-width: 1100px) {
   .playbill { gap: 10px 22px; padding: 4px 14px 6px; }

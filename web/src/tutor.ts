@@ -89,7 +89,7 @@ export function createTutor(game: Game, scene: THREE.Scene, ui: HTMLElement) {
     const [run, current] = [game.lesson, lesson()];
     if (!run || !current || run.state !== "playing") return;
     const { snap, localPlayer, camera } = game;
-    if (snap.winner !== null && snap.winner !== localPlayer) return game.finishLesson(false);
+    if (game.fallen || (snap.winner !== null && snap.winner !== localPlayer)) return game.finishLesson(false);
     if (!run.before) {
       run.before = { camera: { ...camera }, units: snap.units.filter((u) => u.owner === localPlayer).map((u) => u.id) };
       current.steps[run.step].enter?.(context()!);

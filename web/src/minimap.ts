@@ -117,6 +117,8 @@ export function createMinimap(game: Game) {
     const colors = new Map(
       game.snap.players.map((p) => [p.id, game.playerNation(p.id)?.primaryColorRgb ?? [220, 64, 64]]),
     );
+    // As cidades que se separaram de um império têm a cor das outras independentes.
+    colors.set(NATIVE, [205, 190, 150]);
     const colorOf = (owner: number) => (colors.get(owner) ?? [220, 64, 64]) as ByteRgb;
     /** Marcador quadrado, de pé, centrado no ponto do mapa. */
     const mark = (x: number, z: number, size: number, [r, g, b]: ByteRgb) => {

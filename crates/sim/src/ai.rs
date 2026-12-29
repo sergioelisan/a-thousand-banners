@@ -104,8 +104,12 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
 
     let Some(player) = world.player(pid) else { return Vec::new() };
     let myCities: Vec<_> = world.cities.iter().filter(|c| c.owner == pid).cloned().collect();
+    // Sem a capital, retomá-la vem antes de tudo; sem cidade nenhuma, é só o que resta.
+    let lost = player.decadence.as_ref().and_then(|d| Some((d, world.city(d.capital)?)));
     if myCities.is_empty() {
-        return Vec::new();
+        let Some((_, capital)) = lost else { return Vec::new() };
+        let front = Front::new(world, pid);
+        return front.respond().into_iter().chain(front.retake(capital, true, &mut Vec::new())).collect();
     }
 
     let mut out = Vec::new();
@@ -152,17 +156,25 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     let threat = front.threat();
     // Na fase de crescimento bastam alguns guardas: o resto vai para cidadãos, cidades e pesquisa.
     let growing = world.tick < diff.growthTicks(&world.map);
+    // Quem guarda um lugar não conta para a ofensiva: sem isto, com muitas guarnições, ela nunca sairia.
+    let keepers = if growing { Vec::new() } else { front.keepers((militaryCount / 5).max(3)) };
+    let mut posted = postedTroops(world, pid);
+    let outposts = posted.len();
+    posted.extend(&keepers);
+    let posted = &posted;
     let maxArmy =
-        if growing { 4 } else if conquers { conquest::armyGoal(world, diff.attackWaveSize(), myCities.len()) } else { wave + 5 };
+        if growing { 4 } else if conquers { conquest::armyGoal(world, diff.attackWaveSize(), myCities.len()) } else { wave + (keepers.len() + 2).max(5) + outposts.min(12) };
     // Invadida, junta quantas tropas a invasão pedir, mesmo na fase de crescimento.
     let maxArmy = maxArmy.max(threat + 3);
+    // A capital perdida pede todas as tropas que der para juntar, e o que rende vai para elas.
+    let maxArmy = if lost.is_some() { maxArmy.max(conquest::armyCap(world)) } else { maxArmy };
     // Com tudo pesquisado, o que rende vai para a guerra.
     let isLearned = player.researchedTechs.len() >= world.data.researchLimit();
     let maxArmy = if isLearned { maxArmy.max(conquest::armyCap(world)) } else { maxArmy };
     let wave = if isLearned && !conquers { wave * 3 / 2 } else { wave };
 
     // 2. Pesquisas e eras. O que a próxima custa fica guardado: a gente e as tropas além do básico só gastam o que sobra.
-    let (studies, hold) = if citizenCount < growth::PIONEERS { (Vec::new(), ResourceBundle::ZERO) } else { growth::study(world, pid, diff, &myCities, &mut spent) };
+    let (studies, hold) = if citizenCount < growth::PIONEERS || lost.is_some() { (Vec::new(), ResourceBundle::ZERO) } else { growth::study(world, pid, diff, &myCities, &mut spent) };
     out.extend(studies);
 
     // 3. Cidadãos: sem quem trabalhe não há pesquisa.
@@ -272,15 +284,16 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         && !conquers;
     // Quem defende as cidades não espera pelas pesquisas.
     let guard = match () {
+        _ if lost.is_some() => maxArmy,
         _ if threat > 0 => maxArmy.min(diff.attackWaveSize() + myCities.len() + threat * 3 / 2),
         _ if growing => 3,
-        _ if !conquers && growth::musters(world, pid, diff, myCities.len()) => wave,
+        _ if !conquers && growth::musters(world, pid, diff, myCities.len()) => wave + keepers.len(),
         _ => diff.attackWaveSize() + myCities.len() - 1,
     };
     let desire = if conquers { conquest::plan(world, pid, &myCities) } else { Plan::Usual };
     // Com tropas para uma ofensiva, a próxima cidade e a próxima era valem mais que outras.
     let savingForCity = (matches!(desire, Plan::Save | Plan::Found(_))) && militaryCount >= wave;
-    if militaryCount < maxArmy && (threat > 0 || !savingForLandfall && !savingForCity) {
+    if militaryCount < maxArmy && (threat > 0 || lost.is_some() || !savingForLandfall && !savingForCity) {
         let infCount = countClass(world, pid, UnitClass::Infantry);
         let archCount = countClass(world, pid, UnitClass::Archer);
         let cavCount = countClass(world, pid, UnitClass::Cavalry);
@@ -467,7 +480,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                 Some(("grand_library", None, capitalTile))
             } else if player.age >= 4 && countKind("airfield") == 0 {
                 Some(("airfield", None, capitalTile))
-            } else if player.age >= 1 && !growing && world.buildingCountOfKind(pid, "palace") == 0 {
+            } else if player.age >= 1 && !growing && lost.is_none() && world.buildingCountOfKind(pid, "palace") == 0 {
                 Some(("palace", None, capitalTile))
             } else if let Some(city) = marketCity() {
                 // Um por cidade: cada um é mais um destino para os outros.
@@ -525,7 +538,6 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     out.extend(tradeSurplus(world, pid, &spent));
 
     // 5. Combate: quem está em luta responde, e as invasões recebem o bastante para vencê-las. O resto segue livre.
-    let posted = &postedTroops(world, pid);
     let idle = |supply: bool| {
         world
             .units
@@ -543,15 +555,23 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
 
     front.shelter(&mut out);
     out.extend(front.mend());
-    out.extend(front.defend(&mut idleMilitary, if conquers { conquest::DEFENSE } else { i32::MAX }));
+    out.extend(front.garrison(&keepers));
+    out.extend(front.defend(&mut idleMilitary, &keepers, if conquers { conquest::DEFENSE } else { i32::MAX }));
+    // Quem sobrou da guarnição fica em casa.
+    idleMilitary.retain(|id| !keepers.contains(id));
     // Quem já foi mandado à cidade independente fica por conta dela.
     let squadOut = town.map_or(Vec::new(), |t| front.around(t.center()));
     let awaited = world.sites.iter().filter(|s| world.units.iter().any(|u| u.owner == pid && u.order == UnitOrder::Settle(s.id)));
     let escorts: Vec<UnitId> = awaited.filter(|s| s.kind == SiteKind::City).flat_map(|s| front.around(s.center())).collect();
     idleMilitary.retain(|id| !squadOut.contains(id) && !escorts.contains(id));
     out.extend(front.callOff(&[squadOut.as_slice(), &escorts].concat()));
-    out.extend(front.pressOn(&mut idleMilitary));
     out.extend(front.respond());
+    if let Some((decadence, capital)) = lost {
+        // Com metade do prazo gasta, vai com o que tem: depois dele não sobra império.
+        out.extend(front.retake(capital, decadence.remaining < decadence.total / 2, &mut idleMilitary));
+        return out;
+    }
+    out.extend(front.pressOn(&mut idleMilitary));
 
     // Uma parte do exército toma a cidade independente mais próxima, com um Mercador se ela ainda for livre.
     let envoy = idleMerchants.first().copied();
@@ -579,8 +599,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     }
     if !growing && if conquers { chosen.is_some() } else { idleMilitary.len() >= wave } {
         idleMilitary.extend(idle(true));
-        let capPos = Vec2Fx::tileCenter(myCities[0].centerTile.0, myCities[0].centerTile.1);
-        // Alvo prioritário: cidade inimiga mais próxima.
+        // Alvo prioritário: a cidade rival mais próxima, com preferência pelas capitais.
         let sails = world.sails(pid);
         let enemyCity = if conquers {
             chosen
@@ -592,7 +611,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
             // Sem Estaleiro, só o que se alcança por terra.
             .filter(|c| sails || !world.map.hasOverseas() || world.map.sameLand(c.centerTile, myCities[0].centerTile))
             .min_by_key(|c| {
-                capPos.distanceSquared(Vec2Fx::tileCenter(c.centerTile.0, c.centerTile.1))
+                (effort(world, pid, c, away(c.centerTile, myCities[0].centerTile)), c.id)
             })
         };
         // Contra uma defesa mais forte, espera juntar mais gente, até o exército não ter como crescer.
@@ -687,11 +706,25 @@ fn nextFreeCity(world: &SimWorld, pid: PlayerId, home: (u32, u32)) -> Option<&Si
         .min_by_key(|s| (away(s.tile), s.id))
 }
 
-/// Tropas que a IA não tira do lugar: as que esperam o Mercador tomar uma cidade independente e a guarnição de duas
-/// que fica em cada uma das que já controla.
+/// O que custa ir atrás de uma cidade rival, em tiles. Uma capital compensa um caminho bem maior, porque derruba o
+/// império todo; as outras cidades de quem já perdeu a dele podem esperar, porque ele cai sozinho.
+pub(crate) fn effort(world: &SimWorld, pid: PlayerId, city: &City, far: i32) -> i32 {
+    let isFading = world.player(city.owner).is_some_and(|p| p.decadence.as_ref().is_some_and(|d| d.invader == pid));
+    far * if world.isCapital(city) { 60 } else if isFading { 130 } else { 100 } / 100
+}
+
+/// Tropas que a IA não tira do lugar: as que esperam o Mercador tomar uma cidade independente, a guarnição de duas
+/// que fica em cada uma das que já controla e a que segura a capital de um império em decadência.
 fn postedTroops(world: &SimWorld, pid: PlayerId) -> Vec<UnitId> {
     const GARRISON: usize = 2;
+    const HOLD: usize = 6;
     let mut posted = Vec::new();
+    for city in world.cities.iter().filter(|c| c.owner == pid && world.isLostCapital(c.id)) {
+        let near = world.units.iter().filter(|u| {
+            u.owner == pid && !u.class.isCivilian() && u.isAvailable() && away(world.posToTile(u.pos), city.centerTile) <= TOWN_RADIUS + 3
+        });
+        posted.extend(near.map(|u| u.id).take(HOLD));
+    }
     for site in world.sites.iter().filter(|s| s.kind == SiteKind::City) {
         let taking = site.claimant == Some(pid)
             || world.units.iter().any(|u| u.owner == pid && u.order == UnitOrder::Settle(site.id));

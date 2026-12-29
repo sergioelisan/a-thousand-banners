@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { h, setText } from "./dom";
-import { FOG, type Game } from "./game";
+import { FOG, NATIVE, type Game } from "./game";
 import { unitHeights } from "./units";
 
 export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -25,6 +25,7 @@ export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanva
   function paint(label: HTMLElement, owner: number): void {
     const color = game.playerNation(owner)?.primaryColorRgb;
     if (color) label.style.setProperty("--owner", `rgb(${color.join(" ")})`);
+    else label.style.removeProperty("--owner");
   }
 
   function updateRulers(): void {
@@ -82,6 +83,7 @@ export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanva
       if (layer.hidden) return;
       updateRulers();
       updateSites();
+      const lost = new Set(game.snap.players.map((p) => p.decadence?.capital));
       for (const city of game.snap.cities) {
         const b = game.building(city.building);
         let label = labels.get(city.id);
@@ -94,6 +96,8 @@ export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanva
         if (!b || label.hidden) continue;
         setText(label, city.name);
         label.classList.toggle("capital", city.capital);
+        label.classList.toggle("lost", lost.has(city.id));
+        label.classList.toggle("free", city.owner === NATIVE);
         paint(label, city.owner);
         // A quina da frente é o ponto mais baixo da construção na tela.
         const [x, z] = [b.tile[0] + b.footprint, b.tile[1] + b.footprint];

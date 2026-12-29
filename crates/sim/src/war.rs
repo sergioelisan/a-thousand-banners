@@ -65,6 +65,12 @@ impl<'a> Front<'a> {
         for u in world.units.iter().filter(|u| isSoldier(u) && u.owner != PlayerId::NATIVE && !world.isAfloat(u)) {
             if u.owner == pid { &mut ours } else { &mut foes }.push((u, world.posToTile(u.pos)));
         }
+        // A guarda das cidades que se separaram de um império luta por elas; a das outras é com o Mercador.
+        let free: Vec<Tile> = world.cities.iter().filter(|c| c.owner == PlayerId::NATIVE).map(|c| c.centerTile).collect();
+        if !free.is_empty() {
+            let guards = world.units.iter().filter(|u| isSoldier(u) && u.owner == PlayerId::NATIVE).map(|u| (u, world.posToTile(u.pos)));
+            foes.extend(guards.filter(|(_, at)| free.iter().any(|c| away(*c, *at) <= GROUP)));
+        }
         Self { world, pid, ours, foes }
     }
 
@@ -117,13 +123,16 @@ impl<'a> Front<'a> {
             .chain(self.world.units.iter().filter(|u| u.owner == self.pid && u.class == UnitClass::Trade).map(|u| self.world.posToTile(u.pos)))
             .collect();
         let mut groups: Vec<Vec<(&Unit, Tile)>> = Vec::new();
-        for &(foe, at) in self.foes.iter().filter(|(_, at)| self.isHome(*at) || doors.iter().any(|&d| away(d, *at) <= DOORSTEP)) {
+        // Uma guarda não sai do lugar: não invade ninguém.
+        for &(foe, at) in self.foes.iter().filter(|(foe, _)| foe.owner != PlayerId::NATIVE).filter(|(_, at)| self.isHome(*at) || doors.iter().any(|&d| away(d, *at) <= DOORSTEP)) {
             match groups.iter_mut().find(|g| g[0].0.domain == foe.domain && away(g[0].1, at) <= GROUP) {
                 Some(group) => group.push((foe, at)),
                 None => groups.push(vec![(foe, at)]),
             }
         }
-        groups.sort_by_key(|g| (std::cmp::Reverse(g.len()), g[0].0.id));
+        // A capital primeiro: perdê-la custa o império.
+        let capital = self.world.capitalOf(self.pid).map(|c| c.centerTile);
+        groups.sort_by_key(|g| (!capital.is_some_and(|c| away(c, g[0].1) <= 2 * GROUP), std::cmp::Reverse(g.len()), g[0].0.id));
         groups
     }
 
@@ -134,10 +143,16 @@ impl<'a> Front<'a> {
 
     /// Manda contra cada invasão o bastante para vencê-la: primeiro as tropas livres e, se não bastarem, as que
     /// marcham para longe. Quem não basta espera junto à cidade, que também atira. As que saem somem de `free`.
-    pub(crate) fn defend(&self, free: &mut Vec<UnitId>, reach: i32) -> Vec<Command> {
+    /// A guarnição da capital, `keepers`, só entra na defesa dela.
+    pub(crate) fn defend(&self, free: &mut Vec<UnitId>, keepers: &[UnitId], reach: i32) -> Vec<Command> {
         let mut out = Vec::new();
+        let mut keepers = keepers.to_vec();
+        let capital = self.world.capitalOf(self.pid).map(|c| c.centerTile);
         for group in self.invasions() {
             let (lead, at) = group[0];
+            if capital.is_some_and(|c| away(c, at) <= GROUP + CONTACT) {
+                free.append(&mut keepers);
+            }
             let danger = Force::of(group.iter().map(|g| g.0));
             // Quem já luta ali conta.
             let mut force = Force::of(self.ours.iter().filter(|(u, t)| away(*t, at) <= GROUP && !free.contains(&u.id)).map(|o| o.0));
@@ -189,6 +204,39 @@ impl<'a> Front<'a> {
         }
         out.extend(self.police(free));
         out
+    }
+
+    /// As tropas que guardam a capital: as livres mais próximas dela, contando as que já foram chamadas. O General e as
+    /// máquinas vão com o exército.
+    pub(crate) fn keepers(&self, count: usize) -> Vec<UnitId> {
+        let Some(home) = self.world.capitalOf(self.pid).map(|c| c.centerTile) else { return Vec::new() };
+        // Quem já volta para ela vale como se estivesse lá: senão, a cada decisão outros seriam chamados no lugar.
+        let place = |u: &Unit, at: Tile| match u.order {
+            UnitOrder::Move { target } => Some(away(self.world.posToTile(target), home)).filter(|&far| far <= GROUP),
+            _ => u.isAvailable().then(|| away(at, home)),
+        };
+        let mut near: Vec<(i32, UnitId)> = self.ours.iter()
+            .filter(|(u, at)| canCaptureCities(u.class) && self.world.data.unit(&u.kind).is_none_or(|d| d.command.is_none()) && self.world.canReach(self.pid, *at, home))
+            .filter_map(|(u, at)| Some((place(u, *at)?, u.id))).collect();
+        near.sort_unstable();
+        near.into_iter().take(count).map(|n| n.1).collect()
+    }
+
+    /// Chama para perto da capital quem a guarda e está longe dela.
+    pub(crate) fn garrison(&self, keepers: &[UnitId]) -> Option<Command> {
+        let home = self.world.capitalOf(self.pid)?.centerTile;
+        let units: Vec<UnitId> = self.ours.iter().filter(|(u, at)| keepers.contains(&u.id) && u.isAvailable() && away(*at, home) > GROUP).map(|(u, _)| u.id).collect();
+        if units.is_empty() {
+            return None;
+        }
+        // Fora das ruas e estradas: paradas nelas, as tropas prenderiam as carruagens de comércio.
+        let paved: Vec<Tile> = self.world.streets.iter().flat_map(|s| s.tiles.iter().copied())
+            .chain(self.world.roads.iter().flat_map(|r| r.tiles.iter().map(|t| t.at))).filter(|t| away(*t, home) <= GROUP).collect();
+        let isOpen = |t: &Tile| self.world.isTileWalkable(t.0, t.1) && self.world.buildingAtTile(t.0, t.1).is_none() && paved.iter().all(|p| away(*p, *t) > 2);
+        let (x, y) = (4..=9i32).flat_map(|r| (-r..=r).flat_map(move |i| [(i, r), (r, i), (i, -r), (-r, i)]))
+            .map(|(dx, dy)| (home.0.saturating_add_signed(dx), home.1.saturating_add_signed(dy)))
+            .find(|t| self.world.map.sameLand(*t, home) && isOpen(t)).unwrap_or((home.0 + 3, home.1 + 3));
+        Some(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x, y), formation: FormationKind::Box })
     }
 
     /// Se vale a pena chamar de volta uma tropa em marcha: não, se ela já chegou à cidade que vai tomar.
@@ -254,6 +302,24 @@ impl<'a> Front<'a> {
             out.extend(if self.isWinnable(city, all, RETREAT) { self.storm(city, units) } else { self.goHome(units) });
         }
         out
+    }
+
+    /// Manda à capital perdida as tropas livres e as que cercavam outras cidades, se bastarem ou se for `desperate`. As
+    /// que já lutam ficam na luta. As que recebem ordem somem de `free`.
+    pub(crate) fn retake(&self, capital: &City, desperate: bool, free: &mut Vec<UnitId>) -> Vec<Command> {
+        let troops: Vec<&Unit> = self.ours.iter().map(|o| o.0).filter(|u| match u.order {
+            UnitOrder::AttackBuilding(id) => id != capital.buildingId,
+            _ => u.isAvailable(),
+        }).filter(|u| u.domain != MovementDomain::Land || self.world.canReach(self.pid, self.world.posToTile(u.pos), capital.centerTile)).collect();
+        // Quem já está a caminho conta.
+        let going = self.ours.iter().map(|o| o.0).filter(|u| u.order == UnitOrder::AttackBuilding(capital.buildingId));
+        if troops.is_empty() || !desperate && !self.isWinnable(capital, Force::of(troops.iter().copied().chain(going)), 110) {
+            return Vec::new();
+        }
+        let units: Vec<UnitId> = troops.iter().map(|u| u.id).collect();
+        free.retain(|id| !units.contains(id));
+        let command = Command::AssignCommand { owner: self.pid, units: units.clone() };
+        [Some(command), self.storm(capital, units)].into_iter().flatten().collect()
     }
 
     /// Se uma força vence quem defende a cidade, com `pct`% de folga.
@@ -422,6 +488,32 @@ mod tests {
             assert_eq!(alive(&world, ME), 0, "{diff:?}: os invasores ficaram");
             assert_eq!(world.cityCount(FOE), 1);
         }
+    }
+
+    /// Na ofensiva, uma parte do exército fica guardando a capital, e volta para ela se estiver longe.
+    #[test]
+    fn someTroopsStayToGuardTheCapital() {
+        for diff in LEVELS {
+            let mut world = field(diff);
+            let (x, y) = home(&world, FOE);
+            army(&mut world, FOE, (x + 4, y + 4), 25);
+            let mut marched = false;
+            for _ in 0..600 {
+                world.step(&[]);
+                let soldiers = || world.units.iter().filter(|u| u.owner == FOE && isSoldier(u));
+                let attacking = soldiers().filter(|u| matches!(u.order, UnitOrder::AttackBuilding(_)) && !u.isRaiding()).count();
+                marched |= attacking >= 10;
+                assert!(soldiers().filter(|u| away(world.posToTile(u.pos), (x, y)) <= GROUP).count() >= 3, "{diff:?}: a capital ficou sozinha");
+            }
+            assert!(marched, "{diff:?}: a ofensiva não saiu");
+        }
+        let mut world = field(AiDifficulty::Normal);
+        let (x, y) = home(&world, FOE);
+        let units = army(&mut world, FOE, (x - 20, y - 20), 5);
+        let front = Front::new(&world, FOE);
+        let keepers = front.keepers(3);
+        assert_eq!(keepers.len(), 3);
+        assert!(matches!(front.garrison(&keepers), Some(Command::MoveUnits { units: called, .. }) if called.iter().all(|u| units.contains(u))));
     }
 
     /// Os cidadãos saem da frente dos soldados e, passado o perigo, consertam a cidade.

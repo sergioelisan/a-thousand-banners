@@ -112,8 +112,17 @@ export interface Player {
   /** Alíquota cobrada agora, a maior que as pesquisas permitem e quanto do que ela retém vira Riqueza, em %. */
   tax: number; taxMax: number; taxYield: number;
   techs: string[]; wonders: string[]; fogVersion: number; ai: string | null;
-  /** Quem tomou a última cidade dele, tirando-o da partida. */
+  /** Quem o tirou da partida, por ter a capital dele quando a decadência acabou. */
   defeatedBy: number | null;
+  /** Só enquanto ele está sem a capital. */
+  decadence: Decadence | null;
+}
+/** A queda da capital: `left` e `total` são ticks; `choices`, o lado que cada cidade já escolheu, em ordem. */
+export interface Decadence {
+  /** A cidade perdida, a que é preciso retomar. */
+  capital: number;
+  invader: number; left: number; total: number;
+  choices: { city: number; side: "Loyal" | "Independent" | "Invader" }[];
 }
 /** O que uma tropa sem ordens faz com os inimigos por perto. */
 export type Stance = "Attack" | "Defend" | "Hold";

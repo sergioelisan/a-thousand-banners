@@ -14,7 +14,7 @@ impl SimWorld {
     }
 
     /// Cidade do Palácio pronto do império.
-    fn palaceCity(&self, owner: PlayerId) -> Option<&City> {
+    pub(crate) fn palaceCity(&self, owner: PlayerId) -> Option<&City> {
         let palace = self.buildings.iter().find(|b| b.owner == owner && b.isActive() && self.isPalace(b))?;
         self.nearestCity(owner, palace.centerTile())
     }
@@ -22,12 +22,12 @@ impl SimWorld {
     /// Se é a cidade inicial do dono. `newMatch` funda as capitais em ordem, então a cidade N é a do
     /// jogador N; para quem a conquista, ela é uma cidade comum.
     pub(crate) fn isFoundingCity(city: &City) -> bool {
-        city.id.0 == u32::from(city.owner.0)
+        city.owner != PlayerId::NATIVE && city.id.0 == u32::from(city.owner.0)
     }
 
-    /// A capital é a cidade do Palácio Imperial. Sem Palácio, a cidade inicial.
+    /// Se é a capital do dono (ver `capitalOf`).
     pub fn isCapital(&self, city: &City) -> bool {
-        self.palaceCity(city.owner).map_or_else(|| Self::isFoundingCity(city), |seat| seat.id == city.id)
+        self.capitalOf(city.owner).is_some_and(|seat| seat.id == city.id)
     }
 
     /// Põe em marcha a sucessão nos palácios de quem está sem Imperador. A fila de treino cuida do resto:
@@ -179,7 +179,8 @@ mod tests {
         let lost = world.building(palace).unwrap();
         assert!(lost.owner == FOE && lost.disabled);
         assert_eq!(world.buildingCountOfKind(FOE, "palace"), 0);
-        assert!(world.isCapital(&city(&world, 0)) && !world.isCapital(&city(&world, 2)));
+        assert_eq!(capitals(&world), [false, false], "no exílio não há capital");
+        assert!(!world.canPlaceBuilding(ME, "palace", (x + 5, y + 4), None), "nem se ergue outra");
         assert_eq!(emperors(&world, ME).len(), 1);
         assert_eq!(world.winner, None);
         // Desativado, não coroa ninguém para o conquistador.

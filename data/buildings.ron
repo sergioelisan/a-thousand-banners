@@ -380,7 +380,7 @@
     (
         id: "palace",
         name: "Palácio Imperial",
-        description: "Sede do império: a cidade onde ele fica se torna a capital. Coroa sozinho, e de graça, o Imperador, um super General com nome próprio; se ele morrer, outro líder assume em 30 s.",
+        description: "Sede do império: a cidade onde ele fica se torna a capital, e perdê-la põe o império em decadência. Coroa sozinho, e de graça, o Imperador, um super General com nome próprio; se ele morrer, outro líder assume em 30 s.",
         minAge: 1,
         footprint: 4,
         hp: 1500,

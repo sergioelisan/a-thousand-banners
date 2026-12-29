@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ai::findNearestTerrain;
+use crate::ai::{effort, findNearestTerrain};
 use crate::growth;
 use crate::command::{BuildingId, Command, PlayerId, UnitId};
 use crate::data::{FormationKind, MovementDomain, UnitClass};
@@ -321,7 +321,7 @@ fn front<'a>(world: &'a SimWorld, pid: PlayerId, cities: &[City]) -> Option<(Til
                 .min()?;
             let guards = soldiers.iter().filter(|(owner, at)| *owner == c.owner && away(*at, c.centerTile) <= 16).count() as i32;
             let down = world.building(c.buildingId).is_some_and(|b| b.hp <= 0);
-            Some((far + 4 * guards.min(15) - if down { 60 } else { 0 }, c.id, home, c))
+            Some((effort(world, pid, c, far) + 4 * guards.min(15) - if down { 60 } else { 0 }, c.id, home, c))
         })
         .min_by_key(|&(effort, id, ..)| (effort, id))
         .map(|(.., home, city)| (home, city))

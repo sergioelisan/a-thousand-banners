@@ -89,6 +89,9 @@ const general = (s: Scene) => mine(s).find((u) => s.game.isGeneral(u));
 const underCommand = (s: Scene) => mine(s).filter((u) => u.commander !== null && u.commander === general(s)?.id);
 /** Se um recurso exclusivo ou uma cidade independente já é do jogador. */
 const held = (s: Scene, kind: Site["kind"]) => s.game.snap.sites.some((x) => x.kind === kind && x.holder === s.game.localPlayer);
+/** A capital inimiga, enquanto ela não cai, ou a cidade de fora do império mais perto da nossa. */
+const nextTarget = (s: Scene): Tile | null =>
+  s.game.snap.cities.find((c) => c.capital && c.owner !== s.game.localPlayer)?.tile ?? nextCity(s);
 /** A cidade inimiga mais perto da nossa capital. */
 const nextCity = (s: Scene): Tile | null => {
   const home = cities(s).find((c) => c.capital)?.tile ?? [0, 0];
@@ -446,7 +449,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Cuide da capital",
-            text: "Se o inimigo tomar a cidade, as construções principais param de funcionar. Se você tomar as dele, pode reativá-las por metade do custo.",
+            text: "Se um inimigo a tomar, seu império entra em decadência: ele acaba em 2 minutos para cada cidade que tinha, contando a capital, e até lá suas cidades vão ficando independentes ou se aliando ao invasor. Soldados e um Templo seguram a fidelidade delas. Retome a capital a tempo e todas as que mudaram de lado voltam.",
           },
         ],
       },
@@ -766,7 +769,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "A cidade é sua",
-            text: "As construções dela vieram junto. Mande cidadãos reformarem o centro. Quem perde a última cidade perde a partida, e é assim que se vence.",
+            text: "As construções dela vieram junto. Mande cidadãos reformarem o centro. Para derrubar um império, tome a capital dele, a cidade com estrela no nome.",
           },
         ],
       },
@@ -857,8 +860,14 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
             done: (s) => cities(s).some((c) => s.game.building(c.building)?.founder !== s.game.localPlayer),
           },
           {
+            title: "Derrube a capital",
+            text: "Tome a capital de Cartago, a cidade com estrela no nome. Sem ela, o império inimigo entra em decadência, e o prazo aparece no alto da tela.",
+            spot: nextTarget,
+            done: (s) => s.game.snap.players.every((p) => p.id === s.game.localPlayer || p.decadence !== null || p.defeatedBy !== null),
+          },
+          {
             title: "Vença a guerra",
-            text: "Conquiste todas as cidades que restam a Cartago. A marca mostra a próxima.",
+            text: "Segure a capital até o prazo acabar: se Cartago a retomar, tudo recomeça. Enquanto isso, conquiste as cidades que não se aliaram a você, inclusive as que ficaram independentes. A marca mostra a próxima.",
             spot: nextCity,
             done: (s) => s.game.snap.winner === s.game.localPlayer,
           },

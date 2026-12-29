@@ -13,6 +13,7 @@ pub mod combat;
 pub mod command;
 mod conquest;
 mod cabinet;
+pub mod decadence;
 mod growth;
 pub mod laws;
 pub mod data;
@@ -51,6 +52,7 @@ pub use data::{
     AgeDef, BuildingDef, CitySize, CommandAura, EmpireBonus, FormationKind, GameData, LawBonus, MovementDomain, NationDef, ResourceBundle,
     ResourceKind, TechBranch, TechDef, TechEffect, UnitClass, UnitDef, WonderDef,
 };
+pub use decadence::{Allegiance, DECADENCE_TICKS_PER_CITY, Decadence};
 pub use exchange::{Prices, Quote};
 pub use map::{Climate, MapGrid, MapSite, SiteKind, TerrainType};
 pub use mapgen::{Level, MapKind, MapOptions, MapPlan, MapSize, capitalAnchors, startSites};

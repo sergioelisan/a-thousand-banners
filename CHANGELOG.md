@@ -6,13 +6,20 @@ O que ainda não foi publicado fica em "Próxima publicação", que só aparece 
 
 ## Próxima publicação
 
-Conquista do Mundo, Era Moderna e lista de jogadores
+Conquista do Mundo, queda da capital, leis e Era Moderna
 
 - Conquista do Mundo tem dois modos. No Mapa-múndi, uma campanha por turnos em 42 setores da Terra, você invade um setor vizinho de cada vez. A campanha antiga, de 8 províncias, saiu.
 - Na Grande partida, as 15 civilizações disputam o mundo inteiro numa guerra só, cada uma perto de onde viveu.
 - A Era Moderna é a quinta era do jogo, e é nela que agora se constrói o Aeródromo.
 - A Biblioteca virou uma tabela com 20 grandes pesquisas, quatro por era. Dá para adiantar as de uma era futura, pagando mais.
 - Cada pesquisa civil da Biblioteca permite fundar mais 2 cidades. As conquistadas não contam nesse limite.
+- O Parlamento, com nome próprio em cada civilização, vota um par de leis por era, como Monarquia ou República. Escolhida uma, a outra desaparece para sempre.
+- Pesquisas de impostos deixam escolher uma alíquota: parte dos outros recursos vira Riqueza. Dá para mudá-la quando quiser.
+- O computador luta melhor: enfrenta os soldados antes de cercar a cidade, chama as tropas de volta quando é invadido, recua quando perde e conserta o que foi danificado. Também chega à Era Moderna.
+- Para derrubar um império, tome a capital dele. Ele entra em decadência por 2 minutos para cada cidade que tinha, contando a capital, com o prazo no alto da tela, e as cidades dele escolhem um lado, uma a uma: continuam fiéis, ficam independentes ou se aliam a quem tomou a capital.
+- Se a capital for a sua, retome-a antes do fim do prazo: a decadência acaba e as cidades que mudaram de lado voltam, até as que se aliaram ao invasor. Soldados e um Templo ajudam uma cidade a continuar fiel.
+- Acabado o prazo, o império cai e as cidades que restavam ficam independentes, com as tropas que estiverem nelas. Para vencer, conquiste também essas cidades: basta um exército, sem Mercador.
+- O computador ataca as capitais primeiro, deixa uma guarnição na dele, defende-a antes das outras cidades e tenta retomá-la.
 - Um ícone à direita mostra a lista de jogadores, do mais ao menos desenvolvido.
 - Esta tela de novidades, em Sobre.
 

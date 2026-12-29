@@ -40,7 +40,7 @@ type Sim = Awaited<ReturnType<typeof loadWasm>>;
 export const FOG = { unexplored: 0, explored: 1, visible: 2 } as const;
 export const TERRAIN = { water: 0, sand: 1, grass: 2, forest: 3, hill: 4, mountain: 5, river: 6 } as const;
 export const NO_OWNER = 255;
-/** Dono da guarda das cidades independentes, como `PlayerId::NATIVE` no Rust. */
+/** Dono da guarda das cidades independentes e das que se separaram de um império, como `PlayerId::NATIVE` no Rust. */
 export const NATIVE = 255;
 /** Até onde, em tiles, um clique em volta do centro conta como na cidade independente. */
 const TOWN_RADIUS = 6;
@@ -359,8 +359,11 @@ export class Game {
 
   /** Civilização cujos trajes a guarda de uma cidade independente usa. */
   guardNation({ x, y }: Unit): string {
-    const away = (s: Site) => Math.hypot(s.tile[0] - x, s.tile[1] - y);
+    const away = (s: { tile: Tile }) => Math.hypot(s.tile[0] - x, s.tile[1] - y);
     const [city] = this.snap.sites.filter((s) => s.kind === "City").sort((a, b) => away(a) - away(b));
+    // A de uma cidade que se separou de um império se veste como o povo dele.
+    const [town] = this.snap.cities.filter((c) => c.owner === NATIVE).sort((a, b) => away(a) - away(b));
+    if (town && (!city || away(town) < away(city))) return this.player(this.building(town.building)?.founder ?? -1)?.nation ?? "mali";
     return this.data.sites.cities.some((c) => c.id === city?.def && c.native) ? "maias" : "mali";
   }
 
@@ -380,7 +383,7 @@ export class Game {
     return this.showFog && !this.fallen;
   }
 
-  /** Se o jogador perdeu a última cidade. A guerra pode continuar entre os outros. */
+  /** Se o império do jogador já caiu. A guerra pode continuar entre os outros. */
   get fallen(): boolean {
     return this.me.defeatedBy != null;
   }
@@ -530,7 +533,9 @@ export class Game {
 
   focusEmpire(owner: number): void {
     const cities = this.snap.cities.filter((c) => c.owner === owner);
-    const city = cities.find((c) => c.capital) ?? cities[0];
+    // No exílio, a capital é a que se perdeu.
+    const lost = this.player(owner)?.decadence?.capital;
+    const city = this.snap.cities.find((c) => c.id === lost) ?? cities.find((c) => c.capital) ?? cities[0];
     if (city) this.centerOn(city);
   }
 
@@ -700,6 +705,9 @@ export class Game {
     if (b.demolition) return;
     if (b.city !== null && this.snap.cities.filter((c) => c.owner === this.localPlayer).length < 2) {
       return this.showToast("Seu último Centro Urbano não pode ser demolido.");
+    }
+    if (b.city !== null && this.snap.players.some((p) => p.decadence?.capital === b.city)) {
+      return this.showToast("A capital de um império em decadência não pode ser demolida: ele ainda pode retomá-la.");
     }
     this.issue({ Demolish: { owner: this.localPlayer, building: b.id, start: true } });
     this.playSound("order");
@@ -1330,7 +1338,7 @@ export class Game {
     this.worldReplaced();
     this.setMode("playing");
     this.playSound("age");
-    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Conquiste todas as cidades do rival.`);
+    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Tome a capital do rival para derrubá-lo e conquiste as cidades que não se aliarem a você.`);
   }
 
   trustGarrison(): void {
