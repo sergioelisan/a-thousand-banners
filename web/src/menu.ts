@@ -1,7 +1,9 @@
 // Menu principal e suas telas, sala do multiplayer, pausa e mapa da campanha.
 
+import changelogText from "../../CHANGELOG.md?raw";
 import creditsText from "../../CREDITS.md?raw";
 import { CHART_COLORS } from "./climate";
+import { parseChangelog } from "./changelog";
 import { parseCredits } from "./credits";
 import { button, h } from "./dom";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
@@ -550,7 +552,19 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("h2", {}, "Programação"),
       h("ul", {}, ...PROGRAMMERS.map((name) => h("li", {}, name))),
       h("p.note", {}, `Código aberto, sob a licença MIT, em ${REPOSITORY}`),
-      back(),
+      h("div.pair", {}, act("Novidades", () => game.openPage("changelog")), back()),
+    );
+
+  /** O que ainda não foi publicado só aparece no modo de desenvolvimento, para ser revisto. */
+  const changelog = () =>
+    h("div.card.paper.credits.changelog", {},
+      h("h1", {}, "Novidades"),
+      ...parseChangelog(changelogText).filter((r) => r.published || import.meta.env.DEV).map(({ date, summary, changes }) => h("section", {},
+        h("h2", {}, summary),
+        h("p.note", {}, date),
+        h("ul", {}, ...changes.map((change) => h("li", {}, change))),
+      )),
+      h("footer", {}, act("Voltar", () => game.openPage("about"), { hotkey: "Esc" })),
     );
 
   /** Link que abre no navegador, fora do jogo. */
@@ -666,7 +680,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, net: network, options, install: installSteps, about, credits };
+      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, net: network, options, install: installSteps, about, changelog, credits };
       const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");

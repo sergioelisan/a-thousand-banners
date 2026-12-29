@@ -635,6 +635,7 @@ input {
 .about h2 { padding-top: 8px; border-top: 1px solid var(--ink-soft); }
 .about ul { margin: 0; padding: 0; list-style: none; text-align: center; font: 700 19px/1.4 var(--title); }
 .about .note { overflow-wrap: anywhere; }
+.about .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* --- Créditos --- */
 
@@ -648,6 +649,12 @@ input {
 .credits a { color: var(--oxblood); text-underline-offset: 2px; }
 /* A lista é longa: Voltar fica sempre à vista. */
 .credits footer { position: sticky; bottom: 0; display: grid; padding: 8px 0 6px; background: var(--paper); border-top: 3px double var(--ink); }
+
+/* --- Novidades: a tela dos créditos, com a lista em linhas --- */
+
+.changelog section { gap: 5px; }
+.changelog h1 + section h2 { padding-top: 0; border: 0; }
+.changelog ul { display: grid; gap: 5px; padding-left: 1.2em; list-style: disc; font-size: 16px; line-height: 1.35; }
 
 /* --- Tutorial: a lista de lições no menu --- */
 

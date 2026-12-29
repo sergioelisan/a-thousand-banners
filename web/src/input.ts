@@ -101,7 +101,7 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
 function onEscape(game: Game): boolean {
   if (game.mode === "menu") {
     if (game.menuPage === "main") return false;
-    game.openPage("main");
+    game.openPage(game.menuPage === "changelog" ? "about" : "main");
   } else if (game.mode === "lobby") game.cancelLobby();
   else if (game.mode === "campaign") game.setMode("menu");
   else if (game.mode === "paused" && game.menuPage === "options") game.openPage("main");

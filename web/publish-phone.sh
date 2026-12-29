@@ -4,6 +4,12 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
+# A seção vira a data da publicação, para os jogadores verem o que há de novo.
+if grep -q '^## Próxima publicação' ../CHANGELOG.md; then
+  echo 'Em CHANGELOG.md, troque o título "Próxima publicação" pela data e a hora de agora antes de publicar.' >&2
+  exit 1
+fi
+
 npm run build:phone
 touch dist-phone/.nojekyll
 

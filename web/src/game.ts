@@ -31,7 +31,7 @@ export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
 /** Telas do menu principal, com `mode` em `menu`. `options` também abre na pausa. */
-export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "net" | "options" | "install" | "about" | "credits";
+export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "net" | "options" | "install" | "about" | "changelog" | "credits";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "age" | "victory";

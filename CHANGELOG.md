@@ -1,0 +1,70 @@
+# Novidades
+
+O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção, da mais nova para a mais antiga: a data, uma linha de resumo e uma lista, em texto simples e na linguagem de quem joga.
+
+O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
+
+## Próxima publicação
+
+Conquista do Mundo, Era Moderna e lista de jogadores
+
+- Conquista do Mundo tem dois modos. No Mapa-múndi, uma campanha por turnos em 42 setores da Terra, você invade um setor vizinho de cada vez. A campanha antiga, de 8 províncias, saiu.
+- Na Grande partida, as 15 civilizações disputam o mundo inteiro numa guerra só, cada uma perto de onde viveu.
+- A Era Moderna é a quinta era do jogo, e é nela que agora se constrói o Aeródromo.
+- A Biblioteca virou uma tabela com 20 grandes pesquisas, quatro por era. Dá para adiantar as de uma era futura, pagando mais.
+- Cada pesquisa civil da Biblioteca permite fundar mais 2 cidades. As conquistadas não contam nesse limite.
+- Um ícone à direita mostra a lista de jogadores, do mais ao menos desenvolvido.
+- Esta tela de novidades, em Sobre.
+
+## 27 de dezembro de 2026, 1h04
+
+Menu novo e ilhas de verdade
+
+- Nova Partida e Jogar em Rede têm as opções organizadas em grupos.
+- O fundo do menu alterna quatro cenas do jogo: batalha, cidade, marcha e frota.
+- As ilhas do Arquipélago e dos mapas aleatórios têm contornos de ilhas de verdade. Os mapas que você já tinha salvo continuam como eram.
+- O mapa Colonial foi refeito: dois continentes, um mar mais largo no meio e mais cidades independentes de povos originários.
+- O botão Créditos mostra os autores das músicas, dos sons e das fontes.
+
+## 26 de dezembro de 2026, 16h27
+
+Compra e venda no Mercado
+
+- No Mercado e no Fórum dá para trocar Alimento, Madeira e Ferro por Riqueza, e o contrário. O preço sobe quando se compra, cai quando se vende e volta ao normal aos poucos.
+- Cada cidade tem só uma construção de cada tipo, menos fazendas, madeireiras, minas e as militares.
+- Fórum, Grande Biblioteca, Templo Supremo e Academia ocupam o lugar da construção comum da cidade, que funciona até a principal ficar pronta.
+- Ao construir, a marca fica amarela se a cidade já tem aquela construção, e o clique explica por quê.
+
+## 26 de dezembro de 2026, 3h49
+
+Instaladores para computador e Android, na versão 0.4.0
+
+- O jogo pode ser instalado no Windows, no Linux e no Android.
+- No aplicativo para Android, o botão Voltar do aparelho volta um passo no jogo.
+
+## 26 de dezembro de 2026, 2h48
+
+Tutorial, vários oponentes e mapas novos
+
+- Tutorial com 13 lições, dos primeiros passos a uma guerra contra o computador.
+- Até 9 oponentes na mesma partida, conforme o tamanho do mapa, todos contra todos.
+- Sete mapas pré-definidos: Grande Planície, Continente, Arquipélago, Deserto, Tundra, Floresta Tropical e Colonial.
+- Os mapas aleatórios têm opções de água, madeira, ferro, oceano e ilhas, e dá para salvar os de que você gostar.
+- As tropas atravessam rios rasos a pé e, com um Estaleiro pronto, também o mar.
+- O Mercador explora recursos exclusivos do mapa e, com tropas ao lado, toma cidades independentes.
+- Três modos de combate para as tropas: ataque, defesa e parado.
+- As carruagens de comércio abrem estradas entre os mercados e só andam por elas e pelas ruas. Cada mercado tem uma.
+- O Aeródromo passou para a Era da Pólvora, e o Dirigível saiu do jogo.
+- As músicas calmas tocam em ordem sorteada.
+
+## 25 de dezembro de 2026, 23h05
+
+Primeira publicação
+
+- O jogo roda no navegador do celular, com controles por toque. Dá para instalar na Tela de Início e jogar sem internet.
+- Dez civilizações novas, 15 no total, cada uma com construções, tropas e governantes próprios.
+- As cidades crescem em três tamanhos, e cada tamanho permite mais fazendas, madeireiras e minas.
+- Construções principais, únicas em cada império, e o Palácio Imperial, que coroa o Imperador.
+- Carruagens de comércio levam Riqueza de um mercado a outro.
+- Mapas de até 1024 × 1024.
+- Música que acompanha a partida e sons próprios das construções e das tropas.
