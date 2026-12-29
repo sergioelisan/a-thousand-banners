@@ -21,6 +21,11 @@ Conquista do Mundo, queda da capital, leis e Era Moderna
 - Acabado o prazo, o império cai e as cidades que restavam ficam independentes, com as tropas que estiverem nelas. Para vencer, conquiste também essas cidades: basta um exército, sem Mercador.
 - O computador ataca as capitais primeiro, deixa uma guarnição na dele, defende-a antes das outras cidades e tenta retomá-la.
 - Um ícone à direita mostra a lista de jogadores, do mais ao menos desenvolvido.
+- O ritmo das eras foi refeito: a Antiguidade ficou bem mais rápida, com mais comida e madeira no começo, e as eras do meio duram mais. Quem faz de tudo para progredir passa em média uns 10 minutos em cada uma.
+- As pesquisas e o avanço de era ficaram mais baratos no começo e mais caros da Idade Média em diante, acompanhando o crescimento da economia.
+- Avançar de era agora pede 3, 6, 10 e 15 pesquisas da tabela da Biblioteca.
+- O computador pesquisa desde cedo, em vez de esperar pela terceira cidade, e não cerca mais o próprio Mercado de prédios.
+- A abertura do jogo é nova: primeiro a Venosyd, que patrocina o jogo, e depois a United Gamers of America, que o produz. Um clique, um toque ou uma tecla adianta cada tela.
 - Esta tela de novidades, em Sobre.
 
 ## 27 de dezembro de 2026, 1h04

@@ -349,7 +349,7 @@ mod tests {
         }
         // Conduz também as eras; desativada, não pesquisa nada.
         world.players[0].age = 0;
-        for tech in ["mil_1", "civ_1"] {
+        for tech in ["mil_1", "civ_1", "com_1"] {
             world.players[0].researchedTechs.insert(tech.into());
         }
         assert!(world.canAdvanceAge(ME, id));

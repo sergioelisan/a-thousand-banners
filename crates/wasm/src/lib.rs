@@ -566,7 +566,7 @@ mod tests {
         ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
         assert!(game.handle(r#"{"op":"campaignInvade","sector":"japao"}"#).is_err());
         ok(&mut game, json!({"op":"campaignInvade","sector":"nubia"}));
-        assert_eq!(game.world().unwrap().player(PlayerId(0)).unwrap().resources.food, 260 + 60);
+        assert_eq!(game.world().unwrap().player(PlayerId(0)).unwrap().resources.food, 400 + 60);
         assert_eq!(ok(&mut game, json!({"op":"campaignFinish"}))["won"], false);
         let view = ok(&mut game, json!({"op":"campaignView"}));
         assert_eq!(view["turn"], 2);

@@ -26,8 +26,8 @@ const WORK: [(ResourceKind, &str); 5] = [
 fn schedule(diff: AiDifficulty) -> Option<u64> {
     match diff {
         AiDifficulty::Passive | AiDifficulty::Hard => None,
-        AiDifficulty::Normal => Some(50),
-        AiDifficulty::Easy => Some(70),
+        AiDifficulty::Normal => Some(60),
+        AiDifficulty::Easy => Some(75),
     }
 }
 
@@ -41,12 +41,21 @@ fn isAhead(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> bool {
 }
 
 /// Quantas cidades vêm antes de tudo.
-const SETTLED: usize = 3;
+const SETTLED: usize = 2;
 /// O máximo de cidadãos de cada império na Grande partida.
 const CROWD: usize = 36;
-/// Gente que a IA junta antes da primeira pesquisa, e até quantos cidadãos valem mais que a próxima.
+/// Gente que a IA junta antes da primeira pesquisa.
 pub(crate) const PIONEERS: usize = 6;
-pub(crate) const STAFF: usize = 26;
+
+/// Até quantos cidadãos valem mais que a próxima pesquisa.
+pub(crate) fn staff(cities: usize) -> usize {
+    8 + 6 * cities
+}
+
+/// Se uma obra pode esperar pela próxima pesquisa: as que não rendem recursos.
+pub(crate) fn canWait(kind: &str) -> bool {
+    matches!(kind, "archive" | "stable" | "siege_workshop" | "castle" | "grand_library" | "supreme_temple" | "palace" | "airfield" | "tower" | "wonder")
+}
 
 /// Se é tempo de juntar uma ofensiva: de tantos em tantos minutos, durante três, as tropas passam na frente das
 /// pesquisas. Fora disso elas só gastam o que sobra, ou a guerra pararia o avanço pelas eras.
@@ -101,7 +110,10 @@ pub(crate) fn study(world: &SimWorld, pid: PlayerId, diff: AiDifficulty, cities:
     techs.sort_by_key(|t| (t.age, rank(t)));
     let next = world.data.age(player.age + 1).filter(|a| player.libraryTechs(&world.data) >= a.requiredTechs && !world.isResearching(pid, &a.id));
     let mut wanted: Vec<Study> = next.map(|_| Study::Age).into_iter().collect();
-    wanted.extend(nextExpansion(world, pid).filter(|t| t.age <= player.age + 1 && ready(t)).map(Study::Tech));
+    wanted.extend(nextExpansion(world, pid).filter(|t| t.age <= player.age && ready(t)).map(Study::Tech));
+    // O que ficou para trás e rende vem antes da próxima era: custa pouco e paga o resto.
+    let (behind, techs): (Vec<&TechDef>, Vec<&TechDef>) = techs.into_iter().partition(|t| t.age < player.age && rank(t) <= 3);
+    wanted.splice(0..0, behind.into_iter().map(Study::Tech));
     wanted.extend(techs.into_iter().map(Study::Tech));
 
     let mut ordered: Vec<&str> = Vec::new();
@@ -216,6 +228,18 @@ pub(crate) fn nextWork(world: &SimWorld, pid: PlayerId, cities: &[City], goal: u
     None
 }
 
+/// A próxima construção de pesquisa que falta, depois das primeiras cidades: uma a mais para cada grupo de cidadãos, para
+/// as obras não tomarem o lugar das que dão trabalho.
+pub(crate) fn nextHost(world: &SimWorld, pid: PlayerId, cities: &[City]) -> Option<&'static str> {
+    const HOSTS: [&str; 5] = ["parliament", "mill", "temple", "sawmill", "foundry"];
+    if cities.len() < SETTLED || world.player(pid)?.age == 0 {
+        return None;
+    }
+    let owned = HOSTS.iter().filter(|k| world.buildingCountOfKind(pid, k) > 0).count();
+    let enough = world.unitCountOfKind(pid, "citizen") as usize >= 20 + 4 * owned;
+    HOSTS.into_iter().find(|k| enough && world.buildingCountOfKind(pid, k) == 0)
+}
+
 /// Muda gente do recurso que menos falta, ou que já bateu no limite, para uma vaga do que mais falta.
 pub(crate) fn rebalance(world: &SimWorld, pid: PlayerId, goal: usize) -> Option<Command> {
     const PLENTY: i32 = 300;
@@ -245,40 +269,45 @@ mod tests {
     use crate::map::MapGrid;
     use crate::mapgen::MapKind;
 
-    /// Em que minuto a IA termina tudo, sem ninguém que a derrote nem que ela possa derrotar.
-    fn finishes(kind: MapKind, seed: u64, diff: AiDifficulty) -> u64 {
+    /// Em que minuto a IA termina cada era, a última com tudo pesquisado, sem ninguém que a derrote nem que ela possa
+    /// derrotar.
+    fn finishes(kind: MapKind, seed: u64, diff: AiDifficulty) -> Vec<f32> {
         let map = MapGrid::generate(kind, 128, 128, seed);
         let mut world = SimWorld::newMatchWithAi(map, GameData::loadDefault(), "roma", "grecia", AiDifficulty::Passive);
         let me = PlayerId(0);
         world.playerMut(me).unwrap().aiDifficulty = Some(diff);
-        let last = world.data.ages.len() as u8 - 1;
-        while world.tick < 90 * 1200 {
+        let last = world.data.ages.len() - 1;
+        let mut ends = Vec::new();
+        while ends.len() <= last && world.tick < 90 * 1200 {
             world.step(&[]);
             for b in world.buildings.iter_mut().filter(|b| b.owner != me) {
                 b.hp = b.maxHp;
             }
             let p = world.player(me).unwrap();
-            if p.age == last && p.researchedTechs.len() == world.data.researchLimit() {
-                break;
+            if usize::from(p.age) > ends.len() || ends.len() == last && p.researchedTechs.len() == world.data.researchLimit() {
+                ends.push(world.tick as f32 / 1200.0);
             }
         }
-        world.tick / 1200
+        ends
     }
 
-    /// A dificuldade é o tempo que a IA leva até a última era com tudo pesquisado.
+    /// A dificuldade é o tempo que a IA leva até a última era com tudo pesquisado. Na Difícil, que não espera por nada,
+    /// as cinco eras duram parecido: em média, até uns 10 minutos cada.
     #[test]
     fn theAiFinishesEveryResearchAsFastAsItsLevelAllows() {
-        let levels = [(AiDifficulty::Hard, 36..=47), (AiDifficulty::Normal, 48..=54), (AiDifficulty::Easy, 66..=76)];
-        std::thread::scope(|scope| {
-            for (diff, range) in levels {
-                for (kind, seed) in [(MapKind::Plains, 1), (MapKind::Coast, 2)] {
-                    let range = range.clone();
-                    scope.spawn(move || {
-                        let minutes = finishes(kind, seed, diff);
-                        assert!(range.contains(&minutes), "{diff:?} em {kind:?} {seed}: {minutes} minutos");
-                    });
-                }
-            }
+        let levels = [(AiDifficulty::Hard, 40.0..53.0), (AiDifficulty::Normal, 58.0..64.0), (AiDifficulty::Easy, 72.0..80.0)];
+        let runs: Vec<_> = levels.into_iter().flat_map(|(diff, range)| [(MapKind::Plains, 1), (MapKind::Coast, 2)].map(|(kind, seed)| (diff, range.clone(), kind, seed))).collect();
+        let ends: Vec<Vec<f32>> = std::thread::scope(|scope| {
+            let going: Vec<_> = runs.iter().map(|&(diff, _, kind, seed)| scope.spawn(move || finishes(kind, seed, diff))).collect();
+            going.into_iter().map(|t| t.join().unwrap()).collect()
         });
+        for ((diff, range, kind, seed), ends) in runs.iter().zip(&ends) {
+            assert!(ends.len() == 5 && range.contains(&ends[4]), "{diff:?} em {kind:?} {seed}: {ends:?}");
+        }
+        for age in 0..5 {
+            let length = |ends: &Vec<f32>| ends[age] - if age > 0 { ends[age - 1] } else { 0.0 };
+            let mean = (length(&ends[0]) + length(&ends[1])) / 2.0;
+            assert!((6.0..13.5).contains(&mean), "a era {age} dura {mean} minutos");
+        }
     }
 }

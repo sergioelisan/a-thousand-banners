@@ -744,7 +744,7 @@ impl SimWorld {
             .zip(nations)
             .map(|(i, nation)| {
                 let mut p = PlayerState::new(PlayerId(i), *nation, w, h);
-                let (basic, rare) = if i == 0 { (260, 140) } else { (220, 120) };
+                let (basic, rare) = if i == 0 { (400, 140) } else { (360, 120) };
                 p.resources = ResourceBundle { food: basic, wood: basic, metal: rare, wealth: rare, knowledge: 0 };
                 p.aiDifficulty = (i > 0).then_some(enemyAi);
                 p
@@ -5115,14 +5115,15 @@ mod tests {
             knowledge: 2000,
         };
 
-        // Pesquisa 2 tecnologias -> habilita Era Clássica.
+        // Pesquisa 3 tecnologias -> habilita Era Clássica.
         let library = spawnLibrary(&mut world);
         world.step(&[
             Command::ResearchTech { owner: PlayerId(0), building: library, techId: "mil_1".into() },
             Command::ResearchTech { owner: PlayerId(0), building: library, techId: "civ_1".into() },
+            Command::ResearchTech { owner: PlayerId(0), building: library, techId: "com_1".into() },
         ]);
         assert!(!world.canAdvanceAge(PlayerId(0), library), "pesquisas levam tempo");
-        for _ in 0..800 {
+        for _ in 0..1200 {
             world.step(&[]);
         }
         assert!(world.canAdvanceAge(PlayerId(0), library));

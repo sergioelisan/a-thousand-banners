@@ -191,7 +191,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         let center = conquest::nursery(world, pid);
         if let Some(center) = center {
             if let Some(def) = world.data.unit("citizen") {
-                let basic = citizenCount < if myCities.len() == 1 && !world.hasCityRoom(pid) { growth::PIONEERS + 1 } else { growth::STAFF };
+                let basic = citizenCount < if myCities.len() == 1 && !world.hasCityRoom(pid) { growth::PIONEERS + 1 } else { growth::staff(myCities.len()) };
                 if if basic { spent.canAfford(&def.cost) } else { growth::fits(&spent, &hold, &def.cost) } {
                     spent.subtract(&def.cost);
                     out.push(Command::TrainUnit {
@@ -457,6 +457,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                 Some(("city_center", None, capitalTile))
             } else if countKind("library") == 0 && (myCities.len() > 2 || player.age > 0 || !hasCitySite()) {
                 Some(("library", None, capitalTile))
+            } else if let Some(kind) = growth::nextHost(world, pid, &myCities) {
+                // Uma casa para as pesquisas de cada ramo: sem elas, a era passaria sem nada para estudar.
+                Some((kind, None, capitalTile))
             } else if let Some((kind, tile)) = growth::nextWork(world, pid, &myCities, targetCitizens) {
                 Some((kind, None, tile))
             } else if myCities.len() < diff.maxCities(world) && hasCitySite() {
@@ -509,7 +512,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
 
             if let Some((kind, wonderId, anchor)) = desiredBuild {
                 if let Some(cost) = world.effectiveBuildingCost(pid, kind, wonderId) {
-                    if spent.canAfford(&cost) {
+                    // O que não rende recursos espera pela próxima pesquisa, ou a era demoraria a chegar.
+                    let canWait = growth::canWait(kind) && !isLearned && threat == 0;
+                    if if canWait { growth::fits(&spent, &hold, &cost) } else { spent.canAfford(&cost) } {
                         // Sem lugar perto da âncora, serve qualquer outra cidade: a obra não pode travar as próximas.
                         let around = |tile| match kind {
                             "city_center" => findCitySite(world, pid, tile),
@@ -857,6 +862,14 @@ pub(crate) fn findAiPlacementTile(
             dx * dx + dy * dy >= CITY_SPACING * CITY_SPACING
         }) && (0..49).filter(|i| world.isTileWalkable((x + i % 7).saturating_sub(2), (y + i / 7).saturating_sub(2))).count() >= 40
     };
+    // Um mercado cercado de prédios não tem por onde abrir estradas: em volta dele sempre sobra um tile livre.
+    let isMarket = |k: &str| world.data.jobOf(k) == "market";
+    let side = world.data.building(kind).map_or(1, |d| d.footprint);
+    let crowdsMarket = |(x, y): (u32, u32)| {
+        world.buildings.iter().filter(|b| isMarket(kind) || isMarket(&b.kind)).any(|b| {
+            x <= b.tile.0 + b.footprint && b.tile.0 <= x + side && y <= b.tile.1 + b.footprint && b.tile.1 <= y + side
+        })
+    };
     for r in radii {
         for dy in -r..=r {
             for dx in -r..=r {
@@ -877,7 +890,7 @@ pub(crate) fn findAiPlacementTile(
                     let distOk = world.buildings.iter().all(|b| {
                         b.centerPos().distance(Vec2Fx::tileCenter(tile.0, tile.1)) >= Fx::from_num(3)
                     });
-                    if distOk || r >= 8 {
+                    if (distOk || r >= 8) && !crowdsMarket(tile) {
                         return Some(tile);
                     }
                 }

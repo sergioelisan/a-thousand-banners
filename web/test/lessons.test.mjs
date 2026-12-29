@@ -112,7 +112,7 @@ const PLAYS = {
   ],
   research: [
     select("archive"),
-    (p) => (p.research("archive", "mil_1"), p.research("archive", "com_1")),
+    (p) => (p.research("archive", "mil_1"), p.research("archive", "com_1"), p.research("archive", "sci_1")),
     wait,
     (p) => p.game.issue({ AdvanceAge: { owner: 0, building: p.own("archive")[0].id } }),
     wait,
