@@ -14,6 +14,7 @@ import battle from "./menu-battle.webm";
 import city from "./menu-city.webm";
 import fleet from "./menu-fleet.webm";
 import march from "./menu-march.webm";
+import { manualPage } from "./manualpage";
 import { media } from "./media";
 import { net, quit } from "./platform";
 import { touchScreen } from "./touch";
@@ -316,7 +317,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("nav", {},
         game.hasAutosave && act("Continuar partida", () => game.resumeAutosave(), { primary: true }),
         act("Nova Partida", () => game.openPage("match")),
-        act("Tutorial", () => game.openPage("tutorial")),
+        h("div.pair", {}, act("Tutorial", () => game.openPage("tutorial")), act("Manual", () => game.openManual())),
         act("Conquista do Mundo", () => game.openConquest()),
         act("Jogar em Rede", () => game.openPage("net")),
         act("Opções", () => game.openPage("options")),
@@ -713,6 +714,8 @@ export function createMenu(game: Game, ui: HTMLElement) {
       h("footer", {}, back()),
     );
 
+  const manualScreen = () => manualPage(game, () => game.openPage("main"));
+
   const lobby = () =>
     h("div.card.paper", {},
       h("h1", {}, "Multiplayer 1v1"),
@@ -735,6 +738,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
         active: game.isSaved(game.playedMap), note: "Para jogar nele de novo, em Nova Partida",
       }),
       act("Opções", () => game.openPage("options")),
+      act("Manual", () => game.openManual(), touchScreen ? {} : { hotkey: "F1" }),
       game.campaign?.battle && act("Recuar para o mapa-múndi", () => game.finishBattle(), {
         note: game.campaign.battle.attacker === game.campaign.nation ? "Desiste da invasão e encerra a sua vez" : "Entrega o setor ao invasor",
       }),
@@ -752,12 +756,12 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits };
-      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : pause, campaign };
+      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits, manual: manualScreen };
+      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "manual" ? manualScreen : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");
       const focused = [...controls()].indexOf(document.activeElement as HTMLElement);
-      const newPage = `${game.mode}:${game.menuPage}`;
+      const newPage = `${game.mode}:${game.menuPage}:${game.manualChapter}`;
       root.replaceChildren(screens[game.mode as keyof typeof screens]());
       if (focused >= 0) controls()[newPage === page ? focused : 0]?.focus();
       if (newPage !== page) root.scrollTo(0, 0);

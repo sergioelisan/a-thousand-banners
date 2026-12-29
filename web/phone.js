@@ -17,7 +17,7 @@ const ICONS = ["icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-51
 const MANIFEST = {
   name: "Rise of Empires",
   short_name: "RoE",
-  description: "Estratégia em tempo real, da Antiguidade à Era da Pólvora",
+  description: "Estratégia em tempo real, da Antiguidade à Era Moderna",
   lang: "pt-BR",
   id: "./",
   start_url: "./",

@@ -49,6 +49,12 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
     const inMatch = game.mode === "playing" || game.mode === "paused";
     const click = () => game.playSound("click");
     switch (e.code) {
+      case "F1":
+        if (inMatch || game.mode === "menu") {
+          if (game.menuPage !== "manual") game.openManual();
+          click();
+        }
+        break;
       case "F5":
         if (inMatch) void game.save();
         break;
@@ -99,12 +105,14 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
 
 /** Volta um passo; `false` se não havia para onde. */
 function onEscape(game: Game): boolean {
-  if (game.mode === "menu") {
+  // De um capítulo se volta ao índice.
+  if ((game.mode === "menu" || game.mode === "paused") && game.menuPage === "manual" && game.manualChapter) game.openManual();
+  else if (game.mode === "menu") {
     if (game.menuPage === "main") return false;
     game.openPage(game.menuPage === "changelog" ? "about" : "main");
   } else if (game.mode === "lobby") game.cancelLobby();
   else if (game.mode === "campaign") game.setMode("menu");
-  else if (game.mode === "paused" && game.menuPage === "options") game.openPage("main");
+  else if (game.mode === "paused" && game.menuPage !== "main") game.openPage("main");
   else if (game.mode === "paused") game.setMode("playing");
   else if (game.placing || game.commandMode !== "default") {
     game.placing = null;

@@ -30,8 +30,8 @@ export const LIBRARY = "archive";
 export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
-/** Telas do menu principal, com `mode` em `menu`. `options` também abre na pausa. */
-export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits";
+/** Telas do menu principal, com `mode` em `menu`. `options` e `manual` também abrem na pausa. */
+export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits" | "manual";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "age" | "victory";
@@ -147,6 +147,8 @@ export class Game {
 
   mode: Mode = "menu";
   menuPage: MenuPage = "main";
+  /** Capítulo aberto do manual; nulo no índice. */
+  manualChapter: string | null = null;
   /** Muda sempre que o mundo inteiro é trocado (partida nova, save, campanha). */
   worldId = 0;
   /** Muda quando menus e campanha precisam ser redesenhados. */
@@ -488,6 +490,13 @@ export class Game {
   openPage(page: MenuPage): void {
     this.menuPage = page;
     this.uiVersion++;
+  }
+
+  /** Abre o manual no índice ou num capítulo. No meio da partida, ela pausa. */
+  openManual(chapter: string | null = null): void {
+    if (this.mode === "playing") this.setMode("paused");
+    this.manualChapter = chapter;
+    this.openPage("manual");
   }
 
   showToast(text: string): void {

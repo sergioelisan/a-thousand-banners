@@ -823,6 +823,50 @@ input {
 .changelog h1 + section h2 { padding-top: 0; border: 0; }
 .changelog ul { display: grid; gap: 5px; padding-left: 1.2em; list-style: disc; font-size: 16px; line-height: 1.35; }
 
+/* --- Manual: o índice e um capítulo por vez --- */
+
+.manual { width: min(800px, 96vw); gap: 11px; padding-bottom: 0; font-variant-ligatures: none; }
+.manual > * { min-width: 0; }
+.manual header { display: grid; gap: 3px; text-align: center; border-bottom: 3px double var(--ink); padding-bottom: 7px; }
+.manual header h1 { padding: 0; border: 0; }
+.manual nav { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.manual nav button { justify-content: flex-start; min-height: 52px; gap: 10px; text-align: left; }
+.manual nav button .label { flex: 1; justify-items: start; }
+.manual nav button .text { font: 700 17px/1.15 var(--title); }
+.manual nav button small { font-size: 13.5px; }
+.manual nav button img { width: 32px; height: 32px; }
+.manual h2 { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--ink-soft); }
+.manual h1 + h2 { margin-top: 0; padding-top: 0; border: 0; }
+.manual > p { font-size: 17px; line-height: 1.4; text-align: left; }
+.manual > :is(ul:not(.entries), ol) { margin: 0; padding-left: 1.4em; display: grid; gap: 5px; font-size: 17px; line-height: 1.38; }
+.manual figure { margin: 2px 0; }
+.manual figure img { display: block; width: auto; max-width: 100%; height: auto; margin: auto; border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 2px; }
+.manual figcaption { margin-top: 7px; font-size: 15px; font-style: italic; text-align: center; color: #4d3625; }
+.manual .advice { padding: 8px 12px; background: var(--paper-light); border: 1px solid var(--brass-dark); border-left: 6px solid var(--green); border-radius: 2px; }
+.entries { margin: 0; padding: 0; display: grid; gap: 9px; list-style: none; }
+.entries li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 11px; align-items: start; }
+.entries img { width: 40px; height: 40px; padding: 4px; border-radius: 50%; background: var(--brass-light); border: 1px solid var(--brass-dark); }
+.entries .pictured { grid-template-columns: 190px minmax(0, 1fr); }
+.entries .pictured img { width: 100%; height: auto; padding: 0; border-radius: 2px; border-color: var(--ink); }
+.entries h3 { font-size: 17px; }
+.entries small { display: block; font-size: 14px; font-style: italic; color: var(--ink-soft); }
+.entries p { font-size: 16px; line-height: 1.32; }
+/* Uma tabela larga rola sozinha, sem levar a página junto. */
+.manual .sheet { overflow-x: auto; }
+.manual table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.25; }
+.manual :is(th, td) { padding: 5px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid rgb(43 26 16 / 0.22); }
+.manual thead th { font-family: var(--title); border-bottom: 2px solid var(--ink); }
+/* O capítulo é longo: os botões ficam sempre à vista. */
+.manual footer { position: sticky; bottom: 0; display: grid; grid-template-columns: 52px 1fr 2fr; gap: 7px; padding: 8px 0; background: var(--paper); border-top: 3px double var(--ink); }
+.manual footer .label { flex: 0 1 auto; text-align: center; }
+.manual.index footer { grid-template-columns: 1fr; }
+@media (max-width: 760px) {
+  .manual nav { grid-template-columns: minmax(0, 1fr); }
+  .entries .pictured { grid-template-columns: 116px minmax(0, 1fr); }
+  .manual :is(th, td) { padding: 4px 6px; }
+  .manual table { font-size: 14.5px; }
+}
+
 /* --- Tutorial: a lista de lições no menu --- */
 
 .tutorial { width: min(980px, 96vw); grid-template-columns: 1fr 1fr; gap: 14px 30px; padding: 4px 22px 14px; }
