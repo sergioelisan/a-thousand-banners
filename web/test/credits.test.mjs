@@ -13,7 +13,7 @@ test("a tela de créditos mostra todas as músicas e gravações de CREDITS.md, 
   const listed = (pattern) => [...new Set(text.match(pattern))].sort();
   assert.deepEqual(urls(music).sort(), listed(/https:\/\/incompetech\.com\/music\/[^)]+/g));
   assert.deepEqual(urls(sounds).sort(), listed(/https:\/\/commons\.wikimedia\.org\/wiki\/[^)]+/g));
-  assert.equal(libraries.credits.flatMap((c) => c.works).length, 4);
+  assert.equal(libraries.credits.flatMap((c) => c.works).length, 3);
 });
 
 test("todo crédito tem autor e licença, com link quando ela é Creative Commons", () => {

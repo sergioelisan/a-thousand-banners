@@ -64,7 +64,6 @@ Modificações em todos: corte de 3 a 5 segundos, entrada e saída suaves, volum
 |---|---|---|
 | [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) | Huerta Tipográfica | SIL Open Font License 1.1 |
 | [Playfair Display SC](https://github.com/clauseggers/Playfair-Display) | Claus Eggers Sørensen | SIL Open Font License 1.1 |
-| [UnifrakturCook](https://unifraktur.sourceforge.net) | j. 'mach' wust e Peter Wiegel | SIL Open Font License 1.1 |
 | [Three.js](https://threejs.org) | three.js authors | MIT |
 
 ## Sons das tropas

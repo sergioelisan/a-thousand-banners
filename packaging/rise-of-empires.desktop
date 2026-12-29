@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Rise of Empires
+Name=A Thousand Banners
 Comment=RTS historico original com simulacao deterministica
 Exec=/usr/bin/rise-of-empires
 Icon=rise-of-empires
 Terminal=false
 Categories=Game;StrategyGame;
-Keywords=rts;strategy;history;empires;
+Keywords=rts;strategy;history;empires;banners;

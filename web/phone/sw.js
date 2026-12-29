@@ -2,9 +2,10 @@
 
 const VERSION = "__VERSION__";
 const FILES = [/* arquivos */];
-const CORE = `roe-core-${VERSION}`;
+// Os caches `roe-*` são do endereço antigo, /rise_of_empires/: quem instalou por ele ainda abre o jogo com eles.
+const CORE = `banners-core-${VERSION}`;
 /** Músicas e vídeo pesam muito mais que o resto: só ficam guardados depois de tocados. O nome deles muda com o conteúdo. */
-const MEDIA = "roe-media";
+const MEDIA = "banners-media";
 
 const url = (file) => new URL(file, self.registration.scope).href;
 /** Os sons curtos vão com o jogo, no formato que este navegador toca. */
@@ -24,7 +25,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith("roe-core-") && name !== CORE) await caches.delete(name);
+      if (name.startsWith("banners-core-") && name !== CORE) await caches.delete(name);
     }
     const cache = await caches.open(MEDIA);
     for (const request of await cache.keys()) if (!media.has(request.url)) await cache.delete(request);

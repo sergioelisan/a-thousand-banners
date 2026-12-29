@@ -1,4 +1,4 @@
-# Rise of Empires — plano de implementação
+# A Thousand Banners — plano de implementação
 
 Atualizado em 2026-12-24.
 

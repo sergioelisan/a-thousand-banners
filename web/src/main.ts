@@ -18,7 +18,6 @@ import { env } from "./platform";
 import "@fontsource/playfair-display-sc/latin-400-italic.css";
 import "@fontsource/playfair-display-sc/latin-700.css";
 import "@fontsource/playfair-display-sc/latin-900.css";
-import "@fontsource/unifrakturcook/latin-700.css";
 import "./style.css";
 import "./touch.css";
 import { createSites } from "./sites";

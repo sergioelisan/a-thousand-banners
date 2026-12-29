@@ -36,9 +36,9 @@ jobs:
       - name: Abrir o jogo a partir do .dmg
         run: |
           hdiutil attach web/release/*-macos-arm64.dmg -mountpoint /tmp/dmg
-          cp -R "/tmp/dmg/Rise of Empires.app" /tmp/
-          codesign --verify --deep --strict "/tmp/Rise of Empires.app"
-          ROE_QUICKSTART=1 ROE_SCREENSHOT=$PWD/macos.png "/tmp/Rise of Empires.app/Contents/MacOS/Rise of Empires" &
+          cp -R "/tmp/dmg/A Thousand Banners.app" /tmp/
+          codesign --verify --deep --strict "/tmp/A Thousand Banners.app"
+          ROE_QUICKSTART=1 ROE_SCREENSHOT=$PWD/macos.png "/tmp/A Thousand Banners.app/Contents/MacOS/A Thousand Banners" &
           for _ in $(seq 60); do [ -s macos.png ] && break; sleep 2; done
           test -s macos.png
       - uses: actions/upload-artifact@v7
@@ -61,7 +61,7 @@ jobs:
         run: |
           $setup = Get-Item *-setup.exe
           Start-Process $setup -ArgumentList "/S" -Wait
-          $game = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Rise of Empires.exe" | Select-Object -First 1
+          $game = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "A Thousand Banners.exe" | Select-Object -First 1
           $env:ROE_QUICKSTART = "1"
           $env:ROE_SCREENSHOT = "$PWD\windows.png"
           Start-Process $game.FullName

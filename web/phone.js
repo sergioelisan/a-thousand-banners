@@ -15,8 +15,8 @@ const HEAVY = 300_000;
 const ICONS = ["icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 
 const MANIFEST = {
-  name: "Rise of Empires",
-  short_name: "RoE",
+  name: "A Thousand Banners",
+  short_name: "Banners",
   description: "Estratégia em tempo real, da Antiguidade à Era Moderna",
   lang: "pt-BR",
   id: "./",
@@ -24,7 +24,7 @@ const MANIFEST = {
   scope: "./",
   display: "standalone",
   display_override: ["fullscreen", "standalone"],
-  background_color: "#22100a",
+  background_color: "#02192c",
   theme_color: "#22100a",
   categories: ["games"],
   icons: [

@@ -1,6 +1,6 @@
 {
   "name": "rise-of-empires",
-  "productName": "Rise of Empires",
+  "productName": "A Thousand Banners",
   "version": "0.4.0",
   "description": "RTS histórico: simulação determinística em Rust (WebAssembly) com apresentação em Three.js",
   "author": "Sergio Lisan <sergiolisan@gmail.com>",
@@ -20,12 +20,11 @@
     "test": "node --test \"test/*.test.mjs\"",
     "package": "npm run build && electron-builder --linux --win --publish never",
     "package:mac": "npm run build && electron-builder --mac --publish never",
-    "package:android": "npm run build && ../android/gradlew -p ../android assembleRelease && cp ../android/app/build/outputs/apk/release/app-release.apk release/rise-of-empires-$npm_package_version-android.apk"
+    "package:android": "npm run build && ../android/gradlew -p ../android assembleRelease && cp ../android/app/build/outputs/apk/release/app-release.apk release/a-thousand-banners-$npm_package_version-android.apk"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "^6.0.0",
     "@fontsource/playfair-display-sc": "^5.3.1",
-    "@fontsource/unifrakturcook": "^5.3.1",
     "@types/three": "^0.188.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
@@ -35,7 +34,7 @@
   },
   "build": {
     "appId": "br.unitedgamers.riseofempires",
-    "productName": "Rise of Empires",
+    "productName": "A Thousand Banners",
     "files": [
       "dist",
       "electron/icon.png",
@@ -57,12 +56,12 @@
     ],
     "linux": {
       "executableName": "rise-of-empires",
-      "icon": "../packaging/rise-of-empires.svg",
+      "icon": "../packaging/icons",
       "category": "Game",
       "synopsis": "RTS histórico com simulação determinística",
       "desktop": {
         "entry": {
-          "Keywords": "rts;strategy;history;empires;"
+          "Keywords": "rts;strategy;history;empires;banners;"
         }
       },
       "target": [
@@ -72,10 +71,10 @@
     },
     "deb": {
       "packageName": "rise-of-empires",
-      "artifactName": "rise-of-empires_${version}_${arch}.deb"
+      "artifactName": "a-thousand-banners_${version}_${arch}.deb"
     },
     "publish": null,
-    "artifactName": "rise-of-empires-${version}-${os}-${arch}.${ext}",
+    "artifactName": "a-thousand-banners-${version}-${os}-${arch}.${ext}",
     "icon": "../packaging/icon.png",
     "toolsets": {
       "appimage": "1.0.3"
@@ -98,7 +97,7 @@
         "pt_BR",
         "en_US"
       ],
-      "artifactName": "rise-of-empires-${version}-windows-${arch}-setup.${ext}"
+      "artifactName": "a-thousand-banners-${version}-windows-${arch}-setup.${ext}"
     },
     "mac": {
       "target": [
@@ -113,8 +112,8 @@
       "category": "public.app-category.strategy-games",
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "rise-of-empires-${version}-macos-${arch}.${ext}"
+      "artifactName": "a-thousand-banners-${version}-macos-${arch}.${ext}"
     }
   },
-  "homepage": "https://github.com/sergioelisan/rise_of_empires"
+  "homepage": "https://github.com/sergioelisan/a-thousand-banners"
 }

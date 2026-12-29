@@ -10,7 +10,7 @@ import { fullscreen } from "./fullscreen";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
 import { install } from "./install";
 import { LESSON_GROUPS } from "./lessons";
-import logo from "./logo.svg";
+import logo from "./logo.png";
 import { version } from "../package.json";
 import battle from "./menu-battle.webm";
 import city from "./menu-city.webm";
@@ -27,7 +27,7 @@ import studio from "./united-gamers.svg";
 
 /** Quem assina os commits do repositório. Ao entrar alguém novo, acrescente o nome aqui, sem o e-mail: o jogo é público. */
 const PROGRAMMERS = ["Sergio Lisan"];
-const REPOSITORY = "github.com/sergioelisan/rise_of_empires";
+const REPOSITORY = "github.com/sergioelisan/a-thousand-banners";
 
 const COAST_COLOR: ByteRgb = [84, 74, 62];
 
@@ -334,7 +334,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
 
   /** No computador, a logo fica no centro da tela e as opções em duas fileiras embaixo; no toque, numa coluna. */
   function mainMenu(): HTMLElement {
-    const title = h("h1", {}, h("span", {}, "Rise of "), h("img", { src: logo, alt: "" }), h("span", {}, "Empires"));
+    const title = h("h1", {}, h("img", { src: logo, alt: "A Thousand Banners" }));
     const resume = game.hasAutosave && act("Continuar partida", () => game.resumeAutosave(), { primary: true });
     const match = act("Nova Partida", () => game.openPage("match"));
     const library = act("Jogos Salvos", () => game.openPage("saves"));
@@ -718,7 +718,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
   const about = () =>
     h("div.card.paper.about", {},
       h("h1", {}, "Sobre"),
-      h("p", {}, "Rise of Empires é uma produção da"),
+      h("p", {}, "A Thousand Banners é uma produção da"),
       h("img", { src: studio, alt: "United Gamers of America" }),
       h("h2", {}, "Programação"),
       h("ul", {}, ...PROGRAMMERS.map((name) => h("li", {}, name))),

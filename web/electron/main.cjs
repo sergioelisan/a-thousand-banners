@@ -10,6 +10,9 @@ const { promisify } = require("node:util");
 const zlib = require("node:zlib");
 const { pathToFileURL } = require("node:url");
 
+// O jogo se chamava Rise of Empires, e as opções dos jogadores estão na pasta com esse nome.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.join(app.getPath("appData"), "Rise of Empires"));
+
 const DIST = path.join(__dirname, "../dist");
 const SCREENSHOT = process.env.ROE_SCREENSHOT;
 const saveDir = process.platform === "linux"
@@ -212,7 +215,7 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 1280,
     height: 720,
-    title: "Rise of Empires",
+    title: "A Thousand Banners",
     icon: path.join(__dirname, "icon.png"),
     useContentSize: true,
     // `false` por extenso desligaria o botão verde do macOS.

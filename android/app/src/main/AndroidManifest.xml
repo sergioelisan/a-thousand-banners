@@ -7,7 +7,7 @@
         android:appCategory="game"
         android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/icon"
-        android:label="Rise of Empires"
+        android:label="A Thousand Banners"
         android:theme="@style/Game">
         <!-- Girar ou redimensionar não pode recriar a janela: a partida se perderia. -->
         <activity

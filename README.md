@@ -1,6 +1,6 @@
-# Rise of Empires
+# A Thousand Banners
 
-RTS histórico original com simulação em **Rust (WebAssembly)** e apresentação em **Three.js**, inspirado nos clássicos do gênero (fronteiras nacionais, cidades como âncora da economia, eras históricas, atrito em território inimigo e maravilhas). Toda a arte (texturas procedurais, modelos low-poly, ícones em gravura SVG e efeitos sonoros da interface) é gerada em código, exceto as músicas, os sons das construções e das tropas e as fontes tipográficas (Alegreya Sans, Playfair Display SC e UnifrakturCook, licença OFL), e a simulação é 100% determinística em ponto fixo (`I32F32`).
+RTS histórico original com simulação em **Rust (WebAssembly)** e apresentação em **Three.js**, inspirado nos clássicos do gênero (fronteiras nacionais, cidades como âncora da economia, eras históricas, atrito em território inimigo e maravilhas). Toda a arte (texturas procedurais, modelos low-poly, ícones em gravura SVG e efeitos sonoros da interface) é gerada em código, exceto as músicas, os sons das construções e das tropas e as fontes tipográficas (Alegreya Sans e Playfair Display SC, licença OFL), e a simulação é 100% determinística em ponto fixo (`I32F32`).
 
 ## Funcionalidades implementadas
 
@@ -102,7 +102,7 @@ cd web && npm run typecheck
 
 ## Instaladores
 
-Prontos em [Releases](https://github.com/sergioelisan/rise_of_empires/releases): `.exe` (Windows), `.deb` e `.AppImage` (Linux) e `.apk` (Android 8 ou mais novo). O de Windows não tem certificado pago, então o sistema avisa na primeira abertura. Ainda não há instalador de macOS.
+Prontos em [Releases](https://github.com/sergioelisan/a-thousand-banners/releases): `.exe` (Windows), `.deb` e `.AppImage` (Linux) e `.apk` (Android 8 ou mais novo). O de Windows não tem certificado pago, então o sistema avisa na primeira abertura. Ainda não há instalador de macOS.
 
 Para gerar os de uma versão nova, mude `version` em `web/package.json` e, dentro de `web`:
 
@@ -116,7 +116,7 @@ npm run package:mac        # .dmg, só num Mac
 Tudo sai em `web/release`. Com a release criada, o workflow `.github/workflows/installers.yml` testa o `.exe` num Windows do GitHub e tenta fazer o `.dmg`, o que ainda não foi concluído nenhuma vez:
 
 ```bash
-gh release create v0.4.0 --draft web/release/rise-of-empires[-_]0.4.0*.{deb,AppImage,exe,apk}
+gh release create v0.4.0 --draft web/release/a-thousand-banners[-_]0.4.0*.{deb,AppImage,exe,apk}
 gh workflow run installers.yml -f tag=v0.4.0
 ```
 
@@ -130,7 +130,7 @@ A mesma versão web roda no navegador do celular, deitado ou em pé, com control
 ```bash
 ./run phone                     # compila e serve na rede local; abra no celular o endereço "Network"
 cd web && npm run build:phone   # só compila, em web/dist-phone
-cd web && npm run publish:phone # compila e publica em https://sergioelisan.github.io/rise_of_empires/
+cd web && npm run publish:phone # compila e publica em https://sergioelisan.github.io/a-thousand-banners/
 ```
 
 `web/dist-phone` é um site estático, que funciona em qualquer hospedagem com HTTPS, na raiz ou numa subpasta. Precisa do `ffmpeg`: os navegadores da Apple não tocam bem Opus em Ogg nem WebM, então cada som e vídeo ganha uma cópia em AAC ou H.264 (`phone.js`).

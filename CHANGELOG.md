@@ -4,6 +4,13 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
+## 29 de dezembro de 2026, 20h56
+
+O jogo agora se chama A Thousand Banners
+
+- Rise of Empires mudou de nome: agora é A Thousand Banners, com logo e ícone novos. É o mesmo jogo, e seus jogos salvos e opções continuam no lugar.
+- O endereço do jogo na web agora é sergioelisan.github.io/a-thousand-banners. Quem instalou pelo endereço antigo precisa instalar de novo por este para receber as próximas versões. No iPhone, os jogos salvos não passam para o ícone novo: guarde o antigo, que continua abrindo com eles.
+
 ## 29 de dezembro de 2026, 4h14
 
 Jogos salvos, Ver a IA jogando e alerta de ataque
