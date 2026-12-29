@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Branca como a abertura do jogo, para não piscar outra cor antes dela. -->
+    <!-- Escura como a primeira cartela da abertura, para não piscar outra cor antes dela. -->
     <style name="Game" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/intro_background</item>
     </style>
+    <color name="intro_background">#111111</color>
     <color name="icon_background">#22100a</color>
 </resources>

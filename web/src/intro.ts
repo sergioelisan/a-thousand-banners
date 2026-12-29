@@ -1,57 +1,92 @@
-// Cartela de abertura: fundo branco e a logo da produtora. Cobre também o tempo de carregar o jogo.
+// Abertura: a cartela da patrocinadora, escura, e a da produtora, branca. Cobre também o tempo de carregar o jogo.
 
 import { h } from "./dom";
-import logo from "./united-gamers.svg";
+import producer from "./united-gamers.svg";
+import sponsor from "./venosyd.svg";
 
-/** Segundos na tela, contados da hora em que a logo começa a surgir. */
-const HOLD = 4;
+/** Segundos de cada cartela na tela, contados da hora em que a logo começa a surgir. */
+const HOLD = { sponsor: 3.5, producer: 4 };
+/** Segundos da passagem de uma cartela para a seguinte, e quando alguém pula. */
+const FADE = { normal: 1, skipped: 0.35 };
 
-/** Mostra a cartela. Ela sai depois de `ready()`, no tempo dela ou logo que alguém clicar ou apertar uma tecla. */
+/**
+ * Mostra as duas cartelas, uma depois da outra. Um clique ou uma tecla adianta a que está na tela;
+ * a última só sai depois de `ready()`.
+ */
 export function showIntro() {
-  const image = h("img", { src: logo, alt: "United Gamers of America" });
-  const card = h("div.intro", {}, h("p", {}, h("span", {}, "produzido por"), " ", image));
-  document.body.append(card);
+  const screen = (name: string, text: string, src: string, alt: string) => {
+    const image = h("img", { src, alt });
+    return { image, card: h(`div.intro.${name}`, {}, h("p", {}, h("span", {}, text), " ", image)) };
+  };
+  const first = screen("sponsor", "patrocinado por", sponsor, "Venosyd");
+  const last = screen("producer", "produzido por", producer, "United Gamers of America");
+  // A escura fica por cima: ao sumir, revela a branca, que já está pronta embaixo.
+  document.body.append(last.card, first.card);
   const abort = new AbortController();
-  let [ready, done, skipped] = [false, false, false];
+  let [ready, done] = [false, false];
+  let fade = FADE.normal;
+  let timer = 0;
+  /** Entre as duas cartelas: um clique duplo não pode pular também a segunda. */
+  let changing = false;
 
+  function hide(card: HTMLElement): void {
+    card.style.transition = `opacity ${fade}s`;
+    card.classList.add("leaving");
+    setTimeout(() => card.remove(), fade * 1000);
+  }
   function leave(): void {
     if (!ready || !done) return;
     abort.abort();
-    const seconds = skipped ? 0.35 : 1;
-    card.style.transition = `opacity ${seconds}s`;
-    card.classList.add("leaving");
-    setTimeout(() => card.remove(), seconds * 1000);
+    hide(last.card);
   }
   const finish = () => {
     done = true;
     leave();
   };
-  const skip = () => {
-    skipped = true;
-    finish();
+  /** O que vem depois da cartela que está na tela. */
+  let next = () => {
+    next = finish;
+    changing = true;
+    hide(first.card);
+    // A logo da produtora só surge quando a tela já está branca.
+    timer = window.setTimeout(() => {
+      changing = false;
+      last.card.classList.add("shown");
+      timer = window.setTimeout(finish, HOLD.producer * 1000);
+    }, fade * 1000);
   };
-  card.addEventListener("pointerdown", skip, { signal: abort.signal });
+  const advance = (seconds: number) => {
+    if (changing) return;
+    clearTimeout(timer);
+    fade = seconds;
+    next();
+  };
+  const skip = () => advance(FADE.skipped);
+  addEventListener("pointerdown", skip, { signal: abort.signal });
   addEventListener("keydown", (e) => {
     // A tecla que pula a abertura não pode também ser um atalho do jogo.
     e.stopImmediatePropagation();
-    skip();
+    if (!e.repeat) skip();
   }, { signal: abort.signal, capture: true });
 
-  // Sem esperar a fonte e a logo, o texto trocaria de letra no meio e a logo surgiria de repente.
-  void Promise.allSettled([document.fonts.load('700 1em "Playfair Display SC"'), image.decode()]).then(() => {
-    card.classList.add("shown");
-    setTimeout(finish, HOLD * 1000);
+  // Sem esperar a fonte e as logos, o texto trocaria de letra no meio e a logo surgiria de repente.
+  const loaded = [document.fonts.load('700 1em "Playfair Display SC"'), first.image.decode(), last.image.decode()];
+  void Promise.allSettled(loaded).then(() => {
+    first.card.classList.add("shown");
+    if (next !== finish) timer = window.setTimeout(() => advance(FADE.normal), HOLD.sponsor * 1000);
   });
 
   return {
-    /** O jogo está montado por baixo da cartela. */
+    /** O jogo está montado por baixo das cartelas. */
     ready(): void {
       ready = true;
       leave();
     },
     remove(): void {
       abort.abort();
-      card.remove();
+      clearTimeout(timer);
+      first.card.remove();
+      last.card.remove();
     },
   };
 }

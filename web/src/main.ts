@@ -209,7 +209,7 @@ function mount(game: Game): () => void {
 const hot = import.meta.hot;
 const previous = hot?.data.game as Game | undefined;
 const intro = !previous && opensOnMenu && !env.ROE_SCREENSHOT ? showIntro() : null;
-// Até aqui a página é branca como a abertura; daqui em diante, o que aparecer atrás do jogo é escuro.
+// Até aqui a página tem a cor da primeira cartela da abertura; daqui em diante, a do fundo do jogo.
 document.body.classList.add("stage");
 try {
   const game = previous ? Game.resume(previous) : await Game.create(await loadRules());

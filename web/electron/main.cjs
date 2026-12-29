@@ -134,8 +134,8 @@ app.whenReady().then(async () => {
     icon: path.join(__dirname, "icon.png"),
     useContentSize: true,
     autoHideMenuBar: true,
-    // Branca como a abertura do jogo, para não piscar outra cor antes dela.
-    backgroundColor: "#ffffff",
+    // Escura como a primeira cartela da abertura, para não piscar outra cor antes dela.
+    backgroundColor: "#111111",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       // Minimizar não pode parar a partida do oponente.

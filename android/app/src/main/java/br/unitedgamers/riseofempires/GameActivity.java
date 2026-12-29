@@ -41,6 +41,8 @@ public final class GameActivity extends Activity {
         }
 
         web = new WebView(this);
+        // O WebView é branco até a página abrir, e a abertura começa escura.
+        web.setBackgroundColor(getColor(R.color.intro_background));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);

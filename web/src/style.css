@@ -47,7 +47,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100vh; overflow: hidden; background: #fff; user-select: none; }
+body { margin: 0; height: 100vh; overflow: hidden; background: #111; user-select: none; }
 body.stage { background: var(--mahogany-dark); }
 .world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .ui { position: fixed; inset: 0; pointer-events: none; }
@@ -455,10 +455,12 @@ button.slot:is(:hover, :focus-visible)::before {
   position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 6vw;
   color: #000; background: #fff; text-align: center; cursor: default;
 }
+.intro.sponsor { color: #fff; background: #111; }
 .intro.leaving { opacity: 0; pointer-events: none; }
 .intro p { margin: 0; display: grid; justify-items: center; gap: 2em; font: 700 clamp(14px, 2.2vw, 32px)/1.15 var(--title); opacity: 0; }
 .intro span { letter-spacing: 0.08em; }
 .intro img { display: block; width: min(80vw, 120vh, 860px); height: auto; }
+.intro.sponsor img { width: min(70vw, 100vh, 640px); }
 .intro.shown p { opacity: 1; transition: opacity 1.2s ease-out; }
 
 /* --- Menus --- */
