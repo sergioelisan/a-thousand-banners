@@ -19,6 +19,7 @@ import march from "./menu-march.webm";
 import { manualPage } from "./manualpage";
 import { media } from "./media";
 import { net, quit, windowed } from "./platform";
+import { createSavesPage } from "./savespage";
 import { touchScreen } from "./touch";
 import { createWorldMap } from "./worldmap";
 import type { ByteRgb, Climate, Level, MapKind, MapPreview, MapSize } from "./types";
@@ -164,6 +165,12 @@ export function createMenu(game: Game, ui: HTMLElement) {
   };
 
   const campaign = createWorldMap(game, act);
+  const saves = createSavesPage(game);
+  game.closeQuestion = () => {
+    if (!saves.reset()) return false;
+    game.uiVersion++;
+    return true;
+  };
 
   const musicSwitch = () => act(`Música: ${game.musicMuted ? "desligada" : "ligada"}`, () => game.toggleMusic(), { hotkey: "N" });
 
@@ -330,6 +337,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
     const title = h("h1", {}, h("span", {}, "Rise of "), h("img", { src: logo, alt: "" }), h("span", {}, "Empires"));
     const resume = game.hasAutosave && act("Continuar partida", () => game.resumeAutosave(), { primary: true });
     const match = act("Nova Partida", () => game.openPage("match"));
+    const library = act("Jogos Salvos", () => game.openPage("saves"));
     const lessons = act("Tutorial", () => game.openPage("tutorial"));
     const manual = act("Manual", () => game.openManual());
     const conquest = act("Conquista do Mundo", () => game.openConquest());
@@ -341,12 +349,12 @@ export function createMenu(game: Game, ui: HTMLElement) {
     const leave = quit && act("Sair", quit);
     if (touchScreen) {
       return h("div.title", {}, title,
-        h("nav", {}, resume, match, h("div.pair", {}, lessons, manual), conquest, network, options, h("div.pair", {}, about, credits), setup, leave),
+        h("nav", {}, resume, match, library, h("div.pair", {}, lessons, manual), conquest, h("div.pair", {}, network, options), h("div.pair", {}, about, credits), setup, leave),
         edition());
     }
     return h("div.title.marquee", {}, title,
       h("nav", {},
-        h("div.row", {}, resume, match, conquest, network),
+        h("div.row", {}, resume, match, library, conquest, network),
         h("div.row.minor", {}, lessons, manual, options, about, credits, setup, leave)),
       edition());
   }
@@ -537,7 +545,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       battlefield(chosen),
       h("footer", {},
         back(),
-        game.hasSave && act("Carregar partida salva", () => game.load(), { hotkey: "F9" }),
+        game.saves.length > 0 && act("Jogos salvos", () => game.openPage("saves"), { hotkey: "F9" }),
         act("Iniciar partida", () => game.startMatch(), { primary: true }),
       ),
     );
@@ -767,9 +775,11 @@ export function createMenu(game: Game, ui: HTMLElement) {
       act(game.watching ? "Continuar assistindo" : "Continuar partida", () => game.setMode("playing"), { primary: true }),
       ...(game.lesson ? [act("Recomeçar a lição", () => game.startLesson(game.lesson!.id))]
         : game.watching ? [act("Ver outra partida", () => game.startWatching())] : [
-        act("Salvar partida", () => game.save(), { hotkey: "F5" }),
-        game.hasSave && act("Carregar partida salva", () => game.load(), { hotkey: "F9" }),
+        act("Salvar partida", () => game.save(), { hotkey: "F5", note: game.currentSave && `Atualiza ${game.currentSave.name}` }),
       ]),
+      act("Jogos salvos", () => game.openPage("saves"), {
+        note: game.lesson || game.watching ? undefined : "Carregar outra partida ou salvar num jogo novo",
+      }),
       musicSwitch(),
       game.playedMap && act(game.isSaved(game.playedMap) ? "Mapa salvo" : "Salvar este mapa", () => game.toggleSavedMap(game.playedMap!), {
         active: game.isSaved(game.playedMap), note: "Para jogar nele de novo, em Nova Partida",
@@ -793,12 +803,13 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo, game.reading);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits, manual: manualScreen };
-      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "manual" ? manualScreen : pause, campaign };
+      const pages = { main: mainMenu, saves: saves.render, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits, manual: manualScreen };
+      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "manual" ? manualScreen : game.menuPage === "saves" ? saves.render : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");
       const focused = [...controls()].indexOf(document.activeElement as HTMLElement);
       const newPage = `${game.mode}:${game.menuPage}:${game.manualChapter}`;
+      if (newPage !== page) saves.reset();
       root.replaceChildren(screens[game.mode as keyof typeof screens]());
       if (focused >= 0) controls()[newPage === page ? focused : 0]?.focus();
       if (newPage !== page) root.scrollTo(0, 0);

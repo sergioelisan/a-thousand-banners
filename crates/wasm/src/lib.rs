@@ -133,7 +133,18 @@ enum Request {
     Quota { player: PlayerId, kind: String, center: (u32, u32) },
     Checksum,
     Save,
-    Load { ron: String },
+    /// Troca a partida e, se ela for uma batalha, também a campanha. Se uma das duas não abrir, nada muda.
+    Load {
+        ron: String,
+        #[serde(default)]
+        campaign: Option<String>,
+    },
+    /// O que há num save, sem abri-lo.
+    Describe {
+        ron: String,
+        #[serde(default)]
+        campaign: Option<String>,
+    },
 
     CampaignNew { nation: String, ai: AiDifficulty, goal: usize, seed: u64 },
     CampaignLoad { ron: String },
@@ -278,11 +289,19 @@ impl Game {
             Request::Quota { player, kind, center } => view::quota(self.world()?, player, &kind, center),
             Request::Checksum => json!(format!("{:016x}", self.world()?.checksum())),
             Request::Save => json!(serializeWorld(self.world()?)?),
-            Request::Load { ron } => {
+            Request::Load { ron, campaign } => {
                 let loaded = deserializeWorld(&ron, GameData::loadDefault())?;
+                if let Some(ron) = campaign {
+                    self.campaign = Some(CampaignState::parse(&ron, &GameData::loadDefault())?);
+                }
                 self.net = None;
                 self.world = Some(loaded);
                 Value::Null
+            }
+            Request::Describe { ron, campaign } => {
+                let data = GameData::loadDefault();
+                let campaign = campaign.map(|ron| CampaignState::parse(&ron, &data)).transpose()?;
+                view::summary(&deserializeWorld(&ron, data)?, campaign.as_ref())
             }
 
             Request::CampaignNew { nation, ai, goal, seed } => {
@@ -593,6 +612,28 @@ mod tests {
         let view = ok(&mut game, json!({"op":"campaignView"}));
         assert_eq!(view["turn"], 2);
         assert_eq!(view["sectors"].as_array().unwrap().iter().filter(|s| s["owner"] == "egito").count(), 1);
+    }
+
+    /// Olhar um save não mexe na partida, e um que não abre deixa tudo como estava.
+    #[test]
+    fn describeAndFailedLoadKeepTheMatch() {
+        let mut game = newGame();
+        let saved = ok(&mut game, json!({"op":"save"}));
+        ok(&mut game, json!({"op":"step","ticks":40,"commands":[]}));
+        let sum = ok(&mut game, json!({"op":"checksum"}));
+        let about = ok(&mut game, json!({"op":"describe","ron":saved}));
+        assert_eq!((&about["tick"], &about["players"][0]["nation"]), (&json!(0), &json!("roma")));
+        assert!(about["campaign"].is_null());
+        let newer = saved.as_str().unwrap().replacen("version: 2", "version: 99", 1);
+        for request in [
+            json!({"op":"load","ron":newer}),
+            json!({"op":"describe","ron":newer}),
+            json!({"op":"load","ron":saved,"campaign":"(antiga: true)"}),
+        ] {
+            assert!(game.handle(&request.to_string()).is_err());
+        }
+        assert_eq!(ok(&mut game, json!({"op":"checksum"})), sum);
+        assert!(ok(&mut game, json!({"op":"campaignView"})).is_null());
     }
 
     /// Um setor sem dono é defendido por um povo com nome, cidades e líderes próprios, também depois de salvar e carregar.

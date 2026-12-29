@@ -67,7 +67,7 @@ export function bindHotkeys(game: Game, signal: AbortSignal): void {
         if (inMatch) void game.save();
         break;
       case "F9":
-        if (game.mode !== "lobby") void game.load();
+        if (game.mode !== "lobby") void game.quickLoad();
         break;
       case "F10":
         if (inMatch) {
@@ -128,6 +128,7 @@ function watchKey(game: Game, code: string): boolean {
 function onEscape(game: Game): boolean {
   // De um capítulo se volta ao índice.
   if ((game.mode === "menu" || game.mode === "paused") && game.menuPage === "manual" && game.manualChapter) game.openManual();
+  else if (game.menuPage === "saves" && game.closeQuestion()) return true;
   else if (game.mode === "menu") {
     if (game.menuPage === "main") return false;
     game.openPage(game.menuPage === "changelog" ? "about" : "main");

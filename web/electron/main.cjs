@@ -6,6 +6,8 @@ const fs = require("node:fs/promises");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
+const { promisify } = require("node:util");
+const zlib = require("node:zlib");
 const { pathToFileURL } = require("node:url");
 
 const DIST = path.join(__dirname, "../dist");
@@ -20,24 +22,76 @@ protocol.registerSchemesAsPrivileged([
 
 // --- Saves ---
 
-function savePath(name) {
-  if (name !== "quicksave" && name !== "campaign") throw new Error("save desconhecido");
-  return path.join(saveDir, `${name}.ron`);
-}
-ipcMain.handle("save:read", async (_event, name) => {
+/** `null` se o arquivo não existe. */
+async function readIfAny(file) {
   try {
-    return await fs.readFile(savePath(name), "utf8");
+    return await fs.readFile(file);
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
   }
-});
-ipcMain.handle("save:write", async (_event, name, text) => {
-  const target = savePath(name);
-  await fs.mkdir(saveDir, { recursive: true });
-  // Grava ao lado e renomeia, para uma queda no meio não estragar o save anterior.
-  await fs.writeFile(`${target}.tmp`, text);
+}
+/** Grava ao lado e renomeia, para uma queda no meio não estragar o save anterior. */
+async function replaceFile(target, content) {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(`${target}.tmp`, content);
   await fs.rename(`${target}.tmp`, target);
+}
+
+function savePath(name) {
+  if (name !== "campaign") throw new Error("save desconhecido");
+  return path.join(saveDir, `${name}.ron`);
+}
+ipcMain.handle("save:read", async (_event, name) => (await readIfAny(savePath(name)))?.toString("utf8") ?? null);
+ipcMain.handle("save:write", (_event, name, text) => replaceFile(savePath(name), text));
+
+// A biblioteca: em `library/`, cada partida tem o jogo (`.ron.gz`) e a ficha que a lista mostra (`.json`).
+// O save único das versões até dez/2026 (`LEGACY_SAVE` em saves.ts) entra nela sem sair do lugar.
+
+const libraryDir = path.join(saveDir, "library");
+const LEGACY = "quicksave";
+const WORLD = ".ron.gz";
+
+function libraryPath(id, extension) {
+  if (!/^[a-z0-9-]{1,64}$/.test(id)) throw new Error("save desconhecido");
+  return path.join(libraryDir, id + extension);
+}
+const worldPath = (id) => (id === LEGACY ? path.join(saveDir, `${LEGACY}.ron`) : libraryPath(id, WORLD));
+
+ipcMain.handle("library:list", async () => {
+  const files = await fs.readdir(libraryDir).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const ids = files.filter((file) => file.endsWith(WORLD)).map((file) => file.slice(0, -WORLD.length));
+  const entries = await Promise.all([LEGACY, ...ids].map(async (id) => {
+    const stats = await fs.stat(worldPath(id)).catch(() => null);
+    if (!stats) return null;
+    let info = null;
+    try {
+      info = JSON.parse(await fs.readFile(libraryPath(id, ".json"), "utf8"));
+    } catch {
+      // Sem ficha, ou com ela estragada: o jogo a refaz a partir da própria partida.
+    }
+    return { id, info, changed: Math.round(stats.mtimeMs) };
+  }));
+  return entries.filter(Boolean);
+});
+ipcMain.handle("library:read", async (_event, id) => {
+  const content = await readIfAny(worldPath(id));
+  if (!content) return null;
+  return (id === LEGACY ? content : await promisify(zlib.gunzip)(content)).toString("utf8");
+});
+ipcMain.handle("library:write", async (_event, info, text) => {
+  if (text !== null) {
+    if (info.id === LEGACY) throw new Error("o save antigo não se regrava");
+    await replaceFile(worldPath(info.id), await promisify(zlib.gzip)(text));
+  }
+  await replaceFile(libraryPath(info.id, ".json"), JSON.stringify(info));
+});
+ipcMain.handle("library:remove", async (_event, id) => {
+  await fs.rm(worldPath(id), { force: true });
+  await fs.rm(libraryPath(id, ".json"), { force: true });
 });
 
 // --- Multiplayer: uma mensagem por linha ---

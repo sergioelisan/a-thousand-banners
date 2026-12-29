@@ -1,7 +1,10 @@
-// O que muda entre o app Electron e o navegador: arquivos de save, rede TCP e variáveis ROE_*.
+// O que muda entre o app Electron e o navegador: onde os saves ficam, rede TCP e variáveis ROE_*.
+
+import { browserLibrary } from "./browserlibrary";
+import type { Library, LibraryEntry, SaveInfo } from "./saves";
 
 /** `autosave` só existe no navegador de celulares e tablets, que fecham o jogo sem avisar. */
-export type SaveName = "quicksave" | "campaign" | "autosave";
+export type SaveName = "campaign" | "autosave";
 export type NetEvent =
   | { type: "listening"; address: string }
   | { type: "connected" }
@@ -13,6 +16,10 @@ interface DesktopApi {
   env: Record<string, string>;
   readSave(name: SaveName): Promise<string | null>;
   writeSave(name: SaveName, text: string): Promise<void>;
+  listLibrary(): Promise<LibraryEntry[]>;
+  readLibrary(id: string): Promise<string | null>;
+  writeLibrary(info: SaveInfo, text: string | null): Promise<void>;
+  removeLibrary(id: string): Promise<void>;
   netHost(address: string): Promise<void>;
   netConnect(address: string): Promise<void>;
   netSend(lines: string[]): void;
@@ -47,6 +54,10 @@ export const saves = {
     localStorage.removeItem(`roe-${name}`);
   },
 };
+
+export const library: Library = desktop
+  ? { list: desktop.listLibrary, read: desktop.readLibrary, write: desktop.writeLibrary, remove: desktop.removeLibrary }
+  : browserLibrary;
 
 /** `null` no navegador, que não abre conexões TCP. */
 export const net = desktop

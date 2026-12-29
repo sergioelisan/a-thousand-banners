@@ -98,6 +98,8 @@ export interface GameData {
   sites: SiteCatalog;
   /** Quantos setores dão a vitória na campanha, conforme a duração. */
   campaignGoals: number[];
+  /** O nome de cada setor do mapa-múndi, por id. */
+  sectorNames: Record<string, string>;
   units: UnitDef[]; buildings: BuildingDef[]; ages: AgeDef[]; techs: TechDef[];
   nations: NationDef[]; leaders: { nation: string; leaders: { name: string; deed: string }[] }[]; wonders: WonderDef[]; difficulties: { id: Difficulty; label: string }[];
   maps: { id: MapKind; label: string; summary: string; preset: boolean; climate: Climate }[];

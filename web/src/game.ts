@@ -6,6 +6,7 @@ import { LESSONS, type Before } from "./lessons";
 import type { Comment } from "./narrator";
 import { buildRelief, RELIEF_STEPS } from "./mountains";
 import * as platform from "./platform";
+import { byNewest, LEGACY_SAVE, MAX_NAME, placeOf, suggestName, summarize, type Described, type SaveInfo } from "./saves";
 import type {
   BuildingDef, Climate, MapOptions,
   Building, Campaign, City, Command, Difficulty, Formation, GameData, HudInfo, MapKind, MapPreview, MapSize, NationDef, Stance,
@@ -32,8 +33,8 @@ export const LIBRARY = "archive";
 export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
-/** Telas do menu principal, com `mode` em `menu`. `options` e `manual` também abrem na pausa. */
-export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits" | "manual";
+/** Telas do menu principal, com `mode` em `menu`. `options`, `manual` e `saves` também abrem na pausa. */
+export type MenuPage = "main" | "saves" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits" | "manual";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "alarm" | "age" | "victory";
@@ -207,7 +208,15 @@ export class Game {
   savedMaps = savedMaps();
   /** Lados cuja civilização se sorteia a cada partida; até lá, `setup` guarda a última. */
   drawn = { player: false, enemies: [false] };
-  hasSave = false;
+  /** Os jogos salvos, do mais novo ao mais antigo. */
+  saves: SaveInfo[] = [];
+  /** Os que esta versão do jogo não consegue abrir. */
+  brokenSaves = new Set<string>();
+  /** O jogo salvo que Salvar atualiza: o desta partida, depois de salva ou carregada. */
+  saveSlot: string | null = null;
+  /** O tick em que a partida em andamento foi salva ou carregada; -1 se ainda não foi. */
+  private savedTick = -1;
+  private saving = false;
   /** Há uma partida interrompida para continuar (telas de toque). */
   hasAutosave = false;
   joinAddress = `127.0.0.1:${NET_PORT}`;
@@ -224,6 +233,11 @@ export class Game {
   playBuilding: (building: Building) => void = () => {};
   /** Uma amostra do volume escolhido nas Opções, também do módulo de áudio. */
   previewVolume: (channel: VolumeChannel) => void = () => {};
+
+  /** Fecha a pergunta aberta na biblioteca de jogos salvos, do módulo do menu; `false` se não havia uma. */
+  closeQuestion: () => boolean = () => false;
+  /** Uma imagem pequena do que está na tela, do módulo principal. */
+  takePicture: () => string | null = () => null;
 
   private queue: Command[] = [];
   /** O último rival mostrado por `focusCity`. */
@@ -279,7 +293,7 @@ export class Game {
     if (env.ROE_SCREENSHOT) game.muted = true;
 
     game.newMatch(Boolean(env.ROE_DEMO_P10));
-    game.hasSave = (await platform.saves.read("quicksave")) !== null;
+    await game.refreshSaves();
     game.hasAutosave = touchScreen && (await platform.saves.read("autosave")) !== null;
     if (env.ROE_CAMPAIGN) await game.openCampaign();
     else if (!opensOnMenu) game.mode = "playing";
@@ -297,6 +311,7 @@ export class Game {
     if (game.map) game.map = { ...game.map, climate: game.map.climate ?? "Temperate", climates: game.map.climates ?? null, relief: buildRelief(game.map) };
     game.resetChanges();
     game.uiVersion++;
+    void game.refreshSaves();
     return game;
   }
 
@@ -309,6 +324,7 @@ export class Game {
     const campaign = this.campaign && this.sim.call("campaignSave");
     this.sim = next;
     this.data = next.call("data");
+    this.brokenSaves.clear();
     try {
       next.call("load", { ron });
       if (campaign) next.call("campaignLoad", { ron: campaign });
@@ -1101,6 +1117,8 @@ export class Game {
     this.refresh();
     this.resetChanges();
     this.lesson = this.watching = null;
+    this.saveSlot = null;
+    this.savedTick = -1;
     const { width, height, seed, climate } = this.snap;
     const map = {
       width, height, seed, climate,
@@ -1258,54 +1276,186 @@ export class Game {
     return LESSONS[LESSONS.findIndex((l) => l.id === this.lesson?.id) + 1]?.id ?? null;
   }
 
-  async save(): Promise<void> {
-    // Um save de lição perderia os objetivos dela e tomaria o lugar da partida guardada.
-    if (this.lesson) return this.showToast("As lições não são salvas: cada uma recomeça do início.");
-    if (this.watching) return this.showToast("Esta partida não é salva: você só está assistindo.");
+  // --- Jogos salvos ---
+
+  /** Relê a biblioteca. Um save sem ficha, como o das versões antigas, ganha uma a partir da própria partida. */
+  async refreshSaves(): Promise<void> {
     try {
-      const tick = this.snap.tick;
-      // Uma batalha da campanha leva a campanha junto, para continuar valendo o setor.
-      const ron = this.sim.call("save");
-      const campaign = this.campaign?.battle && this.sim.call("campaignSave");
-      await platform.saves.write("quicksave", campaign ? JSON.stringify({ ron, campaign }) : ron);
-      this.hasSave = true;
-      this.uiVersion++;
-      this.playSound("complete");
-      this.showToast(`Partida salva (tick ${tick})`);
+      const saves: SaveInfo[] = [];
+      for (const { id, info, changed } of await platform.library.list()) {
+        // O save antigo pode ter sido regravado por uma versão antiga do jogo.
+        const stale = id === LEGACY_SAVE && changed !== null && info?.savedAt !== changed;
+        saves.push(info && !stale ? info : await this.describeSave(id, info?.name, changed));
+      }
+      this.saves = saves.sort(byNewest);
     } catch (error) {
-      this.showToast(`Erro ao salvar: ${message(error)}`);
+      console.warn("biblioteca de jogos salvos indisponível", error);
+      this.showToast(`Não foi possível ler os jogos salvos: ${message(error)}`);
+    }
+    this.uiVersion++;
+  }
+
+  private async describeSave(id: string, name: string | undefined, savedAt: number | null): Promise<SaveInfo> {
+    try {
+      const text = await platform.library.read(id);
+      const about: Described = this.sim.call("describe", unwrap(text ?? ""));
+      const summary = summarize(this.data, about);
+      const info: SaveInfo = { ...summary, id, savedAt, picture: null, name: name ?? this.suggestSaveName(summary) };
+      await platform.library.write(info, null).catch((error) => console.warn("ficha do jogo salvo não guardada", error));
+      return info;
+    } catch (error) {
+      console.warn(`jogo salvo ${id} não abre`, error);
+      this.brokenSaves.add(id);
+      return { id, name: name ?? "Partida de outra versão", savedAt, tick: 0, nation: "", age: 0, rivals: [], map: null, campaign: null, picture: null };
     }
   }
 
-  async load(): Promise<void> {
+  /** Onde a partida salva se passa, como "Arquipélago" ou "Invasão: Itália". */
+  savePlace(info: Pick<SaveInfo, "map" | "campaign">): string {
+    return placeOf(this.data, info, (id) => this.data.sectorNames[id] ?? id);
+  }
+
+  private suggestSaveName(info: Pick<SaveInfo, "nation" | "map" | "campaign">): string {
+    return suggestName(this.nation(info.nation)?.name ?? info.nation, this.savePlace(info), this.saves.map((s) => s.name));
+  }
+
+  /** O jogo salvo desta partida, que Salvar atualiza; indefinido se ela ainda não foi salva. */
+  get currentSave(): SaveInfo | undefined {
+    return this.saves.find((s) => s.id === this.saveSlot);
+  }
+
+  /** Salva a partida: por cima do jogo salvo dela ou, com `fresh` ou na primeira vez, num novo. */
+  async save(fresh = false): Promise<void> {
+    if (this.lesson) return this.showToast("As lições não são salvas: cada uma recomeça do início.");
+    if (this.watching) return this.showToast("Esta partida não é salva: você só está assistindo.");
+    if (this.saving) return;
+    this.saving = true;
     try {
-      const text = await platform.saves.read("quicksave");
-      if (text === null) return this.showToast("Nenhum save encontrado");
-      const { ron, campaign } = text.startsWith("{") ? JSON.parse(text) : { ron: text, campaign: null };
-      this.sim.call("load", { ron });
-      this.closeNet();
-      if (campaign) this.sim.call("campaignLoad", { ron: campaign });
-      else this.sim.call("campaignAbandon");
-      this.refreshCampaign();
-      this.worldReplaced();
-      this.setMode("playing");
-      this.playSound("age");
-      this.showToast(`Save carregado (tick ${this.snap.tick})`);
+      const { worldId, snap: { tick } } = this;
+      // Uma batalha da campanha leva a campanha junto, para continuar valendo o setor.
+      const ron: string = this.sim.call("save");
+      const campaign: string | null = this.campaign?.battle ? this.sim.call("campaignSave") : null;
+      const old = fresh ? undefined : this.currentSave;
+      const summary = summarize(this.data, { ...this.snap, campaign: this.campaign });
+      const info: SaveInfo = {
+        ...summary, id: old?.id ?? newId(), name: old?.name ?? this.suggestSaveName(summary), savedAt: Date.now(), picture: this.takePicture(),
+      };
+      await platform.library.write(info, campaign ? JSON.stringify({ ron, campaign }) : ron);
+      this.saves = [info, ...this.saves.filter((s) => s.id !== info.id)];
+      this.brokenSaves.delete(info.id);
+      // Enquanto gravava, o jogador pode ter aberto outra partida.
+      if (this.worldId === worldId) {
+        this.saveSlot = info.id;
+        this.savedTick = tick;
+      }
+      this.uiVersion++;
+      this.playSound("complete");
+      this.showToast(`Partida salva: ${info.name}`);
     } catch (error) {
-      this.showToast(`Erro ao carregar save: ${message(error)}`);
+      this.showToast(`Erro ao salvar: ${message(error)}`);
+    } finally {
+      this.saving = false;
     }
+  }
+
+  /** F9: volta ao jogo salvo desta partida ou, se ela não tem um, abre a biblioteca. */
+  async quickLoad(): Promise<void> {
+    const mine = this.currentSave;
+    if (mine) return this.load(mine.id);
+    if (this.mode === "playing") this.setMode("paused");
+    else if (this.mode === "campaign") this.setMode("menu");
+    this.openPage("saves");
+  }
+
+  /** O que se perde ao abrir esse jogo salvo agora; nulo se nada. */
+  async loadRisk({ campaign }: SaveInfo): Promise<string | null> {
+    const risks: string[] = [];
+    if (this.mode === "paused" && !this.lesson && !this.watching && this.snap.winner === null && this.snap.tick !== this.savedTick) {
+      risks.push("O que você jogou nesta partida desde que a salvou se perde.");
+    }
+    if (campaign) {
+      await this.readCampaign();
+      const c = this.campaign;
+      if (c && !c.lost && (c.turn !== campaign.turn || c.nation !== campaign.nation)) {
+        risks.push(`Esta batalha é de uma campanha no turno ${campaign.turn} (${this.nation(campaign.nation)?.name}). ` +
+          `Ao terminar, ela toma o lugar da campanha atual, que está no turno ${c.turn} (${this.nation(c.nation)?.name}).`);
+      }
+    }
+    return risks.length ? risks.join(" ") : null;
+  }
+
+  async load(id: string): Promise<void> {
+    let text: string | null;
+    try {
+      text = await platform.library.read(id);
+      if (text === null) throw new Error("o arquivo não está mais lá");
+    } catch (error) {
+      return this.showToast(`Erro ao carregar: ${message(error)}`);
+    }
+    try {
+      this.openSaved(unwrap(text));
+    } catch (error) {
+      console.warn(`jogo salvo ${id} não abre`, error);
+      this.brokenSaves.add(id);
+      this.uiVersion++;
+      return this.showToast("Este jogo salvo não abre nesta versão do jogo.");
+    }
+    // O save antigo não se regrava: Salvar cria um novo.
+    if (id !== LEGACY_SAVE) this.saveSlot = id;
+    this.savedTick = this.snap.tick;
+    this.showToast(`Partida carregada: ${this.saves.find((s) => s.id === id)?.name ?? ""}`);
+  }
+
+  async renameSave(id: string, name: string): Promise<void> {
+    const info = this.saves.find((s) => s.id === id);
+    const chosen = name.trim().slice(0, MAX_NAME);
+    if (!info || !chosen || chosen === info.name) return;
+    try {
+      await platform.library.write({ ...info, name: chosen }, null);
+      info.name = chosen;
+      this.uiVersion++;
+    } catch (error) {
+      this.showToast(`Erro ao renomear: ${message(error)}`);
+    }
+  }
+
+  async deleteSave(id: string): Promise<void> {
+    try {
+      await platform.library.remove(id);
+      this.saves = this.saves.filter((s) => s.id !== id);
+      this.brokenSaves.delete(id);
+      if (this.saveSlot === id) {
+        this.saveSlot = null;
+        this.savedTick = -1;
+      }
+      this.uiVersion++;
+    } catch (error) {
+      this.showToast(`Erro ao apagar: ${message(error)}`);
+    }
+  }
+
+  /** Troca a partida pela salva. Se ela não abrir, dá erro, e a atual continua como estava. */
+  private openSaved({ ron, campaign }: SavedText): void {
+    this.sim.call("load", { ron, campaign });
+    this.closeNet();
+    if (!campaign) this.sim.call("campaignAbandon");
+    this.refreshCampaign();
+    this.worldReplaced();
+    this.setMode("playing");
+    this.playSound("age");
   }
 
   /**
    * Guarda a partida em andamento sem avisar: o celular pode fechar o jogo assim que ele sai da tela.
-   * Diferente do save comum, traz junto a campanha, para a batalha continuar valendo a província.
+   * Fica fora da biblioteca, para nunca tomar o lugar de um jogo que o jogador salvou.
    */
   autosave(): void {
     if (!touchScreen || this.net || this.lesson || this.watching || (this.mode !== "playing" && this.mode !== "paused")) return;
     this.hasAutosave = (this.snap.winner === null && !this.fallen) || this.campaign?.battle != null;
     if (!this.hasAutosave) return platform.saves.forget("autosave");
     const campaign = this.campaign && this.sim.call("campaignSave");
-    platform.saves.write("autosave", JSON.stringify({ ron: this.sim.call("save"), campaign })).catch((error) => {
+    const { saveSlot: slot, savedTick } = this;
+    platform.saves.write("autosave", JSON.stringify({ ron: this.sim.call("save"), campaign, slot, savedTick })).catch((error) => {
       // Sem espaço no aparelho, ficaria a partida anterior, que já não é esta.
       platform.saves.forget("autosave");
       this.hasAutosave = false;
@@ -1316,14 +1466,10 @@ export class Game {
   /** Volta à partida interrompida. */
   async resumeAutosave(): Promise<void> {
     try {
-      const { ron, campaign } = JSON.parse((await platform.saves.read("autosave")) ?? "null");
-      this.sim.call("load", { ron });
-      if (campaign) this.sim.call("campaignLoad", { ron: campaign });
-      else this.sim.call("campaignAbandon");
-      this.refreshCampaign();
-      this.worldReplaced();
-      this.setMode("playing");
-      this.playSound("age");
+      const { ron, campaign, slot = null, savedTick = -1 } = JSON.parse((await platform.saves.read("autosave")) ?? "null");
+      this.openSaved({ ron, campaign });
+      this.saveSlot = slot;
+      this.savedTick = savedTick;
     } catch (error) {
       platform.saves.forget("autosave");
       this.hasAutosave = false;
@@ -1563,6 +1709,12 @@ export class Game {
     if (wasLocal !== 0 && this.snap) this.refresh();
   }
 }
+
+/** Um save é a partida em RON ou, numa batalha da campanha, um JSON com as duas. */
+interface SavedText { ron: string; campaign: string | null }
+const unwrap = (text: string): SavedText => (text.startsWith("{") ? JSON.parse(text) : { ron: text, campaign: null });
+
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Texto de um erro, sem o prefixo que o Electron acrescenta aos erros vindos do processo principal. */
 export const message = (error: unknown): string =>

@@ -4,10 +4,11 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
-## Próxima publicação
+## 29 de dezembro de 2026, 4h14
 
-Ver a IA jogando e alerta de ataque
+Jogos salvos, Ver a IA jogando e alerta de ataque
 
+- Jogos Salvos: guarde quantas partidas quiser, em vez de uma só. A lista, no menu principal e na pausa, mostra imagem, civilização, era, tempo de jogo, mapa e data de cada uma. Dali você carrega, renomeia e apaga. Salvar atualiza o jogo salvo da partida, e Salvar num jogo novo, na pausa, guarda outro. A partida que você já tinha salvo aparece na lista.
 - O Tutorial ganhou Ver a IA jogando: o computador joga pelos dois impérios, um contra um, na dificuldade Difícil e com o mapa todo à vista. Comentários explicam o que cada um faz e por quê, e a câmera acompanha. Dá para parar, acelerar até 8 vezes, trocar de império e olhar cidades, tropas e pesquisas dos dois. Civilizações e mapa são sorteados a cada vez.
 - Alerta de ataque: quando atacam suas unidades, construções ou cidades fora da tela, uma corneta toca, um aviso aparece no alto e uma marca vermelha pulsa no minimapa. Clique no aviso ou na marca, ou aperte Espaço, para ir até lá.
 - As cidades independentes e os recursos exclusivos que você controla aparecem em ícones à esquerda, junto das suas cidades: as independentes em verde, os recursos em botões redondos azuis. Clique para centralizar a tela no lugar; passe o mouse, ou segure o dedo, para ver o que ele dá. Se você o perder, o ícone some.

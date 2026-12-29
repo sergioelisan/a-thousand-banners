@@ -25,6 +25,7 @@ pub fn gameData(data: &GameData) -> Value {
         "leaders": data.leaders,
         "sites": data.sites,
         "campaignGoals": data.world.goals,
+        "sectorNames": data.world.sectors.iter().map(|s| (s.id.clone(), json!(s.name))).collect::<serde_json::Map<_, _>>(),
         "difficulties": ai.map(|d| json!({ "id": d, "label": d.label() })),
         "maps": MapKind::PRESETS.iter().chain(&MapKind::RANDOM).map(|m| json!({
             "id": m, "label": m.label(), "summary": m.summary(), "preset": m.isPreset(), "climate": m.climate(),
@@ -321,6 +322,21 @@ pub fn placement(w: &SimWorld, player: PlayerId, kind: &str, tile: (u32, u32), w
         Placement::Blocked => ("blocked", None),
     };
     json!({ "state": state, "by": by })
+}
+
+/// O que a biblioteca de jogos salvos mostra de um save; os campos têm os nomes dos de `snapshot` e `campaign`.
+pub fn summary(w: &SimWorld, c: Option<&CampaignState>) -> Value {
+    json!({
+        "tick": w.tick,
+        "plan": w.map.plan,
+        "players": w.players.iter().map(|p| json!({
+            "id": p.id,
+            "nation": p.nationId,
+            "people": p.people.as_ref().and_then(|sector| w.data.people(sector)).map(|people| &people.name),
+            "age": p.age,
+        })).collect::<Vec<_>>(),
+        "campaign": c.map(|c| json!({ "nation": c.playerNation, "turn": c.turn, "battle": c.battle })),
+    })
 }
 
 pub fn campaign(c: &CampaignState, data: &GameData) -> Value {

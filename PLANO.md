@@ -45,7 +45,7 @@ e save/load determinístico em RON.
     `Command`s por turno com *input delay* e verificação de `checksum()`);
   - `campaign.rs` — a **Conquista do Mundo** por turnos no mapa-múndi (`CampaignState`), com os setores e povos de
     `data/world.ron`;
-  - `save.rs` — serialização/desserialização determinística bit-a-bit (`Fx` em `i64`) em RON (`saves/quicksave.ron`);
+  - `save.rs` — serialização/desserialização determinística bit-a-bit (`Fx` em `i64`) em RON;
   - `world.rs` — economia com limite de coleta por cidade, limites de trabalhadores/edificações por
     cidade, fazendeiros na lavoura, mercadores no pátio do mercado, lenhadores espaçados, reparos,
     captura de cidades, atrito, 5 eras, 20 grandes pesquisas na Biblioteca, 27 civilizações, 5 maravilhas e domínios
@@ -63,7 +63,7 @@ e save/load determinístico em RON.
   em Rust ou RON recompilam o WebAssembly e recarregam a partida nas regras novas.
 
 Atalhos e variáveis úteis:
-- `F5` / `F9`: Salvar / Carregar rápido (`quicksave.ron`); `F10` ou `Esc`: Menu de Pausa;
+- `F5` / `F9`: Salvar / voltar ao jogo salvo da partida (biblioteca em `saves/library/`); `F10` ou `Esc`: Menu de Pausa;
 - `T`: Pesquisas & Eras; `W`: Maravilhas; `F`: Névoa de Guerra; `M`: Mudo/Som; `G`: Formação; `H`/`E`: Capital/Inimigo;
 - `ROE_QUICKSTART=1 ROE_NATION=roma ROE_ENEMY=grecia ROE_AI=normal ROE_SEED=42 npm run app`
 - `ROE_CAMPAIGN=1 npm run app` (abre direto no Mapa da Campanha de Conquista)

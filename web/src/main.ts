@@ -168,6 +168,17 @@ function mount(game: Game): () => void {
     sun.position.copy(sun.target.position).add(sunOffset);
   }
 
+  /** A cena no formato da ficha de um jogo salvo, cortada nas bordas se a tela tiver outro. */
+  game.takePicture = () => {
+    // O desenho some da memória da placa depois de cada quadro: só dá para copiar um recém-feito.
+    renderer.render(scene, view.camera);
+    const picture = h("canvas", { width: 320, height: 180 });
+    const scale = Math.min(canvas.width / 320, canvas.height / 180);
+    const [w, ht] = [320 * scale, 180 * scale];
+    picture.getContext("2d")!.drawImage(canvas, (canvas.width - w) / 2, (canvas.height - ht) / 2, w, ht, 0, 0, 320, 180);
+    return picture.toDataURL("image/jpeg", 0.75);
+  };
+
   let last = performance.now();
   let drawnWorld = -1;
   renderer.setAnimationLoop((now) => {

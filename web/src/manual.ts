@@ -76,7 +76,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
       ["Mapa", "Q mostra a grade, F a névoa"],
       ["Som", "M silencia tudo, N só a música"],
       ["Tela cheia", "F11, ou o botão em Opções"],
-      ["Partida", "F5 salva, F9 carrega, F10 ou Esc pausa, F1 abre este manual"],
+      ["Partida", "F5 salva, F9 volta ao jogo salvo dela, F10 ou Esc pausa, F1 abre este manual"],
     ] },
   ];
   const fingers: Block[] = [
@@ -98,7 +98,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
       ["Ponto de encontro", "Com a construção selecionada, toque e segure no lugar"],
       ["Tela cheia", "O botão em Opções. No iPhone e no jogo já instalado no Android ele não aparece: instalado, o jogo ocupa a tela"],
     ] },
-    "Ao sair do jogo no meio de uma partida, ela fica guardada: volte por Continuar partida, no menu. Isso não vale para as lições do tutorial.",
+    "Ao sair do jogo no meio de uma partida, ela fica guardada: volte por Continuar partida, no menu. Ela não ocupa o lugar de nenhum dos seus jogos salvos. Isso não vale para as lições do tutorial.",
   ];
 
   return [
@@ -132,6 +132,14 @@ export function manual(data: GameData, touch = false): Chapter[] {
       id: "controls", name: "Tela e controles", summary: "Mouse, teclado, toque e a lista de jogadores", icon: "move",
       blocks: [
         ...(touch ? [...fingers, ...mouse] : [...mouse, ...fingers]),
+        { title: "Jogos salvos" },
+        `${touch ? "Abra o Menu e toque em Salvar partida" : "Aperte F5 ou clique em Salvar"} quando quiser. A partida entra em Jogos Salvos, no menu principal e na pausa, com imagem, civilização, era, tempo de jogo, mapa e data. Dali você carrega, renomeia e apaga.`,
+        { list: [
+          "Cada partida tem o jogo salvo dela, e salvar de novo o atualiza.",
+          "Para guardar também um momento anterior, abra Jogos salvos na pausa e escolha Salvar num jogo novo.",
+          "Uma batalha do Mapa-múndi leva a campanha junto.",
+          "As lições do Tutorial e Ver a IA jogando não são salvas.",
+        ] },
         { title: "Lista de jogadores" },
         "O ícone à direita, acima do rodapé, mostra os impérios do mais ao menos desenvolvido. Os pontos somam pesquisas, eras, produção por minuto e força das tropas. Eles não decidem a partida: servem para você saber quem está na frente.",
         { list: [
@@ -462,7 +470,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
         { image: "globo", caption: "Onde cada civilização começa." },
         `Uma guerra só, no mundo inteiro, com as ${data.nations.length} civilizações perto de onde viveram. O oeste da América do Norte, a Patagônia, a Sibéria e a Oceania têm terras vazias, e em toda parte há cidades independentes e recursos exclusivos.`,
         { list: [
-          "É uma partida longa. Salve-a para continuar depois.",
+          "É uma partida longa. Salve-a para continuar depois, em Jogos Salvos.",
           "No celular, escolha o tamanho Compacto.",
           "Erga um Estaleiro e funde cidades nas terras vazias antes dos outros.",
         ] },
