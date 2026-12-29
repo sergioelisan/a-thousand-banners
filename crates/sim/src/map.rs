@@ -71,6 +71,8 @@ pub struct MapGrid {
     tiles: Vec<TerrainType>,
     #[serde(skip)]
     lands: OnceLock<Lands>,
+    #[serde(skip)]
+    beaches: OnceLock<Vec<(u16, (u32, u32))>>,
 }
 
 /// Terras separadas pelo mar.
@@ -101,6 +103,7 @@ impl MapGrid {
             plan: None,
             sites: Vec::new(),
             lands: OnceLock::new(),
+            beaches: OnceLock::new(),
             heights: vec![Fx::ZERO; vertexCount],
             tiles: vec![TerrainType::Grass; tileCount],
         }
@@ -113,6 +116,7 @@ impl MapGrid {
         }
         self.tiles[(y * self.width + x) as usize] = tile;
         self.lands = OnceLock::new();
+        self.beaches = OnceLock::new();
         if tile == TerrainType::Water {
             let stride = self.width + 1;
             let depth = -(Fx::from_num(35) / Fx::from_num(100));
@@ -140,7 +144,7 @@ impl MapGrid {
         for height in &mut heights {
             *height = Fx::from_bits((height.to_bits() + (1 << 21)) & !((1 << 22) - 1));
         }
-        Self { width, height, seed, climate, plan: None, sites: Vec::new(), heights, tiles, lands: OnceLock::new() }
+        Self { width, height, seed, climate, plan: None, sites: Vec::new(), heights, tiles, lands: OnceLock::new(), beaches: OnceLock::new() }
     }
 
     /// Altura do vértice `(vx, vy)` da malha do terreno.
@@ -246,6 +250,24 @@ impl MapGrid {
     /// Se do tile se chega por terra ao outro, sem contar matas, montanhas e construções no caminho.
     pub fn sameLand(&self, a: (u32, u32), b: (u32, u32)) -> bool {
         self.landAt(a.0, a.1).is_some_and(|land| self.landAt(b.0, b.1) == Some(land))
+    }
+
+    /// Lugares à beira-mar em que uma colônia pode nascer, espaçados, com o número da terra de cada um.
+    pub(crate) fn beaches(&self) -> &[(u16, (u32, u32))] {
+        /// Um lugar a cada tantos tiles, e até onde o mar pode estar dele.
+        const STEP: usize = 5;
+        const SHORE: i32 = 5;
+        self.beaches.get_or_init(|| {
+            (6..self.height.saturating_sub(6)).step_by(STEP)
+                .flat_map(|y| (6..self.width.saturating_sub(6)).step_by(STEP).map(move |x| (x, y)))
+                .filter_map(|(x, y)| {
+                    let land = self.landAt(x, y).filter(|&land| self.lands().sizes[usize::from(land)] >= 4 * ISLET)?;
+                    let sea = |d: i32| [(d, 0), (-d, 0), (0, d), (0, -d)].into_iter()
+                        .any(|(dx, dy)| self.tile(x.wrapping_add_signed(dx), y.wrapping_add_signed(dy)) == Some(TerrainType::Water));
+                    (self.isPassableTile(x, y) && (3..=SHORE).any(sea)).then_some((land, (x, y)))
+                })
+                .collect()
+        })
     }
 
     /// Se há mais de uma terra que valha uma travessia.

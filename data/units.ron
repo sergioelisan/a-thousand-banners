@@ -231,12 +231,12 @@
         cost: (food: 0, wood: 140, metal: 75, wealth: 65, knowledge: 0),
     ),
     (
-        // Na Era da Pólvora se chama Biplano; Dirigível só aparece em partidas salvas de quando existia na Idade Média.
+        // Na Era Moderna se chama Biplano; Dirigível só aparece em partidas salvas de quando existia na Idade Média.
         id: "airship",
         name: "Dirigível",
         class: Air,
         domain: Air,
-        minAge: 3,
+        minAge: 4,
         nationOnly: None,
         trainedAt: "airfield",
         hp: 140,

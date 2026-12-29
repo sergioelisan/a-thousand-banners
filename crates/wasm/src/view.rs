@@ -1,8 +1,9 @@
 //! Conversão do estado da simulação para o cliente. Floats aparecem só aqui, na saída.
 
 use roeSim::exchange::LOT;
+use roeSim::globe;
 use roeSim::{
-    AiDifficulty, BuildingId, CampaignState, Command, FogState, Fx, GameData, MapGrid, MapKind, MapSize, MarketTrade, Placement, PlayerId,
+    AiDifficulty, BuildingId, CampaignState, Climate, Command, FogState, Fx, GameData, MapGrid, MapKind, MapSize, MarketTrade, Placement, PlayerId,
     ResourceKind, SimWorld, SiteId, SiteKind, TerrainType, Vec2Fx, Unit, UnitOrder,
 };
 use roeSim::sites::{POST_TICKS, TOWN_TICKS};
@@ -23,6 +24,7 @@ pub fn gameData(data: &GameData) -> Value {
         "wonders": data.wonders,
         "leaders": data.leaders,
         "sites": data.sites,
+        "campaignGoals": data.world.goals,
         "difficulties": ai.map(|d| json!({ "id": d, "label": d.label() })),
         "maps": MapKind::PRESETS.iter().chain(&MapKind::RANDOM).map(|m| json!({
             "id": m, "label": m.label(), "summary": m.summary(), "preset": m.isPreset(), "climate": m.climate(),
@@ -115,6 +117,8 @@ pub fn snapshot(w: &SimWorld) -> Value {
         "players": w.players.iter().map(|p| json!({
             "id": p.id,
             "nation": p.nationId,
+            // Nome da civilização provisória, se for uma.
+            "people": p.people.as_ref().and_then(|sector| w.data.people(sector)).map(|people| &people.name),
             "age": p.age,
             "resources": p.resources,
             "rates": p.gatherRates,
@@ -279,10 +283,10 @@ pub fn hud(w: &SimWorld, player: PlayerId, library: Option<BuildingId>) -> Value
         }))),
         "canAdvance": library.is_some_and(|b| w.canAdvanceAge(player, b)),
         "buildings": w.data.buildings.iter().map(|b| (b.id.clone(), json!({
-            "owned": w.buildingCountOfKind(player, &b.id),
+            "owned": if b.isCityCenter { w.foundedCities(player) } else { w.buildingCountOfKind(player, &b.id) },
             "limit": w.buildingLimitFor(player, &b.id),
             // Cheias, as cidades não aceitam mais nenhuma, mesmo que a soma dos limites sobre.
-            "full": w.empireQuota(player, &b.id).is_some_and(|(_, room)| !room),
+            "full": w.empireQuota(player, &b.id).is_some_and(|(_, room)| !room) || b.isCityCenter && !w.hasCityRoom(player),
         }))).collect::<serde_json::Map<_, _>>(),
         "techs": w.data.techs.iter().map(|t| (t.id.clone(), json!({
             "can": library.is_some_and(|b| w.canResearchTech(player, b, &t.id)),
@@ -310,28 +314,38 @@ pub fn placement(w: &SimWorld, player: PlayerId, kind: &str, tile: (u32, u32), w
     json!({ "state": state, "by": by })
 }
 
-pub fn campaign(c: &CampaignState) -> Value {
-    let (res, infantry, cavalry, citizens) = c.accumulatedBonuses();
+pub fn campaign(c: &CampaignState, data: &GameData) -> Value {
+    let bonuses = c.bonuses(data, &c.playerNation);
+    let world = &data.world;
     json!({
         "nation": c.playerNation,
+        "ai": c.difficulty,
         "turn": c.turn,
-        "owned": c.ownedCount(),
-        "complete": c.isComplete(),
-        "battle": c.activeBattleProvince,
+        "owned": c.count(&c.playerNation),
+        "goal": c.goal,
+        "winner": c.winner,
+        "lost": c.isLost(),
+        "battle": c.battle,
+        "threat": c.threat.as_ref().map(|t| json!({
+            "attacker": t.attacker, "sector": t.sector, "holds": 100 - c.odds(data, t),
+        })),
+        "events": c.events,
         "bonuses": {
-            "resources": res, "infantry": infantry, "cavalry": cavalry, "citizens": citizens,
+            "resources": bonuses.resources, "infantry": bonuses.infantry, "cavalry": bonuses.cavalry,
+            "citizens": bonuses.citizens,
         },
-        "provinces": c.provinces.iter().map(|p| json!({
-            "id": p.id,
-            "name": p.name,
-            "pos": p.posNorm,
-            "owned": p.playerOwned,
-            "invadable": c.canInvade(p.id),
-            "nation": p.nationId,
-            "ai": p.difficulty.label(),
-            "bonus": p.bonus.label(),
-            "map": p.mapKind.label(),
-            "neighbors": p.neighbors,
+        "sectors": world.sectors.iter().map(|s| json!({
+            "id": s.id,
+            "name": s.name,
+            "owner": c.owner(&s.id),
+            // Quem defende um setor sem dono.
+            "people": s.people.as_ref().map(|p| &p.name),
+            "leader": s.people.as_ref().map(|p| &p.leaders[0]),
+            "home": s.home,
+            "invadable": c.canInvade(data, &s.id),
+            "bonus": s.bonus.label(),
+            "map": s.map.label(),
+            "neighbors": world.sectors.iter().filter(|o| world.areNeighbors(&s.id, &o.id)).map(|o| &o.id).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
 }
@@ -349,6 +363,20 @@ fn terrainCode(tile: TerrainType) -> u8 {
     }
 }
 
+fn isGlobe(map: &MapGrid) -> bool {
+    map.plan.is_some_and(|p| p.kind == MapKind::World)
+}
+
+/// Na ordem de `CLIMATE_CODE`, no cliente.
+fn climateCode(climate: Climate) -> u8 {
+    match climate {
+        Climate::Temperate => 0,
+        Climate::Desert => 1,
+        Climate::Snow => 2,
+        Climate::Tropical => 3,
+    }
+}
+
 /// Um dígito por tile, linha a linha, e o lugar das capitais.
 pub fn mapPreview(map: &MapGrid, sites: &[(u32, u32)]) -> Value {
     json!({
@@ -356,6 +384,8 @@ pub fn mapPreview(map: &MapGrid, sites: &[(u32, u32)]) -> Value {
         "height": map.height,
         "tiles": map.tiles().iter().map(|&t| char::from(b'0' + terrainCode(t))).collect::<String>(),
         "capitals": sites,
+        // Um dígito por quadrado do globo; nulo nos mapas de um clima só.
+        "climates": isGlobe(map).then(|| globe::climates().iter().map(|&c| char::from(b'0' + climateCode(c))).collect::<String>()),
     })
 }
 
@@ -377,6 +407,7 @@ pub fn grid(w: &SimWorld, kind: u32, player: PlayerId) -> Vec<u8> {
     match kind {
         0 => w.map.heights().iter().flat_map(|h| h.to_num::<f32>().to_le_bytes()).collect(),
         1 => w.map.tiles().iter().map(|&tile| terrainCode(tile)).collect(),
+        4 => if isGlobe(&w.map) { globe::climates().iter().copied().map(climateCode).collect() } else { Vec::new() },
         2 => w.territory.owners().iter().map(|owner| owner.map_or(255, |p| p.0)).collect(),
         _ => w.player(player).map_or(Vec::new(), |p| {
             p.fog

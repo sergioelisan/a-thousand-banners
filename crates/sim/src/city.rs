@@ -275,7 +275,7 @@ mod tests {
         // Com outra cidade, cada uma tem a sua: a vaga de uma não serve à outra.
         world.spawnCompletedBuilding(ME, "city_center", (x + 30, y), None).unwrap();
         world.recomputeTerritory();
-        world.players[0].age = 3;
+        world.players[0].age = 4;
         let there = (x + 34, y + 4);
         for kind in ["mill", "sawmill", "foundry", "market", "temple", "archive", "library", "castle", "airfield"] {
             let mut world = world.clone();

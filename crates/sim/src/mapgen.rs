@@ -6,6 +6,7 @@ use std::collections::BinaryHeap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::globe;
 use crate::map::{MapGrid, MapSite, TerrainType, lerpFx};
 use crate::sites::scatterSites;
 use crate::math::Fx;
@@ -29,6 +30,8 @@ pub enum MapKind {
     Tundra,
     Tropical,
     Colonial,
+    /// O globo terrestre da Grande partida (ver `globe.rs`), fora das listas de Nova Partida.
+    World,
 }
 
 impl MapKind {
@@ -68,6 +71,7 @@ impl MapKind {
             Self::Tundra => "Tundra",
             Self::Tropical => "Floresta Tropical",
             Self::Colonial => "Colonial",
+            Self::World => "Mapa-múndi",
         }
     }
 
@@ -86,6 +90,7 @@ impl MapKind {
             Self::Tundra => "Solo sob a neve, lagos gelados e pinheiros brancos entre montanhas.",
             Self::Tropical => "Mata fechada e rios por toda parte. As tropas atravessam os rios a pé, mas devagar.",
             Self::Colonial => "Dois continentes e um mar no meio. Os impérios dividem o menor; o maior tem cidades independentes e recursos exclusivos de sobra. Com um Estaleiro, as tropas chegam lá.",
+            Self::World => "Os continentes da Terra, com cada povo perto de onde viveu e terras sem dono do outro lado do oceano.",
         }
     }
 }
@@ -129,7 +134,7 @@ impl MapOptions {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MapPlan {
     pub kind: MapKind,
-    /// Lado do mapa, em tiles.
+    /// Lado do mapa, em tiles; no globo, que é mais largo, a altura.
     pub side: u32,
     pub seed: u64,
     #[serde(default)]
@@ -137,13 +142,27 @@ pub struct MapPlan {
 }
 
 impl MapPlan {
+    pub fn width(&self) -> u32 {
+        if self.kind == MapKind::World { self.side * globe::ASPECT } else { self.side }
+    }
+
+    /// Onde fica a capital de cada civilização, na ordem dada: no globo cada uma tem o próprio lugar, tirado de `sites`
+    /// (ver `startSites`); nos outros mapas o lugar é de quem vem primeiro.
+    pub fn seatsOf(&self, nations: &[&str], sites: &[(u32, u32)]) -> Vec<(u32, u32)> {
+        if self.kind != MapKind::World {
+            return sites.to_vec();
+        }
+        nations.iter().filter_map(|nation| sites.get(globe::homeIndex(nation)?).copied()).collect()
+    }
+
     /// O relevo planejado, se o mapa é pré-definido ou de ilhas.
     fn relief(&self) -> Option<Relief> {
         (self.kind.isPreset() || self.options.islands)
-            .then(|| Relief::new(self.kind, self.side, self.side, self.seed, self.options))
+            .then(|| Relief::new(self.kind, self.width(), self.side, self.seed, self.options))
     }
 
-    /// Tiles onde as capitais de `players` impérios devem ficar, na ordem dos jogadores.
+    /// Tiles onde as capitais de `players` impérios devem ficar, na ordem dos jogadores. No globo são sempre as de todas
+    /// as civilizações, na ordem de `globe::homes`.
     pub fn startSites(&self, players: usize) -> Vec<(u32, u32)> {
         match self.relief() {
             Some(relief) => plannedSites(&relief, players),
@@ -156,7 +175,7 @@ impl MapPlan {
     pub fn generate(&self, sites: &[(u32, u32)]) -> MapGrid {
         let side = self.side;
         let (draft, seed) = match self.relief() {
-            Some(relief) => (Draft::planned(&relief, side, side), relief.seed),
+            Some(relief) => (Draft::planned(&relief, self.width(), side), relief.seed),
             None => (Draft::new(&Terrain::of(self), sites), self.seed),
         };
         let mut map = draft.finish(seed, self.kind);
@@ -177,17 +196,26 @@ pub enum MapSize {
     Medium,
     Large,
     Huge,
+    /// O globo da Grande partida, duas vezes mais largo que alto, e o mesmo com menos tiles, para celulares.
+    World,
+    CompactWorld,
 }
 
 impl MapSize {
     pub const ALL: [Self; 4] = [Self::Small, Self::Medium, Self::Large, Self::Huge];
+
+    /// Se é um dos tamanhos do globo, que só servem para ele.
+    pub fn isWorld(self) -> bool {
+        matches!(self, Self::World | Self::CompactWorld)
+    }
 
     pub fn tiles(self) -> u32 {
         match self {
             Self::Small => 128,
             Self::Medium => 256,
             Self::Large => 512,
-            Self::Huge => 1024,
+            Self::Huge | Self::World => 1024,
+            Self::CompactWorld => 768,
         }
     }
 
@@ -198,6 +226,8 @@ impl MapSize {
             Self::Medium => 5,
             Self::Large => 7,
             Self::Huge => 9,
+            // Todas as civilizações.
+            Self::World | Self::CompactWorld => 14,
         }
     }
 
@@ -207,6 +237,8 @@ impl MapSize {
             Self::Medium => "Médio",
             Self::Large => "Grande",
             Self::Huge => "Imenso",
+            Self::World => "Enorme",
+            Self::CompactWorld => "Compacto",
         }
     }
 }

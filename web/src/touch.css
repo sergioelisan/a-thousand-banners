@@ -28,17 +28,19 @@
   body, button, img { -webkit-user-select: none; -webkit-touch-callout: none; }
   * { -webkit-tap-highlight-color: transparent; }
   .ui { touch-action: manipulation; }
-  .hud-top, .atlas, .touchbar, .cities, .groups, .idle { touch-action: none; }
+  .hud-top, .atlas, .touchbar, .cities, .groups, .idle, .podium { touch-action: none; }
   kbd { display: none; }
 
   .hud-top { padding: calc(5px + var(--top)) calc(10px + var(--right)) 8px calc(10px + var(--left)); }
   .hud-bottom { height: calc(var(--footer) + var(--bottom)); padding-right: calc(8px + var(--right)); padding-bottom: calc(6px + var(--bottom)); }
   /* Sem seleção, o rodapé sai e o mapa ocupa a tela. */
   .hud-bottom.empty { display: none; }
-  .hud-bottom.empty ~ :is(.touchbar, .idle, .groups) { --footer: 0px; }
+  .hud-bottom.empty ~ :is(.touchbar, .idle, .groups, .ranking) { --footer: 0px; }
   .atlas { left: calc(8px + var(--left)); bottom: calc(6px + var(--bottom)); }
   .touchbar { bottom: calc(var(--footer) + var(--bottom) + 8px); }
-  .groups { right: calc(14px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 72px); }
+  /* Acima dos botões de toque */
+  .ranking { right: calc(10px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 66px); }
+  .groups { right: calc(70px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 72px); }
   .tip, .groups:not(:empty) ~ .tip { bottom: calc(var(--footer) + var(--bottom) + 8px); right: calc(10px + var(--right)); z-index: 4; }
   .selection, .actions, .drawer, .menu { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .card { margin: calc(12px + var(--top)) calc(12px + var(--right)) calc(12px + var(--bottom)) calc(12px + var(--left)); }
@@ -56,9 +58,15 @@
   .volume input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -11px; }
   .title { padding: calc(4vh + var(--top)) calc(20px + var(--right)) calc(14px + var(--bottom)) calc(20px + var(--left)); }
   .title nav button { min-height: 46px; }
-  /* O mapa da campanha não encolhe: rola nos dois sentidos. */
-  .campaign { min-width: 940px; padding: calc(14px + var(--top)) calc(14px + var(--right)) calc(14px + var(--bottom)) calc(14px + var(--left)); }
-  .menu:has(.campaign) { place-items: start; }
+  .campaign { padding: calc(6px + var(--top)) calc(6px + var(--right)) calc(6px + var(--bottom)) calc(6px + var(--left)); gap: 6px; }
+  .campaign .chart, .campaign aside { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  /* O mapa não encolhe além do que o dedo acerta: rola dentro da moldura. */
+  .campaign svg { width: max(100%, 1080px); }
+  .campaign aside button { min-height: 44px; }
+  /* Em pé, o mapa fica em cima e as ordens embaixo. */
+  @media (orientation: portrait) {
+    .campaign { grid-template: auto minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); }
+  }
   .fatal { user-select: text; -webkit-user-select: text; }
 }
 
@@ -80,7 +88,8 @@
   /* Salvar está no menu de pausa. */
   .hud-top .buttons button:nth-child(3) { display: none; }
 
-  .atlas .buttons, .rival, .atlas .crests { display: none; }
+  .atlas .buttons, .rival { display: none; }
+  .players li, .players.many li { padding: 0 6px 1px; font-size: 11px; line-height: 1.15; }
   .hud-bottom { padding-top: 5px; padding-left: calc(var(--atlas) + 16px + var(--left)); gap: 6px; }
   .selection { flex: 0 0 158px; border-width: 7px; border-image-width: 7px; }
   .selection h2 { font-size: 13.5px; }
@@ -97,6 +106,14 @@
   :is(.research, .orders) div, .orders.mixed div { gap: 3px; grid-auto-columns: auto; }
   .orders button, .research button, .orders.mixed button { width: 60px; height: 42px; padding: 1px 2px; gap: 0; font-size: 9.5px; }
   .research button { width: 66px; }
+  :root:has(.research.grand) { --footer: 196px; }
+  .research.grand { grid-template-columns: 28px repeat(var(--ages), 62px); grid-auto-rows: 33px; grid-template-rows: 26px; gap: 3px; }
+  .grand > .branch { padding: 0 4px; }
+  .grand > .branch span { display: none; }
+  .grand > b.age { font-size: 11px; letter-spacing: -0.2px; }
+  .actions .grand > button.age { font-size: 11px; gap: 2px; padding: 1px 2px; }
+  .actions .grand > button.age:has(.badge) > img { display: none; }
+  .actions .grand > .cell > img { width: 29px; height: 29px; }
   .orders button > img, .research button > img { width: 22px; height: 22px; }
   .orders.mixed .label { display: grid; }
   .orders.cards div { grid-template-rows: 87px; }
@@ -109,6 +126,7 @@
   .touchbar { gap: 4px; }
   .tool { width: 50px; height: 46px; }
   .idle { left: calc(var(--atlas) + 14px + var(--left)); bottom: calc(var(--footer) + var(--bottom) + 8px); width: 44px; height: 44px; }
+  .podium { width: 44px; height: 44px; }
   .cities { top: calc(50px + var(--top)); left: calc(8px + var(--left)); height: calc(100% - 175px - var(--top)); grid-template-rows: repeat(auto-fill, 38px); min-height: 38px; }
   .town { width: 38px; height: 38px; }
   .town b { font-size: 17px; }
@@ -152,6 +170,9 @@
 @media (pointer: coarse) and (max-height: 540px) and (min-width: 560px) {
   /* A barra de gestos do iPhone é fina: meia margem basta, e a altura faz falta ao mapa. */
   :root { --bottom: calc(env(safe-area-inset-bottom, 0px) / 2); }
+  /* Falta altura: a lista abre ao lado do ícone e, se for longa, em duas colunas. */
+  .players { right: 100%; bottom: 0; max-width: calc(100vw - 76px - var(--left) - var(--right)); padding: 0 6px 0 0; }
+  .players.many { grid-template-rows: repeat(8, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .title { grid-template: "name nav" 1fr / 1fr 1fr; align-items: center; align-self: start; padding-block: 8px; }
   .title h1 { grid-area: name; grid-template-columns: auto; justify-items: center; gap: 0; font-size: 38px; }
   .title h1 img { height: 120px; }
@@ -170,8 +191,13 @@
   .hud-bottom { flex-direction: column; padding-left: calc(8px + var(--left)); gap: 4px; }
   .selection { flex: 0 0 86px; }
   .actions { flex: 1; min-height: 0; }
+  :root:has(.research.grand) { --footer: 300px; }
+  .research.grand { grid-template-columns: 28px repeat(var(--ages), minmax(0, 66px)); grid-auto-rows: 36px; }
   .idle { left: calc(12px + var(--left)); bottom: calc(var(--footer) + var(--bottom) + 104px); }
   .touchbar { flex-flow: column-reverse; }
+  /* Ao lado dos botões de toque, que ficam em coluna, e acima do losango */
+  .ranking { right: calc(72px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 104px); }
+  .players { right: -62px; }
   .groups { right: calc(72px + var(--right)); bottom: calc(var(--footer) + var(--bottom) + 14px); flex-flow: row-reverse wrap; justify-content: start; max-width: 130px; }
   .cities, .studies, .studies.aside { top: calc(92px + var(--top)); }
   .cities { height: calc(100% - 480px - var(--top)); }

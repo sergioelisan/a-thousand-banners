@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import type { Range } from "./chunks";
+import { climateAt } from "./climate";
 import { TERRAIN, type Game, type GameMap } from "./game";
 import { tint, type Rgb } from "./lowpoly";
 import type { Climate } from "./types";
@@ -88,8 +89,7 @@ const LOOKS: Record<Climate, { dark: Rgb; light: Rgb; foot: Rgb; snow: number }>
 
 /** Malha das montanhas de um pedaço do mapa, com UV para receber também a camada de névoa e fronteiras. */
 export function mountainGeometry(game: Game, { x0, y0, x1, y1 }: Range, uv: (tiles: number) => number): THREE.BufferGeometry {
-  const { width, tiles, seed, relief, climate } = game.map;
-  const look = LOOKS[climate];
+  const { width, tiles, seed, relief } = game.map;
   const n = RELIEF_STEPS;
   const stride = width * n + 1;
   const positions: number[] = [];
@@ -107,7 +107,7 @@ export function mountainGeometry(game: Game, { x0, y0, x1, y1 }: Range, uv: (til
   };
   type Vertex = ReturnType<typeof vertex>;
 
-  const face = (a: Vertex, b: Vertex, c: Vertex, id: number) => {
+  const face = (a: Vertex, b: Vertex, c: Vertex, id: number, look: (typeof LOOKS)[Climate]) => {
     const normal = b.p.clone().sub(a.p).cross(c.p.clone().sub(a.p)).normalize();
     const rise = (a.rise + b.rise + c.rise) / 3;
     const [x, z] = [(a.p.x + b.p.x + c.p.x) / 3, (a.p.z + b.p.z + c.p.z) / 3];
@@ -133,13 +133,14 @@ export function mountainGeometry(game: Game, { x0, y0, x1, y1 }: Range, uv: (til
       if (tiles[Math.floor(iy / n) * width + Math.floor(ix / n)] !== TERRAIN.mountain) continue;
       const [a, b, c, d] = [vertex(ix, iy), vertex(ix, iy + 1), vertex(ix + 1, iy + 1), vertex(ix + 1, iy)];
       const id = (iy * stride + ix) * 2;
+      const look = LOOKS[climateAt(game.map, ix / n, iy / n)];
       // A diagonal segue a crista: liga os cantos de altura mais parecida.
       if (Math.abs(a.p.y - c.p.y) < Math.abs(b.p.y - d.p.y)) {
-        face(a, b, c, id);
-        face(a, c, d, id + 1);
+        face(a, b, c, id, look);
+        face(a, c, d, id + 1, look);
       } else {
-        face(a, b, d, id);
-        face(b, c, d, id + 1);
+        face(a, b, d, id, look);
+        face(b, c, d, id + 1, look);
       }
     }
   }

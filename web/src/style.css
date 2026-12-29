@@ -226,18 +226,41 @@ button.slot:is(:hover, :focus-visible)::before {
   filter: drop-shadow(0 0 1px var(--mahogany-dark)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
 }
 .rival { font-size: 12.5px; line-height: 1.15; text-align: center; color: #fbeccb; }
-.atlas .crests { display: flex; justify-content: center; gap: 3px; pointer-events: auto; }
-.atlas .crests .crest { flex: 0 1 24px; min-width: 0; min-height: 0; width: 24px; height: 26px; padding: 0; font-size: 14px; }
-.atlas .crests .out { position: relative; opacity: 0.55; filter: grayscale(0.7); cursor: default; }
-.atlas .crests .out::after { content: ""; position: absolute; inset: 45% 0 auto; border-top: 2px solid #fff3d4; rotate: -35deg; }
+/* Os jogadores da partida: um ícone acima do rodapé, à direita, que mostra a lista. */
+.ranking { position: absolute; right: 10px; bottom: calc(var(--footer) + 8px); z-index: 4; }
+.podium { display: block; width: 46px; height: 46px; padding: 4px; }
+.podium img { display: block; width: 100%; height: 100%; }
+/* O espaço até o ícone é da lista: o mouse passa de um para a outra sem fechá-la. */
+.players {
+  position: absolute; right: 0; bottom: 100%; width: max-content; max-width: calc(100vw - 20px); margin: 0; padding: 0 0 6px;
+  list-style: none; display: grid; gap: 2px; visibility: hidden;
+}
+.ranking:is(.open, :has(:focus-visible)) .players { visibility: visible; }
+@media (hover: hover) { .ranking:hover .players { visibility: visible; } }
+.players li {
+  display: flex; justify-content: space-between; gap: 14px; padding: 1px 8px 2px; font-size: 13px; line-height: 1.25; font-weight: 700; white-space: nowrap;
+  color: #fff6dc; text-shadow: 0 1px 2px rgb(0 0 0 / 0.75); border: 1px solid var(--mahogany-dark); border-radius: 3px;
+}
+.players span { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.players .light { color: var(--ink); text-shadow: none; }
+.players .mine { border-color: var(--brass-light); }
+.players .out { filter: grayscale(0.6) brightness(0.75); }
+.players .out span { text-decoration: line-through; }
+.players.many { gap: 1px; }
+.players.many li { padding-block: 0 1px; font-size: 12px; line-height: 1.2; }
 /* O recorte também vale para o mouse: fora do losango, o clique chega ao mapa. */
-.frame, .minimap { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); pointer-events: auto; }
+/* `--corner` é onde fica o canto de cima: no meio nos mapas quadrados, mais à esquerda no globo, que é mais largo. */
+.frame, .minimap {
+  --turn: calc(100% - var(--corner, 50%));
+  clip-path: polygon(var(--corner, 50%) 0, 100% var(--turn), var(--turn) 100%, 0 var(--corner, 50%)); pointer-events: auto;
+}
 .frame {
   aspect-ratio: 2; display: grid; place-items: center;
   background: linear-gradient(135deg, var(--brass-light), var(--brass-dark) 50%, var(--brass));
 }
 .minimap { display: block; width: calc(100% - 14px); aspect-ratio: 2; touch-action: none; background: #3a2c20; }
 .atlas .buttons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; pointer-events: auto; }
+.atlas button:nth-child(n + 4) { grid-column: span 3; }
 .atlas button { grid-column: span 2; min-height: 28px; padding: 1px 2px; font-size: 13px; gap: 2px; }
 .atlas .label { text-align: center; }
 .atlas kbd { display: none; }
@@ -273,6 +296,42 @@ button.slot:is(:hover, :focus-visible)::before {
 .research button.active { border-color: var(--brass-light); box-shadow: inset 0 0 0 2px var(--brass); }
 .research button[aria-disabled="true"]:not(.active) { background: color-mix(in srgb, var(--deep) 55%, #3a322c); }
 .research button[aria-disabled="true"]:hover { filter: none; }
+/* A tabela da Biblioteca: uma coluna por era, uma linha por tipo de pesquisa, só com os ícones. O rodapé cresce para ela caber. */
+:root:has(.research.grand) { --footer: 224px; }
+.research.grand { display: grid; grid-template-columns: auto repeat(var(--ages), 82px); grid-auto-rows: 38px; grid-template-rows: 30px; gap: 4px; align-items: stretch; }
+.grand > :is(.military, .civic, .commerce, .science) { --hue: #a3342c; --deep: #641713; }
+.grand > .civic { --hue: #33609f; --deep: #1b3763; }
+.grand > .commerce { --hue: #3d7f42; --deep: #1f4a26; }
+.grand > .science { --hue: #c06a1d; --deep: #7c3e0c; }
+.grand > .branch {
+  display: flex; align-items: center; gap: 5px; padding: 0 8px 0 5px; font-size: 13px; color: #fff3d4;
+  background: linear-gradient(90deg, var(--hue), transparent); border-radius: 3px;
+}
+.grand > .branch img { width: 20px; height: 20px; padding: 1px; border-radius: 50%; background: var(--paper); }
+.grand > b.age { display: grid; place-items: center; font-size: 13px; color: #fff3d4; opacity: 0.6; border-bottom: 3px solid transparent; }
+.grand > b.reached { opacity: 1; border-color: var(--brass-dark); }
+.grand > b.now { color: #ffe9a8; border-color: var(--brass-light); background: rgb(0 0 0 / 0.25); border-radius: 3px 3px 0 0; }
+.actions .grand > button { width: auto; height: auto; min-height: 0; }
+.actions .grand > button.age { flex-direction: row; gap: 4px; padding: 1px 4px; font-size: 13px; letter-spacing: 0; background: linear-gradient(#6a3522, #46210f); }
+.grand > button.age .label { width: auto; }
+.actions .grand > button.age > img { width: 20px; height: 20px; padding: 1px; }
+.actions .grand > button.age .badge { position: static; }
+.actions .grand > .cell > img { width: 32px; height: 32px; }
+/* O nome continua ali para os leitores de tela. */
+.grand > .cell .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.research button.ahead:not(.active) { border-style: dashed; }
+.research button.done > img { opacity: 0.85; }
+/* Grande Biblioteca: numa janela larga, os outros grupos ficam empilhados ao lado da tabela, sem precisar rolar. */
+.beside { display: contents; }
+@media (min-width: 1360px) and (pointer: fine) {
+  .beside { display: grid; gap: 2px; align-content: start; }
+  .grand:has(+ .beside) { grid-template-columns: auto repeat(var(--ages), 64px); }
+  .grand:has(+ .beside) .age { font-size: 12px; }
+  .beside .research div { grid-template-rows: auto; justify-content: start; }
+  .actions .beside button { width: 61px; height: 44px; font-size: 10px; }
+  .actions .beside button > img { width: 19px; height: 19px; }
+  .actions .grand:has(+ .beside) > button.age > img { display: none; }
+}
 /* Ordens das unidades: os mesmos grupos em duas fileiras, com botões da cor padrão */
 .orders { --hue: #6a3522; padding: 0 2px; }
 .orders:is(.movement, .mixed) { --hue: #33609f; }
@@ -448,6 +507,13 @@ button.slot:is(:hover, :focus-visible)::before {
 .choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 .field figure { width: 100%; max-width: 270px; justify-self: center; margin: 3px 0; padding: 5px; background: var(--paper-light); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 2px; }
 .field canvas { display: block; width: 100%; aspect-ratio: 1; }
+/* A Grande partida: o mapa do mundo de lado a lado, e as escolhas embaixo dele */
+.playbill.grand { grid-template-columns: minmax(0, 1fr); }
+.grand figure { width: 100%; max-width: min(100%, 92vh); justify-self: center; padding: 5px; background: var(--paper-light); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 2px; }
+.grand figure { position: relative; }
+.grand figcaption { position: absolute; inset: 0; display: grid; place-items: center; font: 700 20px/1.1 var(--title); }
+.grand canvas { display: block; width: 100%; aspect-ratio: 2; }
+.grand section { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: stretch; }
 .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .maps button { font-size: 14px; min-height: 34px; padding: 3px 6px; }
 .maps.many { grid-template-columns: minmax(0, 1fr); max-height: 330px; overflow-y: auto; align-content: start; }
@@ -468,37 +534,94 @@ input {
   border: 1px solid var(--ink); border-radius: 2px;
 }
 
-/* --- Campanha --- */
+/* --- Conquista do Mundo --- */
 
-.campaign { width: 100%; height: 100%; min-height: 620px; padding: 14px; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; }
-.campaign > header, .campaign > footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px;
+.modes button { min-height: 84px; }
+.modes button .label { flex: 1 1 0; min-width: 0; text-align: center; }
+.modes button .text { font: 700 22px/1.2 var(--title); }
+.modes button small { font-size: 15px; text-wrap: balance; }
+.modes > button:last-child { min-height: 36px; }
+.modes > button:last-child .text { font: inherit; }
+.modes > button:last-child .label { flex: none; }
+
+/* A tela inteira cabe na janela: quem rola é o mapa e o painel. */
+.menu:has(> .campaign) { grid-template: 100% / 100%; }
+.campaign { min-height: 0; width: 100%; height: 100%; padding: 10px; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; gap: 10px; }
+.campaign > header {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 18px; padding: 7px 14px;
   color: #fbeccb; background: var(--wood); border: 1px solid var(--brass); border-radius: 3px;
 }
 .campaign h1 { font-size: 24px; color: var(--brass-light); }
-.campaign > footer { justify-content: center; text-align: center; }
-.campaign section {
-  position: relative; overflow: hidden; border: 5px solid var(--brass); outline: 1px solid var(--mahogany-dark);
-  background:
-    repeating-linear-gradient(90deg, rgb(43 26 16 / 0.13) 0 1px, transparent 1px 12.5%),
-    repeating-linear-gradient(rgb(43 26 16 / 0.13) 0 1px, transparent 1px 16.6%),
-    radial-gradient(ellipse at center, var(--paper-light), var(--paper) 60%, #cdb27a);
+.campaign > header button { margin-left: auto; }
+.campaign .chart {
+  display: grid; overflow: auto; outline: 1px solid var(--mahogany-dark); border: 5px solid var(--brass); overscroll-behavior: contain;
+  background: radial-gradient(ellipse at center, #d8c79a, #b99d67);
 }
-.campaign svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.campaign svg path { stroke: var(--oxblood); stroke-width: 2; stroke-dasharray: 7 6; vector-effect: non-scaling-stroke; }
-.province {
-  position: absolute; width: 204px; padding: 7px 10px; display: grid; gap: 1px; font-size: 13.5px; line-height: 1.25;
-  text-align: left; color: var(--ink); background: var(--paper-light); border: 1px solid var(--ink); border-radius: 2px;
-  box-shadow: inset 0 0 0 2px var(--paper-light), inset 0 0 0 3px var(--ink-soft), 0 2px 6px rgb(0 0 0 / 0.35);
+.campaign svg { display: block; width: 100%; height: auto; margin: auto; }
+/* Os enfeites da carta (`worldchart.ts`) não atrapalham o clique nos setores. */
+.chart :is(.sea, .mountains, .rose, .cartouche, .neatline, .age, .routes, .wash, .name) { pointer-events: none; }
+.sea > rect { fill: #e2dabb; }
+.water path { fill: none; stroke-linejoin: round; }
+.graticule path, .rhumbs path { fill: none; stroke: #5d4a33; stroke-width: 0.45; opacity: 0.42; }
+.graticule .circles { stroke-width: 0.6; stroke-dasharray: 5 2.5; opacity: 0.7; }
+.graticule text { font: italic 400 6.5px var(--title); fill: #5d4a33; }
+.rhumbs path { stroke-width: 0.35; opacity: 0.3; }
+.seas text { font: italic 400 14px var(--title); letter-spacing: 2.5px; text-anchor: middle; fill: #4e5f5c; }
+.campaign .routes { fill: none; stroke: var(--ink); stroke-width: 0.9; stroke-dasharray: 3 2.5; opacity: 0.75; }
+.sector { stroke: #4a3019; stroke-width: 0.8; stroke-linejoin: round; cursor: pointer; }
+.sector:hover { filter: brightness(1.08) saturate(1.2); }
+.wash { fill: none; stroke-width: 6.5; stroke-linejoin: round; opacity: 0.6; }
+.sector.mine { stroke: var(--ink); stroke-width: 1.7; }
+.sector.invadable { stroke: var(--oxblood); stroke-width: 1.7; stroke-dasharray: 5 2; }
+.sector.threatened { stroke: #c3160f; stroke-width: 2.4; stroke-dasharray: none; animation: threatened 1.1s ease-in-out infinite alternate; }
+.sector.chosen { stroke: #fffaf0; stroke-width: 3; stroke-dasharray: none; }
+@keyframes threatened { to { stroke: var(--brass-light); } }
+@media (prefers-reduced-motion: reduce) { .sector.threatened { animation: none; } }
+.mountains path { fill: none; stroke: #3c2614; stroke-width: 0.6; stroke-linejoin: round; opacity: 0.55; }
+.mountains .shade { stroke-width: 0.4; }
+.chart .name {
+  font: 700 8.6px var(--title); text-anchor: middle; fill: #2a170b;
+  stroke: rgb(248 238 214 / 0.82); stroke-width: 2px; paint-order: stroke; stroke-linejoin: round;
 }
-.province strong { display: flex; justify-content: space-between; align-items: baseline; font: 700 16px/1.2 var(--title); }
-.province em { font: italic 13px var(--text); }
-.province small { font-size: 12.5px; }
-.province.owned { background: #dbe2c0; }
-.province.owned em { color: #2f5a34; }
-.province.invadable { color: #fff1d6; background: linear-gradient(#982c27, #6b1916); border-color: var(--brass); }
-.province.invadable:hover { background: linear-gradient(#b33a33, #7f211d); }
-.province.locked { background: #ddcba2; color: #4d3625; }
+.rose :is(circle, path) { fill: none; stroke: var(--ink); stroke-width: 0.6; stroke-linejoin: round; }
+.rose .disc { fill: #efe4c4; stroke-width: 1.4; }
+.rose .light { fill: #f8efd6; }
+.rose .dark { fill: #3a2413; }
+.rose .green { fill: #4d6a55; }
+.rose .red { fill: #8c2f27; }
+.rose .hub { fill: #c9983f; }
+.rose .lily { fill: #8c2f27; }
+.rose text { font: 700 14px var(--title); text-anchor: middle; fill: var(--ink); }
+.cartouche path { fill: none; stroke: var(--ink); stroke-width: 0.9; }
+.cartouche .sheet { fill: #f3e8ca; stroke-width: 1.6; }
+.cartouche .hair { stroke-width: 0.4; }
+.cartouche .gem { fill: #8c2f27; }
+.cartouche text { text-anchor: middle; fill: var(--ink); }
+.cartouche .heading { font: 900 23px var(--title); letter-spacing: 0.6px; }
+.cartouche .subtitle { font: italic 400 9px var(--title); }
+.cartouche .imprint { font: 700 6.5px var(--title); letter-spacing: 1.6px; }
+.neatline rect { fill: none; stroke: var(--ink); stroke-width: 0.6; }
+.neatline .heavy { stroke-width: 2; }
+.neatline .mat { fill: #ecdfbc; }
+.neatline .bars { fill: var(--ink); }
+.neatline text { font: 700 6px var(--title); text-anchor: middle; fill: var(--ink); }
+.campaign aside { overflow-y: auto; padding: 10px 14px 14px; display: grid; gap: 16px; align-content: start; }
+.campaign aside section { display: grid; gap: 7px; }
+.campaign h2 { font-size: 19px; }
+.campaign aside button { justify-content: center; min-height: 38px; }
+.campaign .threat { padding: 10px; border: 2px solid var(--oxblood); border-radius: 3px; background: var(--paper-light); }
+.campaign .threat h2 { color: var(--oxblood); }
+.targets { display: grid; gap: 5px; }
+.campaign .targets button { justify-content: flex-start; border-left: 9px solid var(--nation); }
+.sector-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+.sector-card dt { color: var(--ink-soft); }
+.sector-card dd { margin: 0; font-weight: 800; }
+.chronicle, .empires { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; line-height: 1.25; }
+.chronicle .mine { padding: 3px 6px; background: var(--paper-light); border-radius: 2px; }
+.empires { grid-template-columns: 1fr 1fr; gap: 3px 14px; }
+.empires li { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 6px; }
+.empires i { height: 12px; border: 1px solid var(--ink); }
+.empires .mine span { font-weight: 800; text-decoration: underline; }
 .fatal { position: fixed; inset: auto 0 50%; padding: 24px; text-align: center; white-space: pre-wrap; color: #ffb4a8; }
 
 @media (max-width: 1400px) {
@@ -548,7 +671,7 @@ input {
 /* --- Agrupamentos, logo acima do rodapé, à direita --- */
 
 .groups {
-  position: absolute; right: 20px; bottom: calc(var(--footer) + 10px); display: flex; gap: 14px; pointer-events: none;
+  position: absolute; right: 76px; bottom: calc(var(--footer) + 10px); display: flex; gap: 14px; pointer-events: none;
 }
 /* A dica e a gaveta, no mesmo canto, ficam acima deles. */
 .groups:not(:empty) ~ .tip { bottom: calc(var(--footer) + 62px); }

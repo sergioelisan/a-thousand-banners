@@ -31,7 +31,7 @@ export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
 /** Telas do menu principal, com `mode` em `menu`. `options` também abre na pausa. */
-export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "net" | "options" | "install" | "about" | "changelog" | "credits";
+export type MenuPage = "main" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "age" | "victory";
@@ -72,6 +72,8 @@ export const DEFAULT_OPTIONS: MapOptions = { water: "Normal", wood: "Normal", ir
 /** Um mapa aleatório que o jogador guardou. É a receita, não o terreno: o gerador refaz o mesmo mapa. */
 export interface SavedMap { map: MapKind; size: MapSize; seed: number; options: MapOptions; opponents: number }
 
+type MapChoice = Omit<SavedMap, "opponents">;
+
 /** O que distingue um mapa guardado de outro. O número de oponentes muda só o entorno das capitais. */
 export const mapKey = ({ map, size, seed, options: o }: Omit<SavedMap, "opponents">) =>
   [map, size, seed, o.water, o.wood, o.iron, o.ocean, o.islands && (o.coasts ? "coasts" : "round")].join(":");
@@ -94,6 +96,8 @@ export interface GameMap {
   /** Alturas nos vértices, `(width + 1) x (height + 1)`. */
   heights: Float32Array;
   tiles: Uint8Array;
+  /** O clima de cada quadrado do globo (`climateAt`); nulo nos mapas de um clima só. */
+  climates: Uint8Array | null;
   /** Altura extra das montanhas, só visual (`mountains.ts`). */
   relief: Float32Array;
 }
@@ -133,6 +137,10 @@ export class Game {
   owners = new Uint8Array();
   fog = new Uint8Array();
   campaign: Campaign | null = null;
+  /** Setor escolhido no mapa-múndi. */
+  sector: string | null = null;
+  /** Dificuldade e setores da vitória da próxima campanha. */
+  conquest = { ai: "Normal" as Difficulty, goal: 18 };
   lesson: LessonRun | null = null;
   /** Lições já concluídas neste aparelho. */
   lessonsDone = savedLessons();
@@ -171,6 +179,8 @@ export class Game {
   camera = { x: 32, z: 32, viewHeight: touchScreen ? Math.min(24, innerHeight / 30) : 24 };
   /** `enemies` guarda uma civilização para cada oponente que o maior mapa comporta; valem as `opponents` primeiras. */
   setup = { player: 0, enemies: [1], opponents: 1, ai: "Normal" as Difficulty, seed: 42, map: "Plains" as MapKind, size: "Small" as MapSize, options: { ...DEFAULT_OPTIONS } };
+  /** Tamanho do globo da Grande partida; o menor é o que cabe na memória de um celular. */
+  grandSize: MapSize = touchScreen ? "CompactWorld" : "World";
   mapTab: MapTab = "random";
   /** Se as opções avançadas dos mapas aleatórios estão à vista. */
   advanced = false;
@@ -263,7 +273,7 @@ export class Game {
     setup.options = { ...fresh.setup.options, ...setup.options };
     const game = Object.assign(fresh, old, { setup, drawn });
     if (game.net) game.listenNet();
-    if (game.map) game.map = { ...game.map, climate: game.map.climate ?? "Temperate", relief: buildRelief(game.map) };
+    if (game.map) game.map = { ...game.map, climate: game.map.climate ?? "Temperate", climates: game.map.climates ?? null, relief: buildRelief(game.map) };
     game.resetChanges();
     game.uiVersion++;
     return game;
@@ -310,6 +320,10 @@ export class Game {
   }
   nation(id: string): NationDef | undefined {
     return this.data.nations.find((n) => n.id === id);
+  }
+  /** Como o império se chama: o nome da civilização ou o do povo provisório que ele é na campanha. */
+  empireName(player: Player | undefined): string {
+    return player?.people ?? this.nation(player?.nation ?? "")?.name ?? "";
   }
   playerNation(id: number): NationDef | undefined {
     return this.nation(this.player(id)?.nation ?? "");
@@ -406,6 +420,9 @@ export class Game {
     const there: Tile = by ? [by.tile[0] + Math.floor(by.footprint / 2), by.tile[1] + Math.floor(by.footprint / 2)] : [tile[0] + half, tile[1] + half];
     const city = this.cityOf(there)?.name ?? "Seu império";
     if (def?.isPrincipal) return ["Já existe no império", `${city} já tem esta construção: ${name}. O império só pode ter uma.`];
+    if (def?.isCityCenter) {
+      return ["Limite de cidades", "Seu império já fundou todas as cidades que pode. Cada pesquisa civil da Biblioteca permite mais duas."];
+    }
     if (by && by.kind !== kind) {
       return ["Lugar ocupado", `${city} já tem: ${this.buildingName(by.kind)}, que ocupa o lugar desta construção (${name}). Para erguer outra, escolha ou funde outra cidade.`];
     }
@@ -445,8 +462,7 @@ export class Game {
     return this.sim.call("workerSlots", { kind, tile, footprint });
   }
   /** `players` conta também o jogador: as capitais, e o terreno em volta delas, dependem de quantos são. */
-  mapPreview(players: number): MapPreview {
-    const { seed, map, size, options } = this.setup;
+  mapPreview(players: number, { seed, map, size, options }: MapChoice = this.setup): MapPreview {
     return this.sim.call("mapPreview", { seed, map, size, options, players });
   }
   /** As permissões de pesquisa valem para a construção `building`. */
@@ -1010,6 +1026,7 @@ export class Game {
       width, height, seed, climate,
       heights: new Float32Array(this.sim.grid(0).buffer as ArrayBuffer),
       tiles: this.sim.grid(1),
+      climates: this.snap.plan?.kind === "World" ? this.sim.grid(4) : null,
     };
     this.map = { ...map, relief: buildRelief(map) };
     this.focusCity(true);
@@ -1018,10 +1035,10 @@ export class Game {
   // --- Partidas e saves ---
 
   /** `demo` monta uma enseada com navios e uma aeronave, para conferir os modelos. */
-  private newMatch(demo = false): void {
-    const { player, enemies, ai, seed, map, size, options } = this.setup;
+  private newMatch(demo = false, { seed, map, size, options }: MapChoice = this.setup, rivals = this.setup.enemies.slice(0, this.opponents)): void {
+    const { player, ai } = this.setup;
     this.closeNet();
-    const nations = [player, ...enemies.slice(0, this.opponents)].map((i) => this.data.nations[i].id);
+    const nations = [player, ...rivals].map((i) => this.data.nations[i].id);
     this.sim.call("newMatch", { seed, map, size, options, nations, ai, demo });
     this.worldReplaced();
   }
@@ -1099,6 +1116,23 @@ export class Game {
     this.showToast(`${this.nation(this.me.nation)?.name} vs ${others.length ? `${others.length + 1} impérios` : rival} (IA ${label})`);
   }
 
+  /** O globo da Grande partida, no tamanho escolhido. É sempre o mesmo mapa. */
+  grandMap(size = this.grandSize): MapChoice {
+    return { map: "World", size, seed: 1, options: DEFAULT_OPTIONS };
+  }
+
+  /** Uma partida única no globo, com todas as civilizações. */
+  startGrandMatch(): void {
+    // Só o jogador se sorteia: as outras jogam todas, e a lista de rivais de Nova Partida fica como estava.
+    if (this.drawn.player) this.setup.player = Math.floor(Math.random() * this.data.nations.length);
+    this.sim.call("campaignAbandon");
+    this.refreshCampaign();
+    this.newMatch(false, this.grandMap(), [...this.data.nations.keys()].filter((i) => i !== this.setup.player));
+    this.setMode("playing");
+    const label = this.data.difficulties.find((d) => d.id === this.setup.ai)?.label;
+    this.showToast(`${this.nation(this.me.nation)?.name} contra o mundo: ${this.data.nations.length - 1} impérios (IA ${label})`);
+  }
+
   /** Abre a partida preparada de uma lição do tutorial, do começo. */
   startLesson(id: string): void {
     this.closeNet();
@@ -1132,7 +1166,10 @@ export class Game {
     if (this.lesson) return this.showToast("As lições não são salvas: cada uma recomeça do início.");
     try {
       const tick = this.snap.tick;
-      await platform.saves.write("quicksave", this.sim.call("save"));
+      // Uma batalha da campanha leva a campanha junto, para continuar valendo o setor.
+      const ron = this.sim.call("save");
+      const campaign = this.campaign?.battle && this.sim.call("campaignSave");
+      await platform.saves.write("quicksave", campaign ? JSON.stringify({ ron, campaign }) : ron);
       this.hasSave = true;
       this.uiVersion++;
       this.playSound("complete");
@@ -1144,11 +1181,13 @@ export class Game {
 
   async load(): Promise<void> {
     try {
-      const ron = await platform.saves.read("quicksave");
-      if (ron === null) return this.showToast("Nenhum save encontrado");
+      const text = await platform.saves.read("quicksave");
+      if (text === null) return this.showToast("Nenhum save encontrado");
+      const { ron, campaign } = text.startsWith("{") ? JSON.parse(text) : { ron: text, campaign: null };
       this.sim.call("load", { ron });
       this.closeNet();
-      this.sim.call("campaignAbandon");
+      if (campaign) this.sim.call("campaignLoad", { ron: campaign });
+      else this.sim.call("campaignAbandon");
       this.refreshCampaign();
       this.worldReplaced();
       this.setMode("playing");
@@ -1220,14 +1259,20 @@ export class Game {
       this.sim.call("campaignLoad", { ron });
       this.refreshCampaign();
     } catch (error) {
-      this.showToast(`Campanha salva ilegível: ${message(error)}`);
+      this.showToast(`A campanha salva não pode continuar: ${message(error)}`);
     }
   }
 
-  /** Tela do menu que continua a campanha salva ou começa outra. */
+  /** A escolha entre os dois modos da Conquista do Mundo. */
   async openConquest(): Promise<void> {
-    await this.readCampaign();
     this.openPage("conquest");
+    await this.readCampaign();
+  }
+
+  /** Continua a campanha do mapa-múndi ou prepara outra. */
+  openWorldMap(): void {
+    this.setMode("menu");
+    this.openPage("worldmap");
   }
 
   /** Continua a campanha aberta ou salva; sem nenhuma, começa uma. */
@@ -1238,53 +1283,89 @@ export class Game {
     else this.newCampaign();
   }
 
-  /** O save da campanha anterior só é trocado quando esta for salva ou vencer uma batalha. */
+  /** O save da campanha anterior só é trocado no fim do primeiro turno desta. */
   newCampaign(): void {
     this.closeNet();
-    this.sim.call("campaignNew", { nation: this.data.nations[this.setup.player].id });
+    const { ai, goal } = this.conquest;
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    this.sim.call("campaignNew", { nation: this.data.nations[this.setup.player].id, ai, goal, seed });
+    this.sector = null;
     this.refreshCampaign();
     this.setMode("campaign");
   }
 
-  async saveCampaign(quiet = false): Promise<void> {
+  /** Guarda a campanha sem avisar, a cada passo dela. */
+  private async saveCampaign(): Promise<void> {
     try {
       await platform.saves.write("campaign", this.sim.call("campaignSave"));
-      if (quiet) return;
-      this.playSound("complete");
-      this.showToast("Campanha salva");
     } catch (error) {
       this.showToast(`Erro ao salvar campanha: ${message(error)}`);
     }
   }
 
-  restartCampaign(): void {
-    this.sim.call("campaignNew", { nation: this.campaign?.nation ?? "roma" });
-    this.refreshCampaign();
-    this.showToast("Nova campanha iniciada");
+  chooseSector(id: string | null): void {
+    this.sector = id;
+    this.uiVersion++;
   }
 
-  invade(province: number): void {
+  private sectorName(id: string): string {
+    return this.campaign?.sectors.find((s) => s.id === id)?.name ?? id;
+  }
+
+  invade(sector: string): void {
     this.closeNet();
-    this.sim.call("campaignInvade", { province });
+    this.sim.call("campaignInvade", { sector });
+    this.startBattle(`Invasão: ${this.sectorName(sector)}`);
+  }
+
+  /** Vai a campo contra quem ataca um setor do jogador. */
+  defend(): void {
+    this.closeNet();
+    this.sim.call("campaignDefend");
+    this.startBattle(`Defesa: ${this.sectorName(this.campaign!.threat!.sector)}`);
+  }
+
+  private startBattle(title: string): void {
     this.refreshCampaign();
     this.worldReplaced();
     this.setMode("playing");
     this.playSound("age");
-    this.showToast(`Invasão de ${this.campaign!.provinces[province].name}! Bônus do império aplicados.`);
+    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Conquiste todas as cidades do rival.`);
   }
 
+  trustGarrison(): void {
+    const sector = this.campaign!.threat!.sector;
+    const held = this.sim.call("campaignGarrison");
+    this.playSound(held ? "complete" : "combat");
+    this.turnEnded(`${this.sectorName(sector)}: ${held ? "a guarnição resistiu" : "a guarnição caiu, e o setor foi perdido"}.`);
+  }
+
+  passTurn(): void {
+    this.sim.call("campaignPass");
+    this.turnEnded("Você passou a vez.");
+  }
+
+  /** Um passo da campanha terminou: mostra o que mudou no mapa e o guarda. */
+  private turnEnded(text: string): void {
+    const before = this.campaign?.winner ?? null;
+    this.sector = null;
+    this.refreshCampaign();
+    void this.saveCampaign();
+    const { winner = null, nation, threat } = this.campaign!;
+    if (winner !== before && winner === nation) this.playSound("victory");
+    this.showToast(threat ? `${text} ${this.sectorName(threat.sector)} está sob ataque!` : text);
+  }
+
+  /** Encerra a partida da campanha e volta ao mapa-múndi; sem a vitória, conta como derrota. */
   finishBattle(): void {
     if (touchScreen) platform.saves.forget("autosave");
     this.hasAutosave = false;
+    const defending = this.campaign?.battle?.attacker !== this.campaign?.nation;
     const result = this.sim.call("campaignFinish");
-    this.refreshCampaign();
-    if (result?.won) {
-      this.playSound("victory");
-      this.showToast(`Província ${result.province} conquistada!`);
-      void this.saveCampaign(true);
-    } else {
-      this.showToast("Recuada estratégica: reorganize o império e tente de novo.");
-    }
+    if (result?.won) this.playSound("victory");
+    const name = this.sectorName(result?.sector ?? "");
+    this.turnEnded(result?.won ? (defending ? `${name}: território defendido!` : `${name}: setor conquistado!`)
+      : defending ? `${name}: setor perdido.` : `${name}: a invasão falhou.`);
     this.setMode("campaign");
   }
 

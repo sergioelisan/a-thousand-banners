@@ -1,9 +1,9 @@
-// Menu principal e suas telas, sala do multiplayer, pausa e mapa da campanha.
+// Menu principal e suas telas, sala do multiplayer e pausa. O mapa da campanha fica em `worldmap.ts`.
 
 import changelogText from "../../CHANGELOG.md?raw";
 import creditsText from "../../CREDITS.md?raw";
-import { CHART_COLORS } from "./climate";
 import { parseChangelog } from "./changelog";
+import { CHART_COLORS, climateAt } from "./climate";
 import { parseCredits } from "./credits";
 import { button, h } from "./dom";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
@@ -16,8 +16,9 @@ import fleet from "./menu-fleet.webm";
 import march from "./menu-march.webm";
 import { media } from "./media";
 import { net, quit } from "./platform";
-import { hint, touchScreen } from "./touch";
-import type { ByteRgb, Level, MapKind } from "./types";
+import { touchScreen } from "./touch";
+import { createWorldMap } from "./worldmap";
+import type { ByteRgb, Climate, Level, MapKind, MapPreview, MapSize } from "./types";
 import studio from "./united-gamers.svg";
 
 /** Quem assina os commits do repositório. Ao entrar alguém novo, acrescente o nome aqui, sem o e-mail: o jogo é público. */
@@ -32,8 +33,6 @@ const CHART_POINTS = 256;
 /** Valor de "Aleatória" na lista de civilizações, e a cor de quem ainda não foi sorteado. */
 const RANDOM = -1;
 const UNKNOWN_COLOR: ByteRgb = [112, 102, 90];
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Cenas gravadas no próprio jogo, já desfocadas no arquivo: um filtro em tempo real pesaria na placa de vídeo. */
 const SCENES = [battle, city, march, fleet];
@@ -155,6 +154,8 @@ export function createMenu(game: Game, ui: HTMLElement) {
     game.uiVersion++;
   };
 
+  const campaign = createWorldMap(game, act);
+
   const musicSwitch = () => act(`Música: ${game.musicMuted ? "desligada" : "ligada"}`, () => game.toggleMusic(), { hotkey: "N" });
 
   /** Linha com setas para percorrer as opções; `value` é o nome da atual ou a lista para escolher direto. */
@@ -210,13 +211,20 @@ export function createMenu(game: Game, ui: HTMLElement) {
 
   function drawChart(chosen: number[]): HTMLCanvasElement {
     const preview = game.mapPreview(chosen.length);
-    const chartColors = CHART_COLORS[game.data.maps.find((m) => m.id === game.setup.map)?.climate ?? "Temperate"];
+    const climate = game.data.maps.find((m) => m.id === game.setup.map)?.climate ?? "Temperate";
+    const { canvas, step } = drawTerrain(preview, CHART_POINTS, climate);
+    preview.capitals.forEach(([x, y], i) => markCapital(canvas, x / step, y / step, canvas.width / 32, colorOf(chosen[i])));
+    return canvas;
+  }
+
+  /** O terreno em tons de carta antiga, com até `points` pontos de largura; `step` são os tiles de cada um. */
+  function drawTerrain(preview: MapPreview, points: number, climate: Climate): { canvas: HTMLCanvasElement; step: number } {
     // Nos mapas grandes, um ponto a cada tantos tiles: mais que isso não se vê neste tamanho.
-    const step = Math.ceil(preview.width / CHART_POINTS);
+    const step = Math.ceil(preview.width / points);
     const [width, height] = [Math.floor(preview.width / step), Math.floor(preview.height / step)];
     const tiles = Array.from({ length: width * height }, (_, i) =>
       preview.tiles[Math.floor(i / width) * step * preview.width + (i % width) * step]);
-    const capitals = preview.capitals.map(([x, y]) => [x / step, y / step]);
+    const climates = preview.climates ? Uint8Array.from(preview.climates, Number) : null;
     const canvas = h("canvas", { width, height, role: "img", ariaLabel: "Prévia do mapa" });
     const context = canvas.getContext("2d")!;
     const image = context.createImageData(width, height);
@@ -225,19 +233,78 @@ export function createMenu(game: Game, ui: HTMLElement) {
       const x = i % width;
       const coast = isWater(i) && ((x > 0 && !isWater(i - 1)) || (x + 1 < width && !isWater(i + 1)) ||
         (i >= width && !isWater(i - width)) || (i + width < tiles.length && !isWater(i + width)));
-      image.data.set([...(coast ? COAST_COLOR : chartColors[Number(tiles[i])]), 255], i * 4);
+      const colors = CHART_COLORS[climateAt({ climates, climate, width, height }, x, Math.floor(i / width))];
+      image.data.set([...(coast ? COAST_COLOR : colors[Number(tiles[i])]), 255], i * 4);
     }
     context.putImageData(image, 0, 0);
-    const colors = chosen.map(colorOf);
-    capitals.forEach(([x, y], i) => {
-      context.beginPath();
-      context.arc(x + 1, y + 1, width / 32, 0, Math.PI * 2);
-      context.fillStyle = colors[i];
-      context.fill();
-      context.lineWidth = width / 90;
-      context.strokeStyle = "#fff6dc";
-      context.stroke();
-    });
+    return { canvas, step };
+  }
+
+  function markCapital(canvas: HTMLCanvasElement, x: number, y: number, radius: number, color: string): void {
+    const context = canvas.getContext("2d")!;
+    context.beginPath();
+    context.arc(x + 1, y + 1, radius, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.fill();
+    context.lineWidth = radius * 0.36;
+    context.strokeStyle = "#fff6dc";
+    context.stroke();
+  }
+
+  /** O trabalho demorado que a tela da Grande partida espera. */
+  let working = false;
+  /** Se esse trabalho é começar a partida. */
+  let starting = false;
+  /** Faz algo demorado só depois de a tela mostrar que ele começou, se ela ainda estiver aberta. */
+  function later(work: () => void): void {
+    if (working) return;
+    working = true;
+    requestAnimationFrame(() => setTimeout(() => {
+      try {
+        if (game.mode === "menu" && game.menuPage === "grand") work();
+      } finally {
+        working = starting = false;
+        game.uiVersion++;
+      }
+    }, 30));
+  }
+
+  /** O globo, desenhado uma vez só: é sempre o mesmo. */
+  let globe: { canvas: HTMLCanvasElement; capitals: [number, number][] } | null = null;
+
+  /** O globo com a capital de cada civilização; escolhe-se a sua tocando nela. `chosen` pode ser `RANDOM`. */
+  function globeChart(chosen: number, choose: (index: number) => void): HTMLCanvasElement {
+    if (!globe) {
+      // Leva uns segundos: a tela aparece antes, e o mapa entra nela depois. No tamanho escolhido, a partida o aproveita.
+      later(() => {
+        const preview = game.mapPreview(game.data.nations.length, game.grandMap());
+        const { canvas, step } = drawTerrain(preview, 768, "Temperate");
+        globe = { canvas, capitals: preview.capitals.map(([x, y]) => [x / step, y / step]) };
+      });
+      return h("canvas", { width: 2, height: 1, ariaLabel: "Desenhando o mundo" });
+    }
+    const { canvas: { width, height }, capitals } = globe;
+    const canvas = h("canvas", { width, height, role: "img", ariaLabel: "Mapa do mundo, com a capital de cada civilização" });
+    canvas.getContext("2d")!.drawImage(globe.canvas, 0, 0);
+    capitals.forEach(([x, y], i) => markCapital(canvas, x, y, i === chosen ? 13 : 8, colorOf(i)));
+    const nearest = (e: MouseEvent) => {
+      const [x, y] = [(e.offsetX / canvas.clientWidth) * width, (e.offsetY / canvas.clientHeight) * height];
+      const away = capitals.map(([cx, cy]) => Math.hypot(cx - x, cy - y));
+      const index = away.indexOf(Math.min(...away));
+      return away[index] <= 40 ? index : -1;
+    };
+    canvas.onpointermove = (e) => {
+      const index = nearest(e);
+      canvas.title = game.data.nations[index]?.name ?? "";
+      canvas.style.cursor = index < 0 ? "" : "pointer";
+    };
+    canvas.onclick = (e) => {
+      const index = nearest(e);
+      if (index < 0) return;
+      game.playSound("click");
+      choose(index);
+      game.uiVersion++;
+    };
     return canvas;
   }
 
@@ -448,20 +515,79 @@ export function createMenu(game: Game, ui: HTMLElement) {
     );
   }
 
-  function conquest(): HTMLElement {
-    const c = game.campaign;
-    return h("div.card.paper", {},
+  /** Os dois modos da Conquista do Mundo. */
+  const conquest = () =>
+    h("div.card.paper.modes", {},
       h("h1", {}, "Conquista do Mundo"),
-      h("p", {}, "Tome as províncias vizinhas, uma batalha por vez, até unificar o império."),
-      c && act("Continuar campanha", () => game.openCampaign(), {
-        primary: true,
-        note: `${game.nation(c.nation)?.name}, turno ${c.turn}, ${c.owned} de ${c.provinces.length} províncias`,
+      act("Mapa-múndi", () => game.openPage("worldmap"), {
+        primary: true, note: `Campanha por turnos: tome os ${game.data.nations.length} impérios setor por setor, uma partida de cada vez`,
       }),
-      h("h2", {}, c ? "Ou comece outra" : "Seu império"),
-      campaignEmpire(),
-      h("p.note", {}, `${game.data.nations[game.setup.player].summary}.`),
-      act("Nova campanha", () => game.newCampaign(), { primary: !c }),
+      act("Grande partida", () => game.openPage("grand"), {
+        note: "Uma única partida num mapa enorme, com os continentes da Terra e todas as civilizações",
+      }),
       back(),
+    );
+
+  /** Continuar a campanha do mapa-múndi ou preparar outra. */
+  function worldMap(): HTMLElement {
+    const c = game.campaign;
+    const { conquest: chosen, data } = game;
+    const { campaignGoals: goals } = data;
+    const lengths = ["Curta", "Média", "Longa"];
+    return h("div.card.paper", {},
+      h("h1", {}, "Mapa-múndi"),
+      h("p", {}, "Um mapa dividido em setores, e cada civilização começa com um. A cada turno, invada um setor vizinho."),
+      c && !c.lost && act("Continuar campanha", () => game.openCampaign(), {
+        primary: true,
+        note: `${game.nation(c.nation)?.name}, turno ${c.turn}, ${c.owned} de ${c.goal} setores`,
+      }),
+      h("h2", {}, c && !c.lost ? "Ou comece outra" : "Seu império"),
+      campaignEmpire(),
+      h("p.note", {}, `${data.nations[game.setup.player].summary}.`),
+      panel("Dificuldade", h("div.tabs", {}, ...data.difficulties.filter((d) => d.id !== "Passive").map((d) =>
+        act(d.label, change(() => (chosen.ai = d.id)), { active: d.id === chosen.ai })))),
+      panel("Duração", h("div.tabs", {}, ...goals.map((goal, i) =>
+        act(lengths[i], change(() => (chosen.goal = goal)), { active: goal === chosen.goal, note: `${goal} setores` })))),
+      act("Nova campanha", () => game.newCampaign(), { primary: !c || c.lost, note: c && !c.lost ? "Toma o lugar da campanha atual" : undefined }),
+      act("Voltar", () => game.openPage("conquest")),
+    );
+  }
+
+  /** A tela da Grande partida. */
+  /** A Grande partida: o globo inteiro e todas as civilizações, cada uma no lugar dela. */
+  function grand(): HTMLElement {
+    const { setup, drawn, data } = game;
+    const chosen = drawn.player ? RANDOM : setup.player;
+    const choose = (index: number) => {
+      drawn.player = index === RANDOM;
+      if (index !== RANDOM) setup.player = index;
+    };
+    const sizes: [MapSize, string, string][] = [
+      ["World", "Enorme", "2048 × 1024"], ["CompactWorld", "Compacto", "1536 × 768, para celulares"],
+    ];
+    return h("div.card.paper.playbill.grand", {},
+      h("header", {},
+        h("h1", {}, "Grande partida"),
+        h("p", {}, `Uma guerra só, no mundo inteiro: as ${data.nations.length} civilizações, cada uma perto de onde viveu, e terras sem dono do outro lado do mar.`),
+      ),
+      h("figure", {}, globeChart(chosen, choose), !globe && h("figcaption", {}, "Desenhando o mundo…")),
+      h("section", {},
+        panel("Seu império",
+          nationStepper("Civilização", [RANDOM, ...alphabetical()], chosen, [], choose),
+          h("p.note.bonus", {}, chosen === RANDOM ? "Sorteada quando a partida começar." : `${data.nations[chosen].summary}.`)),
+        panel("Dificuldade", h("div.tabs.levels", {}, ...data.difficulties.map((d) =>
+          act(d.label, change(() => (setup.ai = d.id)), { active: d.id === setup.ai })))),
+        panel("Tamanho do mundo", h("div.pair", {}, ...sizes.map(([id, label, note]) =>
+          act(label, change(() => (game.grandSize = id)), { active: id === game.grandSize, note })))),
+      ),
+      h("footer", {},
+        act("Voltar", () => game.openConquest()),
+        act(starting ? "Preparando…" : "Começar a partida", () => {
+          starting = true;
+          game.uiVersion++;
+          later(() => game.startGrandMatch());
+        }, { primary: true, disabled: working || starting }),
+      ),
     );
   }
 
@@ -609,66 +735,12 @@ export function createMenu(game: Game, ui: HTMLElement) {
         active: game.isSaved(game.playedMap), note: "Para jogar nele de novo, em Nova Partida",
       }),
       act("Opções", () => game.openPage("options")),
+      game.campaign?.battle && act("Recuar para o mapa-múndi", () => game.finishBattle(), {
+        note: game.campaign.battle.attacker === game.campaign.nation ? "Desiste da invasão e encerra a sua vez" : "Entrega o setor ao invasor",
+      }),
       act(game.lesson ? "Voltar às lições" : "Voltar ao menu principal", () => game.returnToMenu()),
       quit && act("Sair do jogo", quit),
     );
-
-  function campaign(): HTMLElement {
-    const c = game.campaign!;
-    const nation = game.nation(c.nation)?.name ?? c.nation;
-    const { resources: r, infantry, cavalry, citizens } = c.bonuses;
-    const spot = (p: { pos: [number, number] }) =>
-      [clamp(p.pos[0] / 10 - 8.5, 2, 80), clamp(p.pos[1] / 10 - 9, 4, 74)];
-    /** Linhas de marcha entre províncias vizinhas. */
-    const routes = () => {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 100 100");
-      svg.setAttribute("preserveAspectRatio", "none");
-      for (const p of c.provinces) {
-        for (const id of p.neighbors.filter((id) => id > p.id)) {
-          const line = document.createElementNS(svg.namespaceURI, "path");
-          const [[x0, y0], [x1, y1]] = [spot(p), spot(c.provinces[id])];
-          line.setAttribute("d", `M${x0 + 8} ${y0 + 9}L${x1 + 8} ${y1 + 9}`);
-          svg.append(line);
-        }
-      }
-      return svg;
-    };
-    const provinces = c.provinces.map((p) => {
-      const state = p.owned ? "owned" : p.invadable ? "invadable" : "locked";
-      const card = h(p.invadable ? "button.province" : "div.province", {},
-        h("strong", {}, `${p.name} `, h("em", {}, { owned: "conquistada", invadable: "invadir", locked: "distante" }[state])),
-        h("span", {}, p.map),
-        h("span", {}, p.owned ? `Controlada por ${nation}` : `Defesa: ${game.nation(p.nation)?.name} (IA ${p.ai})`),
-        h("span", {}, `Bônus: ${p.bonus}`),
-      );
-      card.classList.add(state);
-      const [left, top] = spot(p);
-      card.style.left = `${left}%`;
-      card.style.top = `${top}%`;
-      if (p.invadable) card.onclick = () => game.invade(p.id);
-      return card;
-    });
-    return h("div.campaign", {},
-      h("header", {},
-        h("div", {},
-          h("h1", {}, `Campanha: ${nation}`),
-          h("p", {}, `Turno ${c.turn}. ${c.owned} de ${c.provinces.length} províncias. ` +
-            hint("Clique numa província vizinha, em vermelho, para invadir.")),
-        ),
-        h("div.buttons", {},
-          act("Salvar campanha", () => game.saveCampaign()),
-          act("Reiniciar", () => game.restartCampaign()),
-          act("Menu principal", () => game.setMode("menu")),
-        ),
-      ),
-      h("section", {}, routes(), ...provinces),
-      h("footer", {},
-        `${c.complete ? "Império unificado! " : ""}Reforços em cada batalha: ` +
-        `${r.food} de alimento, ${r.wood} de madeira, ${r.metal} de ferro, ${r.wealth} de riqueza, ` +
-        `${infantry} de infantaria, ${cavalry} de cavalaria e ${citizens} cidadãos.`),
-    );
-  }
 
   return {
     update(): void {
@@ -680,7 +752,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, net: network, options, install: installSteps, about, changelog, credits };
+      const pages = { main: mainMenu, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits };
       const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");

@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::campaign::{People, WorldMap};
 use crate::sites::SiteCatalog;
 
 const DEFAULT_UNITS_RON: &str = include_str!("../../../data/units.ron");
@@ -12,6 +13,7 @@ const DEFAULT_NATIONS_RON: &str = include_str!("../../../data/nations.ron");
 const DEFAULT_CITIES_RON: &str = include_str!("../../../data/cities.ron");
 const DEFAULT_LEADERS_RON: &str = include_str!("../../../data/leaders.ron");
 const DEFAULT_SITES_RON: &str = include_str!("../../../data/sites.ron");
+const DEFAULT_WORLD_RON: &str = include_str!("../../../data/world.ron");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ResourceKind {
@@ -86,6 +88,18 @@ impl ResourceBundle {
         self.metal += other.metal;
         self.wealth += other.wealth;
         self.knowledge += other.knowledge;
+    }
+
+    /// Aplica um acréscimo percentual inteiro (ex.: 50 -> paga 150%).
+    pub fn raised(&self, pct: i32) -> Self {
+        let factor = 100 + pct.max(0);
+        Self {
+            food: (self.food * factor) / 100,
+            wood: (self.wood * factor) / 100,
+            metal: (self.metal * factor) / 100,
+            wealth: (self.wealth * factor) / 100,
+            knowledge: (self.knowledge * factor) / 100,
+        }
     }
 
     /// Aplica um desconto percentual inteiro (ex.: 20 -> paga 80%).
@@ -165,11 +179,9 @@ pub enum TechBranch {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TechEffect {
-    MilitaryAttackPct(i32),
-    MilitaryHpPct(i32),
-    AttritionReductionPct(i32),
     BorderRadiusBonus(u32),
-    EnemyAttritionPct(i32),
+    /// Quantas cidades a mais o império pode fundar.
+    CityLimit(u32),
     /// Fé, pesquisada no Templo: vida de todas as unidades e atrito dos invasores, em %.
     Faith { hpPct: i32, attritionPct: i32 },
     /// Comando, pesquisado no Castelo: soma ao que os Generais dão às tropas deles.
@@ -177,12 +189,9 @@ pub enum TechEffect {
     /// Pesquisado onde a tropa é treinada: ataque, em %, e pontos de armadura de uma só classe.
     Troops { class: UnitClass, attackPct: i32, armor: i32 },
     CommerceCapBonus(i32),
-    GatherRatePct(i32),
     /// Coleta de um só recurso; o limite de coleta dele sobe na mesma proporção.
     ResourceRatePct(ResourceKind, i32),
     TechDiscountPct(i32),
-    VisionBonus(u32),
-    RevealMap,
 }
 
 /// O que um General ou Imperador dá às tropas do grupo dele que estão por perto, e a ele mesmo.
@@ -385,6 +394,9 @@ pub struct AgeDef {
 /// Biblioteca: onde se avança de era e, salvo indicação, se pesquisa.
 pub const LIBRARY: &str = "archive";
 
+/// Quanto uma pesquisa custa a mais, em %, para cada era que falta até a certa.
+pub const AHEAD_PCT: i32 = 50;
+
 fn libraryId() -> String {
     LIBRARY.into()
 }
@@ -398,14 +410,12 @@ pub struct TechDef {
     pub building: String,
     pub branch: TechBranch,
     pub level: u8,
-    pub minAge: u8,
+    /// A era certa dela. Antes, dá para pesquisar mais caro (ver `AHEAD_PCT`).
+    pub age: u8,
     pub requires: Option<String>,
     pub cost: ResourceBundle,
     pub effect: TechEffect,
     pub researchTicks: u32,
-    /// Tiles somados ao raio das fronteiras, além do efeito principal.
-    #[serde(default)]
-    pub borderBonus: u32,
 }
 
 /// O que um povo dá a uma classe de tropa, em %.
@@ -544,6 +554,8 @@ pub struct GameData {
     pub cityNames: Vec<CityNames>,
     pub leaders: Vec<NationLeaders>,
     pub sites: SiteCatalog,
+    /// Os setores do mapa-múndi da campanha.
+    pub world: WorldMap,
 }
 
 impl GameData {
@@ -575,6 +587,7 @@ impl GameData {
             DEFAULT_CITIES_RON,
             DEFAULT_LEADERS_RON,
             DEFAULT_SITES_RON,
+            DEFAULT_WORLD_RON,
         )
         .expect("dados RON embutidos devem ser válidos")
     }
@@ -592,6 +605,7 @@ impl GameData {
             &read("cities.ron")?,
             &read("leaders.ron")?,
             &read("sites.ron")?,
+            &read("world.ron")?,
         )
     }
 
@@ -603,6 +617,7 @@ impl GameData {
         citiesRon: &str,
         leadersRon: &str,
         sitesRon: &str,
+        worldRon: &str,
     ) -> Result<Self, String> {
         let units: Vec<UnitDef> =
             ron::from_str(unitsRon).map_err(|e| format!("erro em units.ron: {e}"))?;
@@ -617,6 +632,7 @@ impl GameData {
         let leaders =
             ron::from_str(leadersRon).map_err(|e| format!("erro em leaders.ron: {e}"))?;
         let sites = ron::from_str(sitesRon).map_err(|e| format!("erro em sites.ron: {e}"))?;
+        let world = ron::from_str(worldRon).map_err(|e| format!("erro em world.ron: {e}"))?;
         Ok(Self {
             units,
             buildings,
@@ -627,6 +643,7 @@ impl GameData {
             cityNames,
             leaders,
             sites,
+            world,
         })
     }
 
@@ -651,8 +668,26 @@ impl GameData {
         self.techs.iter().find(|t| t.id == id)
     }
 
+    /// A grande pesquisa da Biblioteca que libera esta melhoria: a do mesmo ramo e da mesma era.
+    pub fn unlockerOf(&self, tech: &TechDef) -> Option<&TechDef> {
+        self.techs
+            .iter()
+            .filter(|_| tech.building != LIBRARY)
+            .find(|t| t.building == LIBRARY && t.branch == tech.branch && t.age == tech.age)
+    }
+
+    /// O que precisa estar pesquisado, ou na frente na mesma fila: o nível anterior e a grande pesquisa que a libera.
+    pub fn prerequisites<'a>(&'a self, tech: &'a TechDef) -> impl Iterator<Item = &'a str> {
+        tech.requires.as_deref().into_iter().chain(self.unlockerOf(tech).map(|t| t.id.as_str()))
+    }
+
     pub fn nation(&self, id: &str) -> Option<&NationDef> {
         self.nations.iter().find(|n| n.id == id)
+    }
+
+    /// O povo provisório de um setor do mapa-múndi.
+    pub fn people(&self, sector: &str) -> Option<&People> {
+        self.world.sector(sector)?.people.as_ref()
     }
 
     pub fn wonder(&self, id: &str) -> Option<&WonderDef> {
@@ -702,13 +737,36 @@ mod tests {
         let data = GameData::loadDefault();
         assert!(data.units.len() >= 10);
         assert!(data.buildings.len() >= 10);
-        assert_eq!(data.ages.len(), 4);
-        assert_eq!(data.techs.iter().filter(|t| t.building == LIBRARY).count(), 12);
+        assert_eq!(data.ages.len(), 5);
+        // Uma grande pesquisa de cada ramo por era, cada uma depois da anterior, e cada ramo com o seu efeito.
+        for branch in [TechBranch::Military, TechBranch::Civic, TechBranch::Commerce, TechBranch::Science] {
+            let line: Vec<_> = data.techs.iter().filter(|t| t.building == LIBRARY && t.branch == branch).collect();
+            assert_eq!(line.iter().map(|t| t.age).collect::<Vec<_>>(), [0, 1, 2, 3, 4], "{branch:?}");
+            for (i, t) in line.iter().enumerate() {
+                assert_eq!(t.requires.as_ref(), i.checked_sub(1).map(|j| &line[j].id), "{}", t.id);
+                assert!(data.unlockerOf(t).is_none(), "{}", t.id);
+                assert!(match branch {
+                    TechBranch::Military => matches!(t.effect, TechEffect::BorderRadiusBonus(_)),
+                    TechBranch::Civic => t.effect == TechEffect::CityLimit(2),
+                    TechBranch::Commerce => matches!(t.effect, TechEffect::CommerceCapBonus(_)),
+                    TechBranch::Science => matches!(t.effect, TechEffect::TechDiscountPct(_)),
+                }, "{}", t.id);
+            }
+        }
+        // E cada melhoria das outras construções é liberada por uma delas.
+        for t in data.techs.iter().filter(|t| t.building != LIBRARY) {
+            let branch = match t.building.as_str() {
+                "temple" => TechBranch::Civic,
+                "mill" | "sawmill" | "foundry" => TechBranch::Science,
+                _ => TechBranch::Military,
+            };
+            assert_eq!(data.unlockerOf(t).map(|u| (u.branch, u.age)), Some((branch, t.age)), "{}", t.id);
+        }
         // Cada construção que beneficia um recurso tem uma técnica por era para ele.
         for b in data.buildings.iter().filter(|b| b.boosts.is_some()) {
             let techs: Vec<_> = data.techs.iter().filter(|t| t.building == b.id).collect();
             assert!(b.researches && b.maxPerCity == Some(1), "{}", b.id);
-            assert_eq!(techs.iter().map(|t| t.minAge).collect::<Vec<_>>(), [0, 1, 2, 3], "{}", b.id);
+            assert_eq!(techs.iter().map(|t| t.age).collect::<Vec<_>>(), [0, 1, 2, 3, 4], "{}", b.id);
             for t in techs {
                 assert!(matches!(t.effect, TechEffect::ResourceRatePct(r, _) if Some(r) == b.boosts), "{}", t.id);
             }
@@ -732,25 +790,25 @@ mod tests {
         }
         // O Templo tem um nível de fé por era.
         let faith: Vec<_> = data.techs.iter().filter(|t| t.building == "temple").collect();
-        assert_eq!(faith.iter().map(|t| t.minAge).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        assert_eq!(faith.iter().map(|t| t.age).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
         assert!(faith.iter().all(|t| matches!(t.effect, TechEffect::Faith { .. })));
         // O Castelo tem um nível de comando por era, a partir da Clássica.
         let command: Vec<_> = data.techs.iter().filter(|t| t.building == "castle").collect();
-        assert_eq!(command.iter().map(|t| t.minAge).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(command.iter().map(|t| t.age).collect::<Vec<_>>(), [1, 2, 3, 4]);
         assert!(command.iter().all(|t| matches!(t.effect, TechEffect::Command { .. })));
         // Cada construção militar melhora só tropas que ela mesma treina, uma vez por era a partir da em que aparece.
         // O Aeródromo só existe na última, e tem as duas melhorias nela.
-        assert_eq!(data.building("airfield").unwrap().minAge, 3);
-        assert_eq!(data.unit("airship").unwrap().minAge, 3);
+        assert_eq!(data.building("airfield").unwrap().minAge, 4);
+        assert_eq!(data.unit("airship").unwrap().minAge, 4);
         for id in ["barracks", "stable", "siege_workshop", "dock", "airfield"] {
             let techs: Vec<_> = data.techs.iter().filter(|t| t.building == id).collect();
             for u in data.units.iter().filter(|u| u.trainedAt == id && u.attack > 0) {
                 let ages: Vec<_> = techs
                     .iter()
                     .filter(|t| matches!(t.effect, TechEffect::Troops { class, .. } if class == u.class))
-                    .map(|t| t.minAge)
+                    .map(|t| t.age)
                     .collect();
-                let expected = if id == "airfield" { vec![3, 3] } else { (data.building(id).unwrap().minAge..4).collect() };
+                let expected = if id == "airfield" { vec![4, 4] } else { (data.building(id).unwrap().minAge..5).collect() };
                 assert_eq!(ages, expected, "{}", u.id);
             }
             for t in techs {
@@ -783,10 +841,11 @@ mod tests {
             assert!(all.len() > 40 && unique.len() == all.len(), "nomes repetidos em {}", nation.id);
         }
 
-        // Antes da criação de Universidades (Era Clássica), pesquisas e avanço para Era 1 não cobram Conhecimento.
-        assert_eq!(data.building("library").unwrap().minAge, 1);
+        // A Universidade existe desde o começo, para quem adianta pesquisas de outras eras, que cobram Conhecimento.
+        // As da Antiguidade e o avanço para a Era Clássica não o cobram.
+        assert_eq!(data.building("library").unwrap().minAge, 0);
         assert_eq!(data.age(1).unwrap().cost.knowledge, 0);
-        for tech in data.techs.iter().filter(|t| t.minAge == 0) {
+        for tech in data.techs.iter().filter(|t| t.age == 0) {
             assert_eq!(tech.cost.knowledge, 0, "pesquisa inicial {} não deve cobrar conhecimento", tech.id);
         }
 

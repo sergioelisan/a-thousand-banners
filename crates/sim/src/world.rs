@@ -11,7 +11,7 @@ use crate::combat::{Stance,
 };
 use crate::command::{BuildingId, CityId, Command, PlayerId, SiteId, UnitId};
 use crate::data::{
-    BuildingDef, CommandAura, EmpireBonus, FormationKind, GameData, LIBRARY, MovementDomain, NationDef, ResourceBundle, ResourceKind, TechEffect,
+    BuildingDef, CommandAura, EmpireBonus, FormationKind, GameData, AHEAD_PCT, LIBRARY, MovementDomain, NationDef, ResourceBundle, ResourceKind, TechDef, TechEffect,
     UnitClass, UnitDef,
 };
 use crate::exchange::Prices;
@@ -314,6 +314,9 @@ impl Building {
 pub struct PlayerState {
     pub id: PlayerId,
     pub nationId: String,
+    /// Setor do mapa-múndi cujo povo provisório este império representa; `nationId` é a civilização que lhe serve de base.
+    #[serde(default)]
+    pub people: Option<String>,
     pub age: u8,
     pub resources: ResourceBundle,
     /// Taxa efetiva atual (por minuto), já cortada no limite do recurso (ver `Production::total`).
@@ -340,6 +343,7 @@ pub struct PlayerState {
     /// Imperadores que já assumiram, em ordem.
     #[serde(default)]
     pub rulers: Vec<String>,
+    /// Só em partidas salvas de quando a Cartografia mostrava o mapa inteiro.
     pub mapRevealed: bool,
     /// Se preenchido, este jogador é controlado pela IA determinística da fase 8.
     pub aiDifficulty: Option<AiDifficulty>,
@@ -356,6 +360,7 @@ impl PlayerState {
         Self {
             id,
             nationId: nationId.into(),
+            people: None,
             age: 0,
             resources: ResourceBundle::ZERO,
             gatherRates: ResourceBundle::ZERO,
@@ -396,7 +401,6 @@ impl PlayerState {
         bonus += data.age(self.age).map_or(0, |a| a.borderBonus);
         for techId in &self.researchedTechs {
             if let Some(t) = data.tech(techId) {
-                bonus += t.borderBonus;
                 if let TechEffect::BorderRadiusBonus(b) = t.effect {
                     bonus += b;
                 }
@@ -469,17 +473,25 @@ impl PlayerState {
         self.researchedTechs.iter().filter(|id| data.tech(id).is_some_and(|t| t.building == LIBRARY)).count()
     }
 
+    /// Quantas cidades este império pode fundar: a capital e as que as pesquisas civis permitem.
+    pub fn cityLimit(&self, data: &GameData) -> u32 {
+        let allowed = self.researchedTechs.iter().filter_map(|id| match data.tech(id)?.effect {
+            TechEffect::CityLimit(n) => Some(n),
+            _ => None,
+        });
+        1 + allowed.sum::<u32>()
+    }
+
+    /// O preço de uma pesquisa para este império: mais cara antes da era certa, e com os descontos dele.
+    pub fn techCost(&self, data: &GameData, tech: &TechDef) -> ResourceBundle {
+        let ahead = i32::from(tech.age.saturating_sub(self.age));
+        tech.cost.raised(ahead * AHEAD_PCT).discounted(self.techDiscountPct(data))
+    }
+
     pub fn gatherBonusPct(&self, data: &GameData, resource: ResourceKind) -> i32 {
         let mut pct = 0;
         if let Some(n) = self.nation(data) {
             pct += n.gatherBonusPct(resource);
-        }
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::GatherRatePct(b) = t.effect {
-                    pct += b;
-                }
-            }
         }
         pct += self.resourceTechPct(data, resource) + self.boon.gatherPct(resource);
         for d in self.principalDefs(data) {
@@ -512,13 +524,6 @@ impl PlayerState {
 
     pub fn militaryAttackBonusPct(&self, data: &GameData) -> i32 {
         let mut pct = data.age(self.age).map_or(0, |a| a.unitAttackBonusPct) + self.principalSum(data, |e| e.attackPct);
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::MilitaryAttackPct(b) = t.effect {
-                    pct += b;
-                }
-            }
-        }
         for wId in &self.wondersBuilt {
             if let Some(w) = data.wonder(wId) {
                 pct += w.militaryAttackBonusPct;
@@ -552,13 +557,6 @@ impl PlayerState {
             + self.faithPct(data).0
             + self.principalSum(data, |e| e.hpPct);
         pct += self.nation(data).map_or(0, |n| n.troopBonus(class).0) + self.boon.troop(class).hpPct;
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::MilitaryHpPct(b) = t.effect {
-                    pct += b;
-                }
-            }
-        }
         pct
     }
 
@@ -579,13 +577,6 @@ impl PlayerState {
     /// `officer` soma a parte de quem comanda. O teto garante que só a carruagem elimina o atrito.
     pub fn attritionReductionPct(&self, data: &GameData, officer: Option<&str>) -> i32 {
         let mut pct = self.nation(data).map_or(0, |n| n.attritionReductionPct);
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::AttritionReductionPct(b) = t.effect {
-                    pct += b;
-                }
-            }
-        }
         pct += officer.and_then(|o| self.commandAura(data, o)).map_or(0, |a| a.attritionPct);
         pct += self.boon.attritionReductionPct;
         pct.min(85)
@@ -593,31 +584,12 @@ impl PlayerState {
 
     pub fn enemyAttritionBonusPct(&self, data: &GameData) -> i32 {
         let mut pct = self.faithPct(data).1 + self.principalSum(data, |e| e.attritionPct);
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::EnemyAttritionPct(b) = t.effect {
-                    pct += b;
-                }
-            }
-        }
         for wId in &self.wondersBuilt {
             if let Some(w) = data.wonder(wId) {
                 pct += w.enemyAttritionBonusPct;
             }
         }
         pct
-    }
-
-    pub fn visionBonus(&self, data: &GameData) -> u32 {
-        let mut bonus = 0;
-        for techId in &self.researchedTechs {
-            if let Some(t) = data.tech(techId) {
-                if let TechEffect::VisionBonus(b) = t.effect {
-                    bonus += b;
-                }
-            }
-        }
-        bonus
     }
 
     /// Vida, ataque e armadura. `officer` soma a vida e a armadura dadas por quem comanda.
@@ -894,7 +866,22 @@ impl SimWorld {
         if def.isPrincipal {
             return Some(1);
         }
+        if def.isCityCenter {
+            return Some(self.player(owner)?.cityLimit(&self.data));
+        }
         self.empireQuota(owner, kind).map(|(limit, _)| limit)
+    }
+
+    /// Cidades de pé, prontas ou em obras, que o próprio império fundou: as conquistadas não entram no limite.
+    pub fn foundedCities(&self, owner: PlayerId) -> u32 {
+        let own = |b: &&Building| b.owner == owner && b.founder.is_none_or(|f| f == owner);
+        let centers = self.buildings.iter().filter(|b| self.data.building(&b.kind).is_some_and(|d| d.isCityCenter));
+        centers.filter(own).count() as u32
+    }
+
+    /// Se o império ainda pode fundar outra cidade (ver `PlayerState::cityLimit`).
+    pub fn hasCityRoom(&self, owner: PlayerId) -> bool {
+        self.player(owner).is_some_and(|p| self.foundedCities(owner) < p.cityLimit(&self.data))
     }
 
     /// Quantas unidades deste tipo o jogador pode ter, pelas construções prontas que as treinam.
@@ -989,8 +976,7 @@ impl SimWorld {
 
     pub fn effectiveTechCost(&self, owner: PlayerId, techId: &str) -> Option<ResourceBundle> {
         let tech = self.data.tech(techId)?;
-        let discount = self.player(owner)?.techDiscountPct(&self.data);
-        Some(tech.cost.discounted(discount))
+        Some(self.player(owner)?.techCost(&self.data, tech))
     }
 
     /// A construção de pesquisa, se for do jogador, estiver pronta e tiver vaga na fila.
@@ -1021,22 +1007,17 @@ impl SimWorld {
         let Some(tech) = self.data.tech(techId) else { return false };
         let Some(library) = self.readyLibrary(owner, building) else { return false };
         if player.researchedTechs.contains(techId)
-            || player.age < tech.minAge
             || !self.hostsResearch(library, &tech.building)
             || self.isResearching(owner, techId)
         {
             return false;
         }
-        if let Some(req) = &tech.requires {
-            // O pré-requisito pode estar na frente, na mesma fila.
-            if !player.researchedTechs.contains(req)
-                && !library.researchQueue.iter().any(|r| r.id == *req)
-            {
-                return false;
-            }
+        // O pré-requisito pode estar na frente, na mesma fila.
+        let ready = |id: &str| player.researchedTechs.contains(id) || library.researchQueue.iter().any(|r| r.id == id);
+        if !self.data.prerequisites(tech).all(ready) {
+            return false;
         }
-        let cost = tech.cost.discounted(player.techDiscountPct(&self.data));
-        player.resources.canAfford(&cost)
+        player.resources.canAfford(&player.techCost(&self.data, tech))
     }
 
     pub fn effectiveAgeCost(&self, owner: PlayerId) -> Option<ResourceBundle> {
@@ -1143,6 +1124,9 @@ impl SimWorld {
         }
         // Os limites de cada cidade são conferidos adiante, na cidade do lugar.
         if counting && def.isPrincipal && self.buildingCountOfKind(owner, kind) > 0 {
+            return false;
+        }
+        if counting && def.isCityCenter && !self.hasCityRoom(owner) {
             return false;
         }
         if def.isWonder {
@@ -1424,15 +1408,10 @@ impl SimWorld {
         false
     }
 
-    /// Aplica os bônus acumulados de uma campanha estratégica ao jogador antes da batalha.
-    pub fn applyCampaignBonuses(
-        &mut self,
-        owner: PlayerId,
-        campaign: &crate::campaign::CampaignState,
-    ) {
-        let (resBonus, extraInf, extraCav, extraCit) = campaign.accumulatedBonuses();
+    /// Aplica, antes da batalha, o que os setores da campanha dão a um império.
+    pub fn applyCampaignBonuses(&mut self, owner: PlayerId, bonuses: &crate::campaign::CampaignBonuses) {
         if let Some(p) = self.playerMut(owner) {
-            p.resources.add(&resBonus);
+            p.resources.add(&bonuses.resources);
         }
         let anchor = self
             .cities
@@ -1441,7 +1420,7 @@ impl SimWorld {
             .map(|c| Vec2Fx::tileCenter(c.centerTile.0, c.centerTile.1))
             .unwrap_or_else(|| Vec2Fx::fromInts(16, 16));
 
-        for i in 0..extraCit {
+        for i in 0..bonuses.citizens {
             let pos = snapWalkable(
                 &self.map,
                 &self.blockedTiles,
@@ -1449,7 +1428,7 @@ impl SimWorld {
             );
             self.spawnUnitInternal(owner, "citizen", pos);
         }
-        for i in 0..extraInf {
+        for i in 0..bonuses.infantry {
             let pos = snapWalkable(
                 &self.map,
                 &self.blockedTiles,
@@ -1457,7 +1436,7 @@ impl SimWorld {
             );
             self.spawnUnitInternal(owner, "infantry", pos);
         }
-        for i in 0..extraCav {
+        for i in 0..bonuses.cavalry {
             let pos = snapWalkable(
                 &self.map,
                 &self.blockedTiles,
@@ -1466,6 +1445,17 @@ impl SimWorld {
             self.spawnUnitInternal(owner, "cavalry", pos);
         }
         self.refreshAllFog();
+    }
+
+    /// O império passa a ser o povo provisório de um setor do mapa-múndi, com nome, cidades e líderes próprios.
+    pub fn assumePeople(&mut self, owner: PlayerId, sector: &str) {
+        let Some(capital) = self.data.people(sector).map(|p| p.capital.clone()) else { return };
+        if let Some(p) = self.playerMut(owner) {
+            p.people = Some(sector.into());
+        }
+        if let Some(city) = self.cities.iter_mut().find(|c| c.owner == owner) {
+            city.name = capital;
+        }
     }
 
     /// Recompõe caches derivados (`GameData`, `blockedTiles`, `flowCache`) após carregar um save.
@@ -2239,7 +2229,7 @@ impl SimWorld {
             let (owner, domain, pos) = (u.owner, u.domain, u.pos);
             let (travel, afloat) = (self.travelDomain(u), self.isAfloat(u));
             let Some(player) = self.players.iter().find(|p| p.id == owner) else { continue };
-            let vision = u.visionTiles + player.visionBonus(&self.data);
+            let vision = u.visionTiles;
             let width = self.map.width;
             let unexplored = |(x, y): (u32, u32)| player.fog[(y * width + x) as usize] == FogState::Unexplored;
             if let UnitOrder::Move { target } = u.order {
@@ -2315,8 +2305,9 @@ impl SimWorld {
         // Quem depende dela está sempre atrás, na mesma fila: uma passada alcança a corrente toda.
         let mut cancelled: Vec<ResearchOrder> = Vec::new();
         for order in &b.researchQueue {
-            let requires = self.data.tech(&order.id).and_then(|t| t.requires.as_ref());
-            if order.id == id || requires.is_some_and(|req| cancelled.iter().any(|c| c.id == *req)) {
+            let depends = self.data.tech(&order.id)
+                .is_some_and(|t| self.data.prerequisites(t).any(|req| cancelled.iter().any(|c| c.id == req)));
+            if order.id == id || depends {
                 cancelled.push(order.clone());
             }
         }
@@ -2394,14 +2385,13 @@ impl SimWorld {
             }
         }
         for (owner, id) in finished {
-            let reveals = self.data.tech(&id).map(|t| matches!(t.effect, TechEffect::RevealMap));
+            let known = self.data.tech(&id).is_some();
             let age = self.data.ages.iter().find(|a| a.id == id).map(|a| a.index);
             if let Some(p) = self.playerMut(owner) {
                 if let Some(age) = age {
                     p.age = p.age.max(age);
-                } else if let Some(reveals) = reveals {
+                } else if known {
                     p.researchedTechs.insert(id);
-                    p.mapRevealed |= reveals;
                 }
             }
             self.reapplyPlayerUpgrades(owner);
@@ -4033,19 +4023,23 @@ impl SimWorld {
         let Some(player) = self.playerMut(owner) else { return "Cidade".into() };
         let founded = player.citiesFounded;
         player.citiesFounded += 1;
-        let nation = player.nationId.clone();
+        let (nation, people) = (player.nationId.clone(), player.people.clone());
         let isFree = |name: &&String| self.cities.iter().all(|c| c.name != **name);
-        let Some(names) = self.data.cityNames.iter().find(|c| c.nation == nation) else {
+        let people = people.and_then(|sector| self.data.people(&sector));
+        let (capital, cities, villages): (_, _, &[String]) = if let Some(p) = people {
+            (&p.capital, &p.cities, &[])
+        } else if let Some(names) = self.data.cityNames.iter().find(|c| c.nation == nation) {
+            (&names.capital, &names.cities, &names.villages)
+        } else {
             return format!("Cidade {}", founded + 1);
         };
-        if founded == 0 && isFree(&&names.capital) {
-            return names.capital.clone();
+        if founded == 0 && isFree(&capital) {
+            return capital.clone();
         }
-        let free: Vec<&String> =
-            names.cities.iter().chain(&names.villages).filter(|n| isFree(n)).collect();
+        let free: Vec<&String> = cities.iter().chain(villages).filter(|n| isFree(n)).collect();
         if free.is_empty() {
             // O número da cidade é único na partida.
-            return format!("Nova {} {}", names.capital, self.nextCityId);
+            return format!("Nova {} {}", capital, self.nextCityId);
         }
         let mut hasher = Fnv1a::default();
         (self.map.seed, self.tick, self.nextCityId).hash(&mut hasher);
@@ -4165,23 +4159,22 @@ impl SimWorld {
         let (w, h) = (self.map.width, self.map.height);
         for pi in 0..self.players.len() {
             let pid = self.players[pi].id;
-            let visionBonus = self.players[pi].visionBonus(&self.data);
             let revealAll = self.players[pi].mapRevealed;
 
             let mut sources: Vec<((u32, u32), u32)> = Vec::new();
             for u in &self.units {
                 if u.owner == pid {
-                    sources.push((self.posToTile(u.pos), u.visionTiles + visionBonus));
+                    sources.push((self.posToTile(u.pos), u.visionTiles));
                 }
             }
             for b in &self.buildings {
                 if b.owner == pid {
                     let baseVis = self.data.building(&b.kind).map_or(6, |d| d.visionTiles);
-                    sources.push((b.centerTile(), baseVis + visionBonus));
+                    sources.push((b.centerTile(), baseVis));
                 }
             }
             for s in self.sites.iter().filter(|s| s.holder == Some(pid) && !s.houses.is_empty()) {
-                sources.push((s.tile, TOWN_VISION + visionBonus));
+                sources.push((s.tile, TOWN_VISION));
             }
 
             let player = &mut self.players[pi];
@@ -4191,7 +4184,7 @@ impl SimWorld {
         }
     }
 
-    fn posToTile(&self, pos: Vec2Fx) -> (u32, u32) {
+    pub(crate) fn posToTile(&self, pos: Vec2Fx) -> (u32, u32) {
         let clamped = self.map.clampPoint(pos);
         let tx = (clamped.x.floor().to_num::<i32>()).clamp(0, self.map.width.saturating_sub(1) as i32)
             as u32;
@@ -4706,7 +4699,7 @@ mod tests {
             let mut world = SimWorld::newMatch(MapGrid::new(128, 128), GameData::loadDefault(), nation, "roma");
             world.units.clear();
             // Um bônus comum, da pesquisa, aumenta a produção mas não deixa passar do limite.
-            world.playerMut(me).unwrap().researchedTechs.insert("com_2".into());
+            world.playerMut(me).unwrap().researchedTechs.insert("food_4".into());
             let (x, y) = world.cities[0].centerTile;
             for i in 0..4 {
                 world.spawnCompletedBuilding(me, "farm", (x - 8 + i * 4, y + 6), None).unwrap();
@@ -4746,7 +4739,7 @@ mod tests {
             Some(PlayerId(1))
         );
 
-        // Fronteira cresce ao pesquisar tecnologia Cívica (civ_1: +2 raio).
+        // Fronteira cresce a cada grande pesquisa militar (mil_1: +2 raio).
         let ownedBefore = world
             .territory
             .owners()
@@ -4757,7 +4750,7 @@ mod tests {
         world.step(&[Command::ResearchTech {
             owner: PlayerId(0),
             building: library,
-            techId: "civ_1".into(),
+            techId: "mil_1".into(),
         }]);
         for _ in 0..400 {
             world.step(&[]);
@@ -4768,7 +4761,7 @@ mod tests {
             .iter()
             .filter(|&&o| o == Some(PlayerId(0)))
             .count();
-        assert!(ownedAfter > ownedBefore, "fronteira deve crescer com pesquisa civica");
+        assert!(ownedAfter > ownedBefore, "fronteira deve crescer com pesquisa militar");
 
         // Unidade militar do jogador 0 na borda do solo inimigo (fora do alcance da torre) sofre atrito.
         let invPos = Vec2Fx::tileCenter(enemyCity.centerTile.0 - 9, enemyCity.centerTile.1);
@@ -6052,7 +6045,7 @@ mod tests {
         let (x, y) = world.cities[0].centerTile;
         let site = (x + 6, y);
         assert!(!world.canPlaceBuilding(me, "airfield", site, None));
-        world.players[0].age = 3;
+        world.players[0].age = 4;
         assert!(world.canPlaceBuilding(me, "airfield", site, None));
         world.players[0].age = 2;
         // Uma partida salva de quando ele existia na Idade Média: fica de pé, mas parado até a última era.
@@ -6063,7 +6056,11 @@ mod tests {
         world.step(std::slice::from_ref(&train));
         assert!(world.building(field).unwrap().trainQueue.is_empty());
         assert!(!world.canResearchTech(me, field, "air_1"));
-        world.players[0].age = 3;
+        world.players[0].age = 4;
+        for level in 1..=5 {
+            assert!(!world.canResearchTech(me, field, "air_1"));
+            world.players[0].researchedTechs.insert(format!("mil_{level}"));
+        }
         assert!(world.canResearchTech(me, field, "air_1"));
         world.step(&[train]);
         assert_eq!(world.building(field).unwrap().trainQueue.len(), 1);
@@ -6160,11 +6157,14 @@ mod tests {
         let library = spawnLibrary(&mut world);
         assert!(!world.canResearchTech(me, library, "food_1") && !world.canResearchTech(me, mill, "com_1"));
         assert!(!world.canAdvanceAge(me, mill));
+        assert!(!world.canResearchTech(me, mill, "food_1"), "falta a grande pesquisa científica");
+        world.playerMut(me).unwrap().researchedTechs.insert("sci_1".into());
         assert!(world.canResearchTech(me, mill, "food_1") && !world.canResearchTech(me, mill, "food_2"));
         world.step(&[Command::ResearchTech { owner: me, building: mill, techId: "food_1".into() }]);
         assert_eq!(run(&mut world, 360), 158, "144 + 10%, com limite 145 + 10%");
-        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 0);
-        world.playerMut(me).unwrap().age = 1;
+        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 1);
+        assert!(!world.canResearchTech(me, mill, "food_2"));
+        world.playerMut(me).unwrap().researchedTechs.insert("sci_2".into());
         assert!(world.canResearchTech(me, mill, "food_2"));
 
         world.step(&[Command::Demolish { owner: me, building: mill, start: true }]);
@@ -6228,20 +6228,22 @@ mod tests {
         let soldier = world.spawnUnitInternal(me, "infantry", Vec2Fx::tileCenter(x - 6, y + 5));
         assert!(!world.canResearchTech(me, temple, "faith_2"), "um nível de cada vez");
         for (level, damage, citizenHp, soldierHp) in
-            [(1u8, 5, 47, 99), (2, 6, 49, 123), (3, 7, 54, 156), (4, 8, 58, 194)]
+            [(1u8, 5, 47, 99), (2, 6, 49, 123), (3, 7, 54, 156), (4, 8, 58, 194), (5, 9, 63, 237)]
         {
             world.playerMut(me).unwrap().age = level - 1;
             let techId = format!("faith_{level}");
+            assert!(!world.canResearchTech(me, temple, &techId), "{techId}: falta a grande pesquisa civil");
+            world.playerMut(me).unwrap().researchedTechs.insert(format!("civ_{level}"));
             assert!(world.canResearchTech(me, temple, &techId), "{techId}");
             world.step(&[Command::ResearchTech { owner: me, building: temple, techId }]);
-            for _ in 0..1000 {
+            for _ in 0..1200 {
                 world.step(&[]);
             }
             assert_eq!(world.unit(farmer).unwrap().maxHp, citizenHp, "nível {level}");
             assert_eq!(world.unit(soldier).unwrap().maxHp, soldierHp, "nível {level}");
             assert_eq!(attrition(&mut world), damage, "nível {level}");
         }
-        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 0, "fé não conta para as eras");
+        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 5, "fé não conta para as eras");
 
         // A carruagem do invasor livra do atrito só quem está a até 8 tiles, e ela mesma.
         world.units.clear();
@@ -6249,10 +6251,10 @@ mod tests {
         assert_eq!(attrition(&mut world), 0);
         assert_eq!(world.unit(wagon).unwrap().hp, world.unit(wagon).unwrap().maxHp);
         world.unitMut(wagon).unwrap().pos = Vec2Fx::tileCenter(x, y + 20);
-        assert_eq!(attrition(&mut world), 8, "fora do raio");
+        assert_eq!(attrition(&mut world), 9, "fora do raio");
         world.unitMut(wagon).unwrap().owner = me;
         world.unitMut(wagon).unwrap().pos = at;
-        assert_eq!(attrition(&mut world), 8, "a carruagem do inimigo não protege");
+        assert_eq!(attrition(&mut world), 9, "a carruagem do inimigo não protege");
     }
 
     #[test]
@@ -6269,6 +6271,8 @@ mod tests {
             .map(|kind| world.spawnUnitInternal(me, kind, Vec2Fx::tileCenter(x, y + 8)));
         let stats = |w: &SimWorld| ids.map(|id| w.unit(id).map(|u| (u.attack, u.armor)).unwrap());
         assert_eq!(stats(&world), [(12, 2), (10, 1), (15, 2), (4, 0)]);
+        assert!(!world.canResearchTech(me, barracks, "inf_1"), "falta a grande pesquisa militar");
+        world.playerMut(me).unwrap().researchedTechs.insert("mil_1".into());
         assert!(!world.canResearchTech(me, stable, "inf_1") && !world.canResearchTech(me, barracks, "inf_2"));
 
         // O Quartel treina e pesquisa ao mesmo tempo.
@@ -6284,7 +6288,7 @@ mod tests {
         assert_eq!(stats(&world), [(12, 3), (11, 1), (16, 2), (4, 0)]);
         let recruit = world.units.iter().find(|u| u.kind == "infantry" && u.id != ids[0]).unwrap();
         assert_eq!(recruit.armor, 3, "as próximas já nascem melhoradas");
-        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 0, "não contam para as eras");
+        assert_eq!(world.player(me).unwrap().libraryTechs(&world.data), 1, "não contam para as eras");
     }
 
     #[test]
@@ -6312,16 +6316,17 @@ mod tests {
 
         let before = world.player(me).unwrap().commandAura(&world.data, "general").unwrap();
         assert!(!world.canResearchTech(me, castle, "command_2"));
-        for level in 1..=3u8 {
-            world.playerMut(me).unwrap().age = level;
+        for level in 1..=4u8 {
+            assert!(!world.canResearchTech(me, castle, &format!("command_{level}")));
+            world.playerMut(me).unwrap().researchedTechs.insert(format!("mil_{}", level + 1));
             world.step(&[Command::ResearchTech { owner: me, building: castle, techId: format!("command_{level}") }]);
-            for _ in 0..1000 {
+            for _ in 0..1200 {
                 world.step(&[]);
             }
         }
         let after = world.player(me).unwrap().commandAura(&world.data, "general").unwrap();
         assert_eq!((before.troops, before.hpPct, before.attritionPct, before.speedPct), (15, 10, 20, 5));
-        assert_eq!((after.troops, after.hpPct, after.attritionPct, after.speedPct), (30, 25, 50, 20));
+        assert_eq!((after.troops, after.hpPct, after.attritionPct, after.speedPct), (35, 30, 60, 25));
     }
 
     #[test]
@@ -6409,10 +6414,10 @@ mod tests {
         world.assignCommand(foe, &[general, soldier]);
         assert_eq!(lost(&mut world), 4);
         // Nem com todas as pesquisas o atrito acaba.
-        for id in ["command_1", "command_2", "command_3", "mil_3"] {
+        for id in ["command_1", "command_2", "command_3", "command_4"] {
             world.playerMut(foe).unwrap().researchedTechs.insert(id.into());
         }
-        assert_eq!(world.player(foe).unwrap().attritionReductionPct(&world.data, Some("general")), 85);
+        assert_eq!(world.player(foe).unwrap().attritionReductionPct(&world.data, Some("general")), 80);
         assert_eq!(lost(&mut world), 1);
         let wagon = world.data.unit("supply_wagon").unwrap();
         assert_eq!(wagon.trainedAt, "siege_workshop");
@@ -6745,6 +6750,53 @@ mod tests {
         assert!(kindOf(&world, city.id).is_none());
     }
 
+    /// Dá para adiantar pesquisas de outras eras: cada era que falta encarece a pesquisa pela metade do preço.
+    #[test]
+    fn researchAheadOfItsAgeCostsMore() {
+        let me = PlayerId(0);
+        let mut world = SimWorld::newMatch(MapGrid::new(128, 128), GameData::loadDefault(), "egito", "grecia");
+        let library = spawnLibrary(&mut world);
+        let price = world.data.tech("sci_3").unwrap().cost;
+        world.players[0].resources = price.raised(100);
+        world.players[0].researchedTechs.extend(["sci_1", "sci_2"].map(String::from));
+        world.players[0].researchedTechs.remove("sci_1");
+        let discount = world.players[0].techDiscountPct(&world.data);
+        assert_eq!(discount, 8);
+        for (age, extra) in [(0, 100), (1, 50), (2, 0), (3, 0)] {
+            world.players[0].age = age;
+            assert_eq!(world.effectiveTechCost(me, "sci_3"), Some(price.raised(extra).discounted(discount)), "era {age}");
+        }
+        world.players[0].age = 0;
+        let paid = world.effectiveTechCost(me, "sci_3").unwrap();
+        world.step(&[Command::ResearchTech { owner: me, building: library, techId: "sci_3".into() }]);
+        assert_eq!(world.building(library).unwrap().researchQueue[0].paid, Some(paid));
+        for _ in 0..1000 {
+            world.step(&[]);
+        }
+        assert!(world.players[0].researchedTechs.contains("sci_3") && world.players[0].age == 0);
+        assert!(world.data.tech("food_3").is_some_and(|t| world.data.prerequisites(t).any(|id| id == "sci_3")));
+    }
+
+    /// A capital e mais duas cidades por pesquisa civil; as conquistadas não contam.
+    #[test]
+    fn eachCivicResearchAllowsTwoMoreCities() {
+        let me = PlayerId(0);
+        let mut world = SimWorld::newMatch(MapGrid::new(128, 128), GameData::loadDefault(), "egito", "grecia");
+        let room = |w: &SimWorld| (w.foundedCities(me), w.buildingLimitFor(me, "city_center"), w.hasCityRoom(me));
+        assert_eq!(room(&world), (1, Some(1), false));
+        world.players[0].researchedTechs.insert("civ_1".into());
+        assert_eq!(room(&world), (1, Some(3), true));
+        let theirs = world.cities.iter().find(|c| c.owner != me).unwrap().id;
+        let (x, y) = world.cities[0].centerTile;
+        world.spawnCompletedBuilding(me, "city_center", (x + 14, y), None).unwrap();
+        world.transferCity(theirs, me);
+        assert_eq!((world.cityCount(me), room(&world)), (3, (2, Some(3), true)));
+        world.spawnCompletedBuilding(me, "city_center", (x, y + 14), None).unwrap();
+        assert_eq!(room(&world), (3, Some(3), false));
+        world.players[0].researchedTechs.extend((2..=5).map(|i| format!("civ_{i}")));
+        assert_eq!(room(&world), (3, Some(11), true));
+    }
+
     #[test]
     fn libraryQueuesResearchInOrder() {
         let data = GameData::loadDefault();
@@ -6854,6 +6906,8 @@ mod tests {
         // `tile` é o canto; o centro do prédio 3x3 fica em +1.
         let corner = |dx: i32, dy: i32| ((x as i32 + dx - 1) as u32, (y as i32 + dy - 1) as u32);
         let step = if x < 48 { 1 } else { -1 };
+        assert!(!world.canPlaceBuilding(me, "city_center", corner(12 * step, 0), None), "sem pesquisa civil, só a capital");
+        world.players[0].researchedTechs.insert("civ_1".into());
         assert!(world.canPlaceBuilding(me, "city_center", corner(12 * step, 0), None));
         // Alcance 16 e fronteira 25% além, em 20.
         assert!(world.canPlaceBuilding(me, "city_center", corner(18 * step, 0), None), "além da cidade");

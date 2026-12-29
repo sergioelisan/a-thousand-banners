@@ -109,6 +109,7 @@ fn embarkedTroopsDoNotFightUntilTheyLand() {
 #[test]
 fn aCityCanBeFoundedOverseasNearTheCoast() {
     let mut world = divided(TerrainType::Water, 36, 52);
+    world.playerMut(ME).unwrap().researchedTechs.insert("civ_1".into());
     let free = |world: &SimWorld, x: u32| world.canPlaceBuilding(ME, "city_center", (x, 80), None);
     assert!(!free(&world, 30), "na própria terra, só dentro das fronteiras");
     assert!(free(&world, 54), "do outro lado do mar, na costa");

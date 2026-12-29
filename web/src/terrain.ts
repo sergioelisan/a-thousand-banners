@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { CHUNK, MARGIN, PADDED, type Range } from "./chunks";
-import { FLORA, propShapes, type PropKind } from "./climate";
+import { FLORA, climateAt, propShapes, type PropKind } from "./climate";
 import { FOG, NATIVE, NO_OWNER, TERRAIN, type Game } from "./game";
 import { createGroundPainter, GROUND_TILES, groundUv, waterUv } from "./ground";
 import { lowPolyMaterial, rgbToLinear, v3, type Rgb } from "./lowpoly";
@@ -96,23 +96,22 @@ interface Prop { position: THREE.Vector3; scale: number; yaw: number; color: Rgb
 
 /** Árvores e pedras do pedaço. */
 function placeProps(game: Game, { x0, y0, x1, y1 }: Range): Partial<Record<PropKind, Prop[]>> {
-  const { width, tiles, seed, climate } = game.map;
-  const { woods, extra, field } = FLORA[climate];
-  // No celular a mata fechada fica com menos árvores: são elas que mais pesam no desenho.
-  const more = touchScreen ? 0 : extra;
+  const { width, tiles, seed } = game.map;
   const props: ReturnType<typeof placeProps> = {};
   const add = (kind: PropKind, prop: Prop) => (props[kind] ??= []).push(prop);
   /** A planta sorteada por `at`, de 0 a 1. */
-  const plant = (at: number): PropKind => {
+  const plant = (woods: [PropKind, number][], at: number): PropKind => {
     for (const [kind, share] of woods) if ((at -= share) < 0) return kind;
     return woods[woods.length - 1][0];
   };
   for (let ty = y0; ty < y1; ty++) {
     for (let tx = x0; tx < x1; tx++) {
       const kind = tiles[ty * width + tx];
+      const { woods, extra, field } = FLORA[climateAt(game.map, tx, ty)];
       const random = (salt: number) => hash01(tx, ty, seed ^ salt);
       if (kind === TERRAIN.forest) {
-        const count = 2 + more + (hash(tx, ty, seed ^ 0x11) % 2);
+        // No celular a mata fechada fica com menos árvores: são elas que mais pesam no desenho.
+        const count = 2 + (touchScreen ? 0 : extra) + (hash(tx, ty, seed ^ 0x11) % 2);
         for (let i = 0; i < count; i++) {
           const s = seed + Math.imul(i, 0x9e3779b9);
           const at = (salt: number) => hash01(tx, ty, s ^ salt);
@@ -121,7 +120,7 @@ function placeProps(game: Game, { x0, y0, x1, y1 }: Range): Partial<Record<PropK
           const wy = game.heightAt(wx, wz);
           if (wy < 0.12) continue;
           const shade = 0.85 + 0.3 * at(0xf6);
-          add(plant(at(0xe5)), {
+          add(plant(woods, at(0xe5)), {
             position: v3(wx, wy - 0.08, wz), scale: 0.78 + 0.44 * at(0xc3), yaw: TAU * at(0xd4), color: [shade, shade, shade],
           });
         }

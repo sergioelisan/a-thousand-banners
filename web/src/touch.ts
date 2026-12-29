@@ -36,6 +36,8 @@ export function hint(text: string): string {
 
 /** O botão cuja dica se mostra: o que o dedo segura ou, por alguns segundos, o desligado que se tocou. */
 let tipped: { element: Element; until: number } | null = null;
+/** Mostra a dica de um botão por alguns segundos, como se ele estivesse desligado; sem botão, tira a que estiver à vista. */
+export const showTip = (element: Element | null) => void (tipped = element && { element, until: performance.now() + 6000 });
 export const tippedElement = () => (tipped && performance.now() < tipped.until ? tipped.element : null);
 
 /**

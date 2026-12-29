@@ -2,12 +2,56 @@
 
 import { LowPoly, tint, v2, v3, type Rgb } from "./lowpoly";
 import type { ByteRgb, Climate } from "./types";
-import type * as THREE from "three";
+import * as THREE from "three";
+import type { GameMap } from "./game";
 
 const TAU = Math.PI * 2;
 
-/** Na ordem de `climate`, no `GROUND_SHADER` de `ground.ts`. */
+/** Como `climateCode`, em `view.rs`; de 1 a 3, o canal de cada um em `climateTexture`. */
 export const CLIMATE_CODE: Record<Climate, number> = { Temperate: 0, Desert: 1, Snow: 2, Tropical: 3 };
+
+const CLIMATES = Object.keys(CLIMATE_CODE) as Climate[];
+/** Quadrados da grade de climas do globo em cada direção, como `COLUMNS` e `ROWS` em `globe.rs`. */
+const [COLUMNS, ROWS] = [1024, 512];
+
+/** O clima de um lugar; só no globo ele muda de uma região para outra. */
+export function climateAt({ climates, climate, width, height }: Pick<GameMap, "climates" | "climate" | "width" | "height">, x: number, y: number): Climate {
+  if (!climates) return climate;
+  return CLIMATES[climates[Math.floor((y * ROWS) / height) * COLUMNS + Math.floor((x * COLUMNS) / width)]] ?? climate;
+}
+
+/** Quanto cada lugar tem de deserto, neve e trópico, nos canais de uma textura; um pixel só nos mapas de um clima. */
+export function climateTexture({ climates, climate }: Pick<GameMap, "climates" | "climate">): THREE.DataTexture {
+  const [w, h] = climates ? [COLUMNS, ROWS] : [1, 1];
+  const codes = climates ?? [CLIMATE_CODE[climate]];
+  const pixels = new Uint8Array(w * h * 4);
+  const [line, sums] = [new Float32Array(w * h), new Float32Array(w * h)];
+  /** Média dos vizinhos a até `BLEND` quadrados numa direção: um clima vira o outro aos poucos. */
+  const blur = (from: Float32Array, to: Float32Array, count: number, stride: number, lines: number, next: number) => {
+    const BLEND = 4;
+    for (let l = 0; l < lines; l++) {
+      const at = (i: number) => from[l * next + Math.min(count - 1, Math.max(0, i)) * stride];
+      let sum = 0;
+      for (let i = -BLEND; i <= BLEND; i++) sum += at(i);
+      for (let i = 0; i < count; i++) {
+        to[l * next + i * stride] = sum / (2 * BLEND + 1);
+        sum += at(i + BLEND + 1) - at(i - BLEND);
+      }
+    }
+  };
+  for (let channel = 0; channel < 3; channel++) {
+    for (let i = 0; i < w * h; i++) line[i] = codes[i] === channel + 1 ? 255 : 0;
+    if (climates) {
+      blur(line, sums, w, 1, h, w);
+      blur(sums, line, h, w, w, 1);
+    }
+    for (let i = 0; i < w * h; i++) pixels[i * 4 + channel] = Math.round(line[i]);
+  }
+  const texture = new THREE.DataTexture(pixels, w, h);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 export type PropKind = "pine" | "oak" | "stone" | "snowPine" | "palm" | "cactus" | "shrub" | "kapok";
 

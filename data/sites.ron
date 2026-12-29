@@ -133,5 +133,30 @@
             id: "etzanoa", name: "Etzanoa", people: "Wichitas", native: true, colonialOnly: true,
             boon: (income: [(Food, 20)], troops: [(class: Cavalry, hpPct: 5)]),
         ),
+        // Só na Grande partida, cada uma no lugar dela (ver `packaging/globe.mjs`).
+        (
+            id: "samarcanda", name: "Samarcanda", people: "Sogdianos", native: false, worldOnly: true,
+            boon: (income: [(Wealth, 20)], troops: [(class: Cavalry, hpPct: 5)]),
+        ),
+        (
+            id: "novgorod", name: "Novgorod", people: "Eslavos do Ilmen", native: false, worldOnly: true,
+            boon: (income: [(Wood, 15), (Wealth, 10)]),
+        ),
+        (
+            id: "ile_ife", name: "Ilê-Ifé", people: "Iorubás", native: false, worldOnly: true,
+            boon: (income: [(Metal, 12), (Knowledge, 10)]),
+        ),
+        (
+            id: "mbanza_kongo", name: "Mbanza Kongo", people: "Congos", native: false, worldOnly: true,
+            boon: (income: [(Food, 15)], troops: [(class: Infantry, hpPct: 5)]),
+        ),
+        (
+            id: "trowulan", name: "Trowulan", people: "Javaneses", native: false, worldOnly: true,
+            boon: (income: [(Food, 10), (Wealth, 15)]),
+        ),
+        (
+            id: "budj_bim", name: "Budj Bim", people: "Gunditjmaras", native: false, worldOnly: true,
+            boon: (income: [(Food, 25)]),
+        ),
     ],
 )

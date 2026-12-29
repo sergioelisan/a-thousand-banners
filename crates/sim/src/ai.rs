@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::canCaptureCities;
 use crate::command::{Command, PlayerId, SiteId, UnitId};
-use crate::data::{FormationKind, LIBRARY, MovementDomain, ResourceBundle, ResourceKind, TechEffect, UnitClass};
-use crate::map::{SiteKind, TerrainType};
+use crate::conquest::{self, Plan};
+use crate::data::{FormationKind, LIBRARY, MovementDomain, ResourceBundle, ResourceKind, TechBranch, TechDef, TechEffect, UnitClass};
+use crate::map::{MapGrid, SiteKind, TerrainType};
 use crate::math::{Fx, Vec2Fx};
 use crate::sites::{Site, TOWN_RADIUS};
 use crate::world::{Building, SimWorld, Unit, UnitOrder};
@@ -66,7 +67,9 @@ impl AiDifficulty {
 
     /// Tempo de crescimento antes da primeira ofensiva, maior quanto maior o mapa. Acima de 128 tiles ele
     /// aumenta mais devagar: na mesma conta, um mapa imenso teria mais de uma hora de paz.
-    fn growthTicks(self, mapWidth: u32) -> u64 {
+    fn growthTicks(self, map: &MapGrid) -> u64 {
+        // No globo os rivais ficam mais perto uns dos outros do que o tamanho dele faz supor.
+        let mapWidth = if map.width > map.height { map.height * 5 / 8 } else { map.width };
         let perTile = match self {
             Self::Passive => return u64::MAX,
             Self::Easy => 150,
@@ -80,7 +83,7 @@ impl AiDifficulty {
     /// Limite de cidades, que cresce com o mapa, porque há muito mais terra livre para ocupar, e diminui com mais
     /// impérios para dividi-la.
     fn maxCities(self, world: &SimWorld) -> usize {
-        let share = u64::from(world.map.width).pow(2) * 2 / world.players.len().max(2) as u64;
+        let share = u64::from(world.map.width) * u64::from(world.map.height) * 2 / world.players.len().max(2) as u64;
         let doublings = (share.isqrt() / 128).max(1).ilog2() as usize;
         match self {
             Self::Passive => 1,
@@ -115,6 +118,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
 
     let mut out = Vec::new();
     let mut spent = player.resources;
+    // Na Grande partida a IA quer o mundo inteiro (ver `conquest.rs`).
+    let conquers = conquest::applies(world);
+    let wave = if conquers { conquest::waveSize(world, diff.attackWaveSize(), myCities.len()) } else { diff.attackWaveSize() };
 
     // 1. Atribuir cidadãos ociosos a obras inacabadas ou coleta equilibrada.
     let idleCitizens: Vec<UnitId> = world
@@ -124,7 +130,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         .map(|u| u.id)
         .collect();
 
-    if !idleCitizens.is_empty() {
+    if conquers {
+        out.extend(conquest::employ(world, pid));
+    } else if !idleCitizens.is_empty() {
         if let Some(unfinished) = world.buildings.iter().find(|b| b.owner == pid && !b.isComplete()) {
             out.push(Command::GatherAt {
                 owner: pid,
@@ -155,9 +163,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
             b.owner == pid && b.trainQueue.iter().any(|t| t.unitKind == "supply_wagon")
         });
     // Na fase de crescimento bastam alguns guardas: o resto vai para cidadãos, cidades e pesquisa.
-    let growing = world.tick < diff.growthTicks(world.map.width);
+    let growing = world.tick < diff.growthTicks(&world.map);
     let maxArmy =
-        if growing { 4 } else { diff.attackWaveSize() + 5 + 2 * (myCities.len() - 1) };
+        if growing { 4 } else if conquers { conquest::armyGoal(world, diff.attackWaveSize(), myCities.len()) } else { diff.attackWaveSize() + 5 + 2 * (myCities.len() - 1) };
 
     // 2. Pesquisas e avanço de Era (mantém equilíbrio entre economia, pesquisa e exército).
     // Uma pesquisa por vez: a fila cobra adiantado e a IA precisa dos recursos.
@@ -182,11 +190,13 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         || militaryCount >= diff.attackWaveSize()
         || (growing && citizenCount >= 6)
     {
-        const TECH_PRIORITY: [&str; 12] = [
-            "com_1", "civ_1", "mil_1", "sci_1", "com_2", "mil_2", "civ_2", "sci_2", "mil_3",
-            "com_3", "civ_3", "sci_3",
-        ];
-        for techId in TECH_PRIORITY {
+        // Uma era de cada vez, para os recursos não faltarem ao avanço. Com o limite de cidades cheio, a próxima
+        // pesquisa civil passa na frente, mesmo uma era antes da certa.
+        const BRANCH_ORDER: [TechBranch; 4] = [TechBranch::Civic, TechBranch::Science, TechBranch::Commerce, TechBranch::Military];
+        let mut grand: Vec<&TechDef> = world.data.techs.iter().filter(|t| t.building == LIBRARY && t.age <= player.age).collect();
+        grand.sort_by_key(|t| (t.age, BRANCH_ORDER.iter().position(|b| *b == t.branch)));
+        let expansion = nextExpansion(world, pid).filter(|t| t.age <= player.age + 1);
+        for techId in expansion.into_iter().chain(grand).map(|t| t.id.as_str()) {
             let Some(building) = library else { break };
             if world.canResearchTech(pid, building, techId) {
                 if let Some(cost) = world.effectiveTechCost(pid, techId) {
@@ -216,7 +226,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                     _ => true,
                 };
                 let ordered = out.iter().any(|c| matches!(c, Command::ResearchTech { techId, .. } if *techId == t.id));
-                useful && !ordered && world.hostsResearch(b, &t.building) && world.canResearchTech(pid, b.id, &t.id)
+                useful && !ordered && t.age <= player.age && world.hostsResearch(b, &t.building) && world.canResearchTech(pid, b.id, &t.id)
             });
             let Some(cost) = next.and_then(|t| world.effectiveTechCost(pid, &t.id)) else { continue };
             if let Some(tech) = next.filter(|_| spent.canAfford(&cost)) {
@@ -235,23 +245,23 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         .sum();
 
     // Cada cidade nova pede mais gente para as fazendas e obras.
-    let targetCitizens = diff.targetCitizens() + 2 * (myCities.len() - 1);
+    let targetCitizens = if conquers { conquest::citizenGoal(diff, diff.targetCitizens(), myCities.len()) } else { diff.targetCitizens() + 2 * (myCities.len() - 1) };
     if citizenCount + queuedCitizens < targetCitizens
         && (citizenCount < 3 || growing || militaryCount >= diff.attackWaveSize())
     {
-        if let Some(cc) = world.buildings.iter().find(|b| {
-            b.owner == pid
-                && b.kind == "city_center"
-                && b.isComplete()
-                && b.hp > 0
-                && b.trainQueue.len() < 2
-        }) {
+        let center = if conquers {
+            conquest::nursery(world, pid)
+        } else {
+            let mut centers = world.buildings.iter().filter(|b| b.owner == pid && b.kind == "city_center");
+            centers.find(|b| b.isComplete() && b.hp > 0 && b.trainQueue.len() < 2).map(|b| b.id)
+        };
+        if let Some(center) = center {
             if let Some(def) = world.data.unit("citizen") {
                 if spent.canAfford(&def.cost) {
                     spent.subtract(&def.cost);
                     out.push(Command::TrainUnit {
                         owner: pid,
-                        building: cc.id,
+                        building: center,
                         unitKind: "citizen".into(),
                     });
                 }
@@ -268,7 +278,8 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                 continue;
             };
             let (owned, limit) = world.tradeSlots(b.id);
-            if owned < limit && spent.canAfford(&def.cost) {
+            let enough = conquers && world.unitCountOfKind(pid, &def.id) as usize >= conquest::MARKETS;
+            if owned < limit && !enough && spent.canAfford(&def.cost) {
                 spent.subtract(&def.cost);
                 out.push(Command::TrainUnit { owner: pid, building: b.id, unitKind: def.id.clone() });
             }
@@ -278,7 +289,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     // Mercadores: um por vez para os recursos exclusivos livres e, com o exército em campo, para a cidade
     // independente que ele vai tomar.
     let exploits = freeResources(world, pid, myCities[0].centerTile);
-    let town = nextFreeCity(world, pid, myCities[0].centerTile).filter(|_| !growing);
+    let town = if conquers { conquest::freeCity(world, pid, &myCities) } else { nextFreeCity(world, pid, myCities[0].centerTile) }.filter(|_| !growing);
     let merchants: Vec<&Unit> = world.units.iter().filter(|u| u.owner == pid && u.class == UnitClass::Merchant).collect();
     let idleMerchants: Vec<UnitId> = merchants.iter().filter(|u| u.order == UnitOrder::Idle).map(|u| u.id).collect();
     for (&unit, site) in idleMerchants.iter().zip(&exploits) {
@@ -287,7 +298,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     let needsEnvoy = town.is_some_and(|t| t.holder.is_none());
     // A Riqueza dele não pode fazer falta para fundar a próxima cidade.
     let reserve = world.data.building("city_center").map_or(0, |d| d.cost.wealth);
-    let settled = myCities.len() >= diff.maxCities(world) || (myCities.len() >= 2 && spent.wealth >= 50 + reserve);
+    let settled = myCities.len() >= diff.maxCities(world) || !world.hasCityRoom(pid) || (myCities.len() >= 2 && spent.wealth >= 50 + reserve);
     if settled && citizenCount >= 5 && idleMerchants.is_empty() && (!exploits.is_empty() || needsEnvoy) {
         if let Some(def) = world.data.units.iter().find(|u| u.class == UnitClass::Merchant) {
             let training = world.unitCountOfKind(pid, &def.id) as usize > merchants.len();
@@ -337,9 +348,14 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     // Onde o mar separa as terras, as primeiras cidades do outro lado valem mais que um exército maior.
     let savingForLandfall = world.map.hasOverseas()
         && myCities.len() < 4.min(diff.maxCities(world))
+        && world.hasCityRoom(pid)
         && militaryCount >= diff.attackWaveSize()
-        && world.sails(pid);
-    if militaryCount < maxArmy && !savingForResearch && !savingForLandfall {
+        && world.sails(pid)
+        && !conquers;
+    let desire = if conquers { conquest::plan(world, pid, &myCities) } else { Plan::Usual };
+    // Com tropas para uma ofensiva, a próxima cidade e a próxima era valem mais que outras.
+    let savingForCity = (matches!(desire, Plan::Save | Plan::Found(_)) || conquers && conquest::awaitsAge(world, pid)) && militaryCount >= wave;
+    if militaryCount < maxArmy && !savingForResearch && !savingForLandfall && !savingForCity {
         let infCount = countClass(world, pid, UnitClass::Infantry);
         let archCount = countClass(world, pid, UnitClass::Archer);
         let cavCount = countClass(world, pid, UnitClass::Cavalry);
@@ -384,7 +400,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                 "siege_workshop" => uniqueId
                     .and_then(|uid| trainable.iter().find(|d| d.id == uid).copied())
                     .or_else(|| trainable.iter().find(|d| d.id == "siege").copied())
-                    .filter(|_| siegeCount < 2),
+                    .filter(|_| siegeCount < if conquers { conquest::siegeGoal(militaryCount) } else { 2 }),
                 "dock" => trainable
                     .iter()
                     .find(|d| d.id == "warship")
@@ -413,7 +429,11 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     }
 
     // 4. Construções econômicas, militares, expansão de cidades e maravilhas.
-    let hasUnfinished = world.buildings.iter().any(|b| b.owner == pid && !b.isComplete());
+    let hasUnfinished = if conquers {
+        conquest::isBusy(world, pid, myCities.len())
+    } else {
+        world.buildings.iter().any(|b| b.owner == pid && !b.isComplete())
+    };
     let anyBuilder = pickAiBuilder(world, pid);
 
     // Reativa as principais conquistadas que lhe faltam: sai pela metade do preço de uma nova.
@@ -425,7 +445,13 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         }
     }
 
-    if !hasUnfinished {
+    if let (Plan::Found(site), false) = (&desire, hasUnfinished) {
+        let cost = world.effectiveBuildingCost(pid, "city_center", None).filter(|cost| spent.canAfford(cost));
+        if let (Some(cost), Some(builder)) = (cost, conquest::builderFor(world, pid, *site)) {
+            spent.subtract(&cost);
+            out.push(Command::ConstructBuilding { owner: pid, builders: vec![builder], kind: "city_center".into(), tile: *site, wonderId: None });
+        }
+    } else if !hasUnfinished && !matches!(desire, Plan::Save) {
         if let Some(builderId) = anyBuilder {
             // As principais, na ordem em que as ergue.
             let nextPrincipal = ["forum", "grand_library", "supreme_temple", "academy"].into_iter().find(|&k| {
@@ -441,6 +467,8 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
             let capitalTile = myCities[0].centerTile;
             let marketCity = || {
                 let missing = wantsWealth && countKind("market") < myCities.len();
+                // No mundo inteiro, um mercado por cidade seriam centenas de estradas entre eles.
+                let missing = missing && !(conquers && countKind("market") >= conquest::MARKETS);
                 myCities.iter().find(|c| missing && world.cityQuota(c, "market").is_some_and(|q| q.hasRoom()))
             };
             // As cidades se revezam nas fazendas; a que já tem quantas sustenta passa a vez.
@@ -460,8 +488,10 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                 let mut shores = myCities.iter().filter_map(|c| findNearestTerrain(world, TerrainType::Water, c.centerTile, 20));
                 if affords("dock") { shores.find_map(|shore| findAiPlacementTile(world, pid, "dock", None, shore)) } else { shores.next() }
             };
-            let hasCitySite = || !overseas || !affords("city_center") || findCitySite(world, pid, capitalTile).is_some();
-            let desiredBuild: Option<(&str, Option<&str>, (u32, u32))> = if let Some(woods) = findNearestTerrain(world, TerrainType::Forest, capitalTile, 16)
+            let hasCitySite = || world.hasCityRoom(pid) && (!overseas || !affords("city_center") || findCitySite(world, pid, capitalTile).is_some());
+            let desiredBuild: Option<(&str, Option<&str>, (u32, u32))> = if let Plan::Build(kind, anchor) = desire {
+                Some((kind, None, anchor))
+            } else if let Some(woods) = findNearestTerrain(world, TerrainType::Forest, capitalTile, 16)
                 .filter(|_| countKind("lumber_camp") == 0)
             {
                 Some(("lumber_camp", None, woods))
@@ -540,7 +570,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                             spent.subtract(&cost);
                             out.push(Command::ConstructBuilding {
                                 owner: pid,
-                                builders: vec![builderId],
+                                builders: vec![if conquers { conquest::builderFor(world, pid, site).unwrap_or(builderId) } else { builderId }],
                                 kind: kind.into(),
                                 tile: site,
                                 wonderId: wonderId.map(str::to_string),
@@ -581,7 +611,9 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     };
     let mut idleMilitary: Vec<UnitId> = idle(false).collect();
 
-    if let Some(enemy) = intruder {
+    if conquers {
+        out.extend(conquest::defend(world, pid, &mut idleMilitary));
+    } else if let Some(enemy) = intruder {
         if !idleMilitary.is_empty() {
             out.push(Command::AttackUnit {
                 owner: pid,
@@ -607,14 +639,26 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
     }
 
     // 6. Onda de ataque coordenada quando acumula exército suficiente.
-    if !growing && idleMilitary.len() >= diff.attackWaveSize() {
+    let mut chosen = None;
+    if conquers && !growing {
+        let (attack, orders) = conquest::muster(world, pid, &myCities, &idleMilitary, wave);
+        out.extend(orders);
+        idleMilitary.clear();
+        if let Some((city, troops)) = attack {
+            (chosen, idleMilitary) = (Some(city), troops);
+        }
+    }
+    if !growing && if conquers { chosen.is_some() } else { idleMilitary.len() >= wave } {
         idleMilitary.extend(idle(true));
         // Se houver um General entre elas, as tropas da onda seguem sob o comando dele.
         out.push(Command::AssignCommand { owner: pid, units: idleMilitary.clone() });
         let capPos = Vec2Fx::tileCenter(myCities[0].centerTile.0, myCities[0].centerTile.1);
         // Alvo prioritário: cidade inimiga mais próxima.
         let sails = world.sails(pid);
-        let enemyCity = world
+        let enemyCity = if conquers {
+            chosen
+        } else {
+            world
             .cities
             .iter()
             .filter(|c| c.owner != pid)
@@ -622,7 +666,8 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
             .filter(|c| sails || !world.map.hasOverseas() || world.map.sameLand(c.centerTile, myCities[0].centerTile))
             .min_by_key(|c| {
                 capPos.distanceSquared(Vec2Fx::tileCenter(c.centerTile.0, c.centerTile.1))
-            });
+            })
+        };
 
         if let Some(targetCity) = enemyCity {
             // Os navios só acompanham até cidades à beira-mar: atrás das outras, ficariam presos na costa.
@@ -813,6 +858,12 @@ pub(crate) fn findNearestTerrain(
     best.map(|(_, uy, ux)| (ux, uy))
 }
 
+/// A pesquisa civil que permite mais cidades, quando o império já fundou todas as que pode.
+pub(crate) fn nextExpansion(world: &SimWorld, pid: PlayerId) -> Option<&TechDef> {
+    let player = world.player(pid).filter(|_| !world.hasCityRoom(pid))?;
+    world.data.techs.iter().find(|t| matches!(t.effect, TechEffect::CityLimit(_)) && !player.researchedTechs.contains(&t.id))
+}
+
 /// Lugar para uma cidade nova: dentro das fronteiras ou, quando ali não cabe mais, na costa mais próxima de outra
 /// terra, se ela tiver como chegar lá.
 fn findCitySite(world: &SimWorld, pid: PlayerId, anchor: (u32, u32)) -> Option<(u32, u32)> {
@@ -905,7 +956,6 @@ pub(crate) fn findAiPlacementTile(
 mod tests {
     use super::*;
     use crate::data::GameData;
-    use crate::map::MapGrid;
     use crate::save::{deserializeWorld, serializeWorld};
 
     /// A IA joga com qualquer povo e treina a unidade própria dele; a partida salva continua igual.

@@ -33,7 +33,7 @@ fn setUpDemo(world: &mut SimWorld) {
         }
     }
     if let Some(player) = world.playerMut(PlayerId(0)) {
-        player.age = 3;
+        player.age = 4;
         player.resources =
             ResourceBundle { food: 1500, wood: 1500, metal: 1500, wealth: 1500, knowledge: 1500 };
     }
@@ -73,12 +73,15 @@ impl MapChoice {
     fn plan(self) -> MapPlan {
         MapPlan { kind: self.map, side: self.size.tiles(), seed: self.seed, options: self.options }
     }
-}
 
-/// Recusa mais impérios do que o tamanho do mapa comporta.
-fn checkPlayers(size: MapSize, players: usize) -> Result<(), String> {
-    let most = size.maxOpponents() + 1;
-    if (2..=most).contains(&players) { Ok(()) } else { Err(format!("este mapa comporta de 2 a {most} imperios")) }
+    /// Recusa mais impérios do que o tamanho do mapa comporta, e o globo fora dos tamanhos dele.
+    fn check(self, players: usize) -> Result<(), String> {
+        if (self.map == MapKind::World) != self.size.isWorld() {
+            return Err("este mapa nao tem esse tamanho".into());
+        }
+        let most = self.size.maxOpponents() + 1;
+        if (2..=most).contains(&players) { Ok(()) } else { Err(format!("este mapa comporta de 2 a {most} imperios")) }
+    }
 }
 
 fn two() -> usize {
@@ -129,11 +132,17 @@ enum Request {
     Save,
     Load { ron: String },
 
-    CampaignNew { nation: String },
+    CampaignNew { nation: String, ai: AiDifficulty, goal: usize, seed: u64 },
     CampaignLoad { ron: String },
     CampaignSave,
     CampaignView,
-    CampaignInvade { province: usize },
+    CampaignInvade { sector: String },
+    /// Vai a campo contra quem ataca um setor do jogador.
+    CampaignDefend,
+    /// Deixa essa defesa com a guarnição; devolve se ela resistiu.
+    CampaignGarrison,
+    /// Passa a vez sem invadir.
+    CampaignPass,
     /// Sai da batalha sem consequências (voltar ao menu, iniciar partida avulsa).
     CampaignAbandon,
     CampaignFinish,
@@ -182,11 +191,32 @@ impl Game {
                 return Err(format!("civilizacao repetida: {id}"));
             }
         }
-        checkPlayers(choice.size, nations.len())?;
-        let key = (choice.plan(), nations.len());
-        let (map, sites) = self.map(key);
-        self.world = Some(SimWorld::newMatchAmong(map.clone(), data, nations, sites, ai));
+        choice.check(nations.len())?;
+        let plan = choice.plan();
+        let (map, sites) = self.map((plan, nations.len()));
+        self.world = Some(SimWorld::newMatchAmong(map.clone(), data, nations, &plan.seatsOf(nations, sites), ai));
         Ok(())
+    }
+
+    /// Abre a partida da invasão que a campanha acabou de começar.
+    fn startBattle(&mut self) -> Result<Value, String> {
+        let data = GameData::loadDefault();
+        let camp = self.campaign()?.clone();
+        let at = camp.battle.as_ref().and_then(|b| data.world.sectors.iter().position(|s| s.id == b.sector));
+        let (Some(at), Some((rival, people))) = (at, camp.opponent(&data)) else { return Err("nenhuma invasao em curso".into()) };
+        self.net = None;
+        // O mesmo setor tem sempre o mesmo mapa.
+        let choice = MapChoice {
+            map: data.world.sectors[at].map, size: MapSize::Small, seed: 101 * (at as u64 + 1), options: MapOptions::default(),
+        };
+        self.startMatch(choice, &[&camp.playerNation, &rival], camp.battleDifficulty())?;
+        let world = self.world()?;
+        world.applyCampaignBonuses(PlayerId(0), &camp.bonuses(&data, &camp.playerNation));
+        match people {
+            Some(sector) => world.assumePeople(PlayerId(1), &sector),
+            None => world.applyCampaignBonuses(PlayerId(1), &camp.bonuses(&data, &rival)),
+        }
+        Ok(Value::Null)
     }
 
     pub fn handle(&mut self, request: &str) -> Result<Value, String> {
@@ -211,7 +241,7 @@ impl Game {
                 json!({ "spots": lesson.spots, "squads": lesson.squads })
             }
             Request::MapPreview { choice, players } => {
-                checkPlayers(choice.size, players)?;
+                choice.check(players)?;
                 let key = (choice.plan(), players);
                 let (map, sites) = self.map(key);
                 view::mapPreview(map, sites)
@@ -249,13 +279,12 @@ impl Game {
                 Value::Null
             }
 
-            Request::CampaignNew { nation } => {
-                self.campaign = Some(CampaignState::new(nation));
+            Request::CampaignNew { nation, ai, goal, seed } => {
+                self.campaign = Some(CampaignState::new(&GameData::loadDefault(), &nation, ai, goal, seed)?);
                 Value::Null
             }
             Request::CampaignLoad { ron } => {
-                self.campaign =
-                    Some(ron::from_str(&ron).map_err(|e| format!("parse campanha: {e}"))?);
+                self.campaign = Some(CampaignState::parse(&ron, &GameData::loadDefault())?);
                 Value::Null
             }
             Request::CampaignSave => {
@@ -265,40 +294,34 @@ impl Game {
                         .map_err(|e| format!("serializar campanha: {e}"))?
                 )
             }
-            Request::CampaignView => self.campaign.as_ref().map_or(Value::Null, view::campaign),
-            Request::CampaignInvade { province } => {
-                let camp = self.campaign()?;
-                if !camp.canInvade(province) {
-                    return Err("provincia fora de alcance".into());
-                }
-                camp.activeBattleProvince = Some(province);
-                let camp = camp.clone();
-                let target = &camp.provinces[province];
-                self.net = None;
-                self.startMatch(
-                    MapChoice { map: target.mapKind, size: MapSize::Small, seed: target.mapSeed, options: MapOptions::default() },
-                    &[&camp.playerNation, &target.nationId],
-                    target.difficulty,
-                )?;
-                self.world()?.applyCampaignBonuses(PlayerId(0), &camp);
+            Request::CampaignView => {
+                self.campaign.as_ref().map_or(Value::Null, |c| view::campaign(c, &GameData::loadDefault()))
+            },
+            Request::CampaignInvade { sector } => {
+                self.campaign()?.invade(&GameData::loadDefault(), &sector)?;
+                self.startBattle()?
+            }
+            Request::CampaignDefend => {
+                self.campaign()?.defend()?;
+                self.startBattle()?
+            }
+            Request::CampaignGarrison => json!(self.campaign()?.trustGarrison(&GameData::loadDefault())?),
+            Request::CampaignPass => {
+                self.campaign()?.pass(&GameData::loadDefault())?;
                 Value::Null
             }
             Request::CampaignAbandon => {
                 if let Some(camp) = &mut self.campaign {
-                    camp.activeBattleProvince = None;
+                    camp.battle = None;
                 }
                 Value::Null
             }
             Request::CampaignFinish => {
                 let won = self.world()?.winner == Some(PlayerId(0));
-                let camp = self.campaign()?;
-                let Some(id) = camp.activeBattleProvince.take() else { return Ok(Value::Null) };
-                if won {
-                    camp.conquerProvince(id);
-                } else {
-                    camp.turn += 1;
+                match self.campaign()?.finishBattle(&GameData::loadDefault(), won) {
+                    Some((sector, won)) => json!({ "won": won, "sector": sector }),
+                    None => Value::Null,
                 }
-                json!({ "won": won, "province": camp.provinces.get(id).map(|p| &p.name) })
             }
 
             Request::NetHost { handshake } => {
@@ -381,7 +404,7 @@ pub unsafe extern "C" fn roeCall(ptr: *mut u8, len: usize) -> usize {
 }
 
 /// Grades do mapa em binário: `0` alturas (f32), `1` terreno, `2` donos (255 = ninguém),
-/// `3` névoa do jogador `arg`.
+/// `3` névoa do jogador `arg`, `4` clima de cada quadrado do globo (vazio nos mapas de um clima só).
 #[unsafe(no_mangle)]
 pub extern "C" fn roeGrid(kind: u32, arg: u32) -> usize {
     respond(GAME.with_borrow(|game| {
@@ -488,6 +511,39 @@ mod tests {
         assert!(game.handle(&twice.to_string()).is_err());
     }
 
+    /// Na Grande partida entram todas as civilizações, cada uma no lugar dela, quem quer que o jogador escolha.
+    #[test]
+    fn theGrandMatchPutsEveryNationAtHome() {
+        let mut game = Game::default();
+        let data = ok(&mut game, json!({"op":"data"}));
+        let ids: Vec<&Value> = data["nations"].as_array().unwrap().iter().map(|n| &n["id"]).collect();
+        let world = json!({"seed": 1, "map": "World", "size": "CompactWorld", "players": ids.len()});
+        let mut request = world.clone();
+        request["op"] = json!("mapPreview");
+        let preview = ok(&mut game, request);
+        assert_eq!((&preview["width"], &preview["height"]), (&json!(1536), &json!(768)));
+        assert_eq!(preview["climates"].as_str().unwrap().len(), 1024 * 512);
+        let mut order = ids.clone();
+        order.rotate_left(10);
+        let mut request = world.clone();
+        request["op"] = json!("newMatch");
+        request["nations"] = json!(order);
+        request["ai"] = json!("Normal");
+        ok(&mut game, request.clone());
+        let match_ = game.world().unwrap();
+        assert_eq!(match_.players.len(), ids.len());
+        for (i, p) in match_.players.iter().enumerate() {
+            // A cidade inicial tem o número do império, e a prévia segue a ordem do catálogo.
+            assert_eq!(match_.cities[i].owner, p.id);
+            let spot = &preview["capitals"][ids.iter().position(|id| **id == p.nationId.as_str()).unwrap()];
+            let away = |tile: u32, k: usize| tile.abs_diff(spot[k].as_u64().unwrap() as u32);
+            let tile = match_.cities[i].centerTile;
+            assert!(away(tile.0, 0) <= 4 && away(tile.1, 1) <= 4, "{}", p.nationId);
+        }
+        request["size"] = json!("Huge");
+        assert!(game.handle(&request.to_string()).is_err());
+    }
+
     #[test]
     fn saveAndLoadKeepChecksum() {
         let mut game = newGame();
@@ -507,12 +563,39 @@ mod tests {
     #[test]
     fn campaignInvasionAppliesBonusesAndRetreatAdvancesTurn() {
         let mut game = Game::default();
-        ok(&mut game, json!({"op":"campaignNew","nation":"roma"}));
-        assert!(game.handle(r#"{"op":"campaignInvade","province":7}"#).is_err());
-        ok(&mut game, json!({"op":"campaignInvade","province":1}));
-        assert_eq!(game.world().unwrap().player(PlayerId(0)).unwrap().resources.food, 260 + 80);
+        ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
+        assert!(game.handle(r#"{"op":"campaignInvade","sector":"japao"}"#).is_err());
+        ok(&mut game, json!({"op":"campaignInvade","sector":"nubia"}));
+        assert_eq!(game.world().unwrap().player(PlayerId(0)).unwrap().resources.food, 260 + 60);
         assert_eq!(ok(&mut game, json!({"op":"campaignFinish"}))["won"], false);
-        assert_eq!(ok(&mut game, json!({"op":"campaignView"}))["turn"], 2);
+        let view = ok(&mut game, json!({"op":"campaignView"}));
+        assert_eq!(view["turn"], 2);
+        assert_eq!(view["sectors"].as_array().unwrap().iter().filter(|s| s["owner"] == "egito").count(), 1);
+    }
+
+    /// Um setor sem dono é defendido por um povo com nome, cidades e líderes próprios, também depois de salvar e carregar.
+    #[test]
+    fn unclaimedSectorsAreHeldByProvisionalPeoples() {
+        let mut game = Game::default();
+        ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
+        ok(&mut game, json!({"op":"campaignInvade","sector":"nubia"}));
+        let snap = ok(&mut game, json!({"op":"snapshot"}));
+        // O Egito, primeira base dos cuxitas, já é do jogador.
+        assert_eq!((&snap["players"][1]["people"], &snap["players"][1]["nation"]), (&json!("Cuxitas"), &json!("mali")));
+        assert_eq!((&snap["players"][0]["people"], &snap["cities"][0]["name"]), (&Value::Null, &json!("Mênfis")));
+        assert_eq!(snap["cities"][1]["name"], "Méroe");
+        let ron = ok(&mut game, json!({"op":"save"}));
+        ok(&mut game, json!({"op":"load","ron":ron}));
+        assert_eq!(ok(&mut game, json!({"op":"snapshot"}))["players"][1]["people"], "Cuxitas");
+        for _ in 0..40 {
+            ok(&mut game, json!({"op":"step","ticks":500,"commands":[]}));
+        }
+        let snap = ok(&mut game, json!({"op":"snapshot"}));
+        let data = GameData::loadDefault();
+        let nubia = data.people("nubia").unwrap();
+        for city in snap["cities"].as_array().unwrap().iter().filter(|c| c["owner"] == 1 && c["id"].as_u64() > Some(1)) {
+            assert!(nubia.cities.iter().any(|n| city["name"] == **n), "{city}");
+        }
     }
 
     /// Escreve checksums de referência para `web/test` comparar com o WebAssembly.

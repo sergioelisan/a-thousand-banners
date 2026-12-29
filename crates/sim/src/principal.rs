@@ -220,6 +220,7 @@ mod tests {
                 (0..slots).map(|i| world.spawnUnitInternal(ME, "citizen", Vec2Fx::tileCenter(x - 6 + i, y + 8))).collect();
             let tile = world.building(old).unwrap().centerTile();
             world.step(&[Command::GatherAt { owner: ME, units: staff.clone(), tile }]);
+            world.players[0].researchedTechs.insert("civ_1".into());
             let research = ["archive", "temple"].contains(&common).then(|| {
                 let tech = world.data.techs.iter().find(|t| world.canResearchTech(ME, old, &t.id)).unwrap().id.clone();
                 world.step(&[Command::ResearchTech { owner: ME, building: old, techId: tech.clone() }]);
@@ -337,7 +338,7 @@ mod tests {
         let techs = world.data.techs.clone();
         for t in &techs {
             let mut ready = world.clone();
-            ready.players[0].researchedTechs.extend(t.requires.clone());
+            ready.players[0].researchedTechs.extend(world.data.prerequisites(t).map(String::from));
             assert!(ready.canResearchTech(ME, id, &t.id), "{}", t.id);
         }
         // Conduz também as eras; desativada, não pesquisa nada.
@@ -371,6 +372,7 @@ mod tests {
         assert_eq!(world.players[0].enemyAttritionBonusPct(&world.data), attrition + 50);
         let protection = |w: &SimWorld, c| w.protectionPct(w.building(w.city(c).unwrap().buildingId).unwrap());
         assert_eq!((protection(&world, city), protection(&world, second)), (40, 0));
+        world.players[0].researchedTechs.insert("civ_1".into());
         assert!(world.canResearchTech(ME, temple, "faith_1"));
 
         world.removeBuildings(&[temple]);

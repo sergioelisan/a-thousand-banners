@@ -8,7 +8,7 @@ use std::hash::{Hash, Hasher};
 
 use crate::command::{BuildingId, CityId, PlayerId};
 use crate::math::{Fx, Vec2Fx, fxFromHundredths};
-use crate::roads::{occupied, sideTiles, wallPoint};
+use crate::roads::{TileSet, occupied, sideTiles, wallPoint};
 use crate::sites::TRADING_POST;
 use crate::territory::City;
 use crate::world::{Building, Fnv1a, SimWorld};
@@ -49,11 +49,11 @@ struct Land<'a> {
     from: Tile,
     size: Tile,
     costs: Vec<u64>,
-    taken: &'a BTreeSet<Tile>,
+    taken: &'a TileSet,
 }
 
 impl<'a> Land<'a> {
-    fn new(world: &SimWorld, city: &City, reach: u32, taken: &'a BTreeSet<Tile>) -> Self {
+    fn new(world: &SimWorld, city: &City, reach: u32, taken: &'a TileSet) -> Self {
         let (cx, cy) = city.centerTile;
         let from = (cx.saturating_sub(reach), cy.saturating_sub(reach));
         let size = ((cx + reach + 1).min(world.map.width) - from.0, (cy + reach + 1).min(world.map.height) - from.1);
@@ -139,7 +139,7 @@ impl<'a> Land<'a> {
 }
 
 /// Os trechos à vista de um caminho entre duas construções.
-fn pieces(path: &[Tile], hall: &Building, b: &Building, taken: &BTreeSet<Tile>) -> Vec<Vec<Vec2Fx>> {
+fn pieces(path: &[Tile], hall: &Building, b: &Building, taken: &TileSet) -> Vec<Vec<Vec2Fx>> {
     // Passo entre um tile livre e um ocupado: a parede fica no meio, e a rua entra um pouco nela.
     let wall = |at: Tile, other: Tile| {
         let toward = Vec2Fx::tileCenter(other.0, other.1) - Vec2Fx::tileCenter(at.0, at.1);

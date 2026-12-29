@@ -52,14 +52,17 @@ impl SimWorld {
     /// reinaram, a lista recomeça. O sorteio é igual em todas as máquinas.
     pub(crate) fn crownRuler(&mut self, owner: PlayerId) -> Option<String> {
         let player = self.player(owner)?;
-        let leaders = &self.data.leaders.iter().find(|l| l.nation == player.nationId)?.leaders;
+        let leaders: Vec<&String> = match player.people.as_ref().and_then(|sector| self.data.people(sector)) {
+            Some(people) => people.leaders.iter().collect(),
+            None => self.data.leaders.iter().find(|l| l.nation == player.nationId)?.leaders.iter().map(|l| &l.name).collect(),
+        };
         let mut free: Vec<&String> = leaders
             .iter()
-            .map(|l| &l.name)
+            .copied()
             .filter(|name| !self.players.iter().any(|p| p.rulers.contains(name)))
             .collect();
         if free.is_empty() {
-            free = leaders.iter().map(|l| &l.name).filter(|name| player.rulers.last() != Some(name)).collect();
+            free = leaders.into_iter().filter(|name| player.rulers.last() != Some(name)).collect();
         }
         if free.is_empty() {
             return None;

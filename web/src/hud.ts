@@ -1,10 +1,11 @@
 // Barras, gaveta de pesquisas e maravilhas, dicas e avisos da partida.
 
 import { boonLines } from "./boons";
+import { byDevelopment, developmentOf } from "./development";
 import { button, h, onPress, setText, tips } from "./dom";
 import { isMilitary, LIBRARY, type CommandMode, type Game } from "./game";
 import { iconUrl } from "./icons";
-import { hint, onTap, tippedElement, touchScreen } from "./touch";
+import { hint, onTap, showTip, tippedElement, touchScreen } from "./touch";
 import type { Building, BuildingDef, City, Command, CommandAura, HudInfo, MarketTrade, Production, QueueItem, ResourceKey, Resources, Site, TechDef, Unit, UnitClass, UnitDef } from "./types";
 
 const RESOURCES: [ResourceKey, string][] = [
@@ -21,7 +22,7 @@ const STRATEGIES = {
   Line: "Ordem de batalha: infantaria à frente, atiradores logo atrás, cavalaria nos dois flancos, o General atrás do centro e o cerco na retaguarda.",
   Wedge: "Ataque de choque: a cavalaria abre na ponta, a infantaria segue pelas bordas, atiradores e General vão no miolo e o cerco atrás.",
 } as const;
-/** Categorias da Biblioteca. A cor de cada uma está em `style.css`, pela classe do ramo. */
+/** As linhas da tabela da Biblioteca. A cor de cada uma está em `style.css`, pela classe do ramo. */
 const BRANCHES: [TechDef["branch"], string][] = [
   ["Military", "Militares"], ["Civic", "Civis"], ["Commerce", "Econômicas"], ["Science", "Científicas"],
 ];
@@ -30,23 +31,19 @@ const BUILDING_GROUPS = [["economy", "Economia"], ["civic", "Cidade"], ["defense
 const CITY_BUILDINGS = ["city_center", "temple", LIBRARY, "library"];
 const buildingGroup = (d: BuildingDef): (typeof BUILDING_GROUPS)[number][0] =>
   d.isPrincipal ? "principal" : CITY_BUILDINGS.includes(d.id) ? "civic" : d.producesResource || d.boosts ? "economy" : "defense";
-/** Grupos da Grande Biblioteca: título, cor e as construções cujas pesquisas ficam em cada um. */
+/** Os outros grupos da Grande Biblioteca, ao lado da tabela: título, cor e as construções cujas pesquisas ficam em cada um. */
 const LIBRARY_GROUPS: [string, string, string[]][] = [
-  ["civic", "Império", [LIBRARY]], ["commerce", "Produção", ["mill", "sawmill", "foundry"]], ["faith", "Fé e comando", ["temple", "castle"]],
+  ["science", "Produção", ["mill", "sawmill", "foundry"]], ["faith", "Fé e comando", ["temple", "castle"]],
   ["military", "Tropas", ["barracks", "stable", "siege_workshop", "dock", "airfield"]],
 ];
 const EFFECTS: Record<string, (n: number) => string> = {
-  MilitaryAttackPct: (n) => `Ataque das tropas +${n}%`,
-  MilitaryHpPct: (n) => `Vida das tropas +${n}%`,
-  AttritionReductionPct: (n) => `Tropas sofrem ${n}% menos atrito em solo inimigo`,
   BorderRadiusBonus: (n) => `Alcance das cidades +${n} tiles`,
-  EnemyAttritionPct: (n) => `Invasores sofrem ${n}% mais atrito`,
-  CommerceCapBonus: (n) => `Limite de coleta +${n}/min`,
-  GatherRatePct: (n) => `Coleta de recursos +${n}%`,
+  CityLimit: (n) => `Permite fundar mais ${n} cidades`,
+  CommerceCapBonus: (n) => `Limite de coleta de todos os recursos +${n}/min`,
   TechDiscountPct: (n) => `Pesquisas e eras ${n}% mais baratas`,
-  VisionBonus: (n) => `Visão +${n} tiles`,
-  RevealMap: () => "Revela o mapa inteiro",
 };
+/** Quanto cada era de antecedência encarece uma pesquisa, em %: `AHEAD_PCT`, em crates/sim/src/data.rs. */
+const AHEAD_PCT = 50;
 /** Quem recebe as melhorias de cada classe de tropa. */
 const TROOP_NAMES: Partial<Record<UnitClass, string>> = {
   Infantry: "da infantaria", Archer: "dos arqueiros", Cavalry: "da cavalaria, do General e do Imperador", Siege: "das armas de cerco",
@@ -115,15 +112,18 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     ),
   );
   const rival = h("p.rival");
-  /** Com vários rivais, o brasão de cada um; o dos que já caíram fica riscado. */
-  const rivals = h("div.crests");
+  /** Quem está na partida, cada um na sua cor; os que já caíram ficam riscados. */
+  const players = h("ul.players");
+  /** O ícone que mostra a lista enquanto o mouse está nele ou nela; na tela de toque, um toque abre e outro fecha. */
+  const rankingButton = h("button.podium", { type: "button", ariaLabel: "Jogadores, do mais ao menos desenvolvido" },
+    h("img", { src: iconUrl("ranking"), alt: "" }));
+  const ranking = h("div.ranking", {}, players, rankingButton);
   const fogToggle = button("Névoa", click(() => (game.showFog = !game.showFog)), { hotkey: "F" });
   const gridToggle = button("Grade", click(() => game.toggleGrid()), { hotkey: "Q" });
   const soundToggle = button("Som", () => game.toggleMute(), { hotkey: "M" });
   const musicToggle = button("Música", () => game.toggleMusic(), { hotkey: "N" });
-  const atlas = h("section.atlas", {}, h("div.frame", {}, minimap), rival, rivals, h("div.buttons", {},
+  const atlas = h("section.atlas", {}, h("div.frame", {}, minimap), rival, h("div.buttons", {},
     button("Capital", click(() => game.focusCity(true)), { hotkey: "H" }),
-    button("Inimigo", click(() => game.focusCity(false)), { hotkey: "E" }),
     fogToggle, gridToggle, soundToggle, musicToggle,
   ));
   // Sem mouse para apontar: tocar no recurso abre o relatório dele, e tocar em qualquer outro lugar o fecha.
@@ -131,10 +131,12 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   if (touchScreen) {
     addEventListener("touchstart", (e) => {
       if (!amounts.some((a) => a.plaque.contains(e.target as Node))) reported = null;
+      if (!ranking.contains(e.target as Node)) ranking.classList.remove("open");
     }, { passive: true });
     for (const { key, plaque } of amounts) onTap(plaque, () => void (reported = reported === key ? null : key));
     // Na tela pequena, o nome do império e a era não cabem na barra.
     onTap(crest, () => game.showToast(`${empire.textContent}. ${realm.textContent}. ${opponentText()}.`));
+    onTap(rankingButton, click(() => ranking.classList.toggle("open")));
   }
   // O atalho fica na dica: no botão não há espaço.
   for (const element of atlas.querySelectorAll("button")) {
@@ -167,7 +169,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   const towns = h("nav.cities");
   const studies = h("div.studies");
   const report = h("div.report.paper");
-  ui.append(top, bottom, atlas, groups, towns, studies, idle, drawer, tip, messages, toast, report);
+  ui.append(top, bottom, atlas, groups, ranking, towns, studies, idle, drawer, tip, messages, toast, report);
 
   // --- Textos ---
 
@@ -258,27 +260,43 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       const role = game.net.host ? "anfitrião" : "convidado";
       return `Multiplayer, ${role}, turno ${game.net.turn}${game.net.desync ? ". Dessincronizado!" : ""}`;
     }
-    const names = game.rivals.map((p) => `${game.nation(p.nation)?.name}${p.defeatedBy != null && game.rivals.length > 1 ? " (derrotado)" : ""}`);
+    const names = game.rivals.map((p) => `${game.empireName(p)}${p.defeatedBy != null && game.rivals.length > 1 ? " (derrotado)" : ""}`);
     const ai = (game.rivals[0]?.ai ?? "Passiva").toLowerCase();
     return names.length ? `Contra ${names.join(", ")}, IA ${ai}` : "";
   }
 
-  let rivalsKey = "";
-  function updateRivals(): void {
-    const several = game.rivals.length > 1;
-    rivals.hidden = !several;
-    rival.hidden = several;
-    const key = JSON.stringify([game.worldId, game.rivals.map((p) => p.defeatedBy)]);
-    if (!several || key === rivalsKey) return;
-    rivalsKey = key;
-    rivals.replaceChildren(...game.rivals.map((p) => {
-      const nation = game.nation(p.nation);
-      const out = p.defeatedBy != null;
-      const title = `${nation?.name}, ${out ? `derrotado por ${game.playerNation(p.defeatedBy!)?.name}` : `IA ${(p.ai ?? "Passiva").toLowerCase()}`}`;
-      const element = h(out ? "button.crest.out" : "button.crest", { type: "button", title, ariaLabel: title, disabled: out }, nation?.name[0]);
-      element.style.background = `rgb(${nation?.primaryColorRgb.join(" ")})`;
-      onPress(element, click(() => game.focusEmpire(p.id)));
-      return element;
+  let playersKey = "";
+  let playersRead = "";
+  /** "Líder (Civilização) - Era" de cada jogador; sem um Imperador no trono, só a civilização. Os mais desenvolvidos em cima. */
+  function updatePlayers(): void {
+    const { players: all, units, tick } = game.snap;
+    rival.hidden = game.rivals.length > 1;
+    // Uma vez por segundo de jogo basta, e a ordem não fica pulando.
+    const read = `${game.worldId}:${game.localPlayer}:${Math.floor(tick / 20)}`;
+    if (read === playersRead) return;
+    playersRead = read;
+    const rulers = new Map(units.filter((u) => u.name !== null).map((u) => [u.owner, u.name]));
+    const rows = byDevelopment(all.map((p) => {
+      const [ruler, name] = [rulers.get(p.id), game.empireName(p)];
+      return {
+        id: p.id, out: p.defeatedBy != null, development: developmentOf(game.data, p, units),
+        text: ruler ? `${ruler} (${name}) - ${game.data.ages[p.age]?.name}` : name,
+      };
+    }));
+    const key = JSON.stringify([game.worldId, game.localPlayer, rows]);
+    if (key === playersKey) return;
+    playersKey = key;
+    players.classList.toggle("many", rows.length > 8);
+    players.replaceChildren(...rows.map(({ id, out, text, development: { research, economy, military, total } }) => {
+      const [r, g, b] = game.playerNation(id)?.primaryColorRgb ?? [196, 48, 48];
+      const row = h("li", { title: `Desenvolvimento: ${total}. Pesquisas ${research}, economia ${economy}, força militar ${military}.` },
+        h("b", {}, `${total}`), h("span", {}, text));
+      row.style.background = `rgb(${r} ${g} ${b})`;
+      // Nas cores claras, letra escura.
+      row.classList.toggle("light", 0.299 * r + 0.587 * g + 0.114 * b > 140);
+      row.classList.toggle("mine", id === game.localPlayer);
+      row.classList.toggle("out", out);
+      return row;
     }));
   }
 
@@ -293,7 +311,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     setText(realm, `${plural(cities, "cidade", "cidades")}, ${plural(units, "unidade", "unidades")}, ` +
       plural(me.techs.length, "pesquisa", "pesquisas"));
     setText(rival, opponentText());
-    updateRivals();
+    updatePlayers();
     for (const { key, total, rate } of amounts) {
       const [made, limit] = [me.rates[key], me.caps[key]];
       rate.classList.toggle("full", limit > 0 && made === limit);
@@ -302,7 +320,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       // Cada recurso tem o seu limite: o geral, sozinho, pareceria ultrapassado.
       setText(rate, limit > 0 ? `+${made}/${limit}` : `+${made}`);
     }
-    empire.title = realm.title = `${game.nation(me.nation)?.summary}.`;
+    empire.title = realm.title = `${game.nation(me.nation)?.summary}.\n${opponentText()}.`;
     fogToggle.classList.toggle("active", game.showFog);
     gridToggle.classList.toggle("active", game.showGrid);
     soundToggle.classList.toggle("active", !game.muted);
@@ -408,7 +426,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   const siteIcon = (site: Site) => (site.kind === "City" ? "free_city" : site.def);
   /** O que o recurso exclusivo ou a cidade independente é, o que dá e como se consegue. */
   function siteText(site: Site): [string, string] {
-    const holder = site.holder === null ? "" : site.holder === game.localPlayer ? "você" : game.playerNation(site.holder)?.name ?? "";
+    const holder = site.holder === null ? "" : site.holder === game.localPlayer ? "você" : game.empireName(game.player(site.holder));
     const mine = site.holder === game.localPlayer;
     const people = game.data.sites.cities.find((c) => c.id === site.def)?.people;
     const status = site.kind === "Resource"
@@ -728,7 +746,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       lines.push(`Limite: ${def.maxPerCity} por cidade (atual: ${owned}/${limit}; funde mais cidades para ampliar).` +
         (principal ? ` Não cabe na cidade em que está: ${buildingName(principal.id, null)}.` : ""));
     }
-    if (def.maxPerCity === null && limit !== null && !def.isPrincipal) {
+    if (def.maxPerCity === null && limit !== null && !def.isPrincipal && !def.isCityCenter) {
       const sizes = game.citySizes.map((s) => `${s.limits[def.id]} no ${s.name}`).join(", ");
       lines.push(`Limite de cada cidade, pelo tamanho do Centro Urbano: ${sizes}. No império: ${owned}/${limit}.`,
         full ? "Todas as suas cidades estão cheias. Ergua tipos diferentes de construção para o centro crescer, ou funde outra cidade."
@@ -742,6 +760,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       }
     }
     if (def.isCityCenter) {
+      lines.push(`Fundadas: ${owned} de ${limit}. Cada pesquisa civil da Biblioteca permite mais duas; as cidades conquistadas não contam.`);
       lines.push(`Cresce com os tipos diferentes de construção da cidade: ${game.citySizes.slice(1).map((s) => `${s.name} com ${s.minKinds}`).join(", ")}.`);
     }
     if (def.isCityCenter) lines.push("Requisito: dentro das suas fronteiras e a pelo menos 10 tiles de outra cidade. A primeira em outra terra, do outro lado do mar, pode ficar em qualquer lugar perto da costa.");
@@ -767,7 +786,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
 
   /** A última pesquisa ou era pedida: o segundo clique de um clique duplo não a cancela. */
   let asked = { id: "", at: 0 };
-  /** Eras e pesquisas da Biblioteca, em grupos de ícones. Cada clique põe uma na fila ou a tira de lá. */
+  /** Nas telas de toque, a casa da tabela cuja dica o primeiro toque mostrou; o segundo faz o que ela diz. */
+  let peek = { id: "", until: 0 };
+  /** A tabela da Biblioteca e as pesquisas das outras construções. Cada clique põe uma na fila ou a tira de lá. */
   function researchButtons(b: Building, hud: HudInfo): HTMLElement[] {
     const { me, data } = game;
     const seconds = (ticks: number) => `Duração: ${Math.round(ticks / TICKS_PER_SECOND)} s.`;
@@ -782,29 +803,17 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       if (asked.id === id && performance.now() - asked.at < 500) return;
       click(() => cancelResearch(elsewhere(id) ?? b, id))();
     };
+    const nameOf = (id: string) => data.techs.find((t) => t.id === id)?.name ?? id;
 
-    const age = (() => {
-      const next = data.ages[me.age + 1];
-      if (!next) return null;
-      const cost = hud.ageCost ?? next.cost;
-      const [queued, missing] = [place(next.id) >= 0 || Boolean(elsewhere(next.id)), next.requiredTechs - me.libraryTechs];
-      return button(next.name, queued ? cancel(next.id) : ask(next.id, { AdvanceAge: { owner: me.id, building: b.id } }), {
-        icon: iconUrl(next.id), disabled: !queued && !hud.canAdvance, primary: hud.canAdvance, active: queued,
-        badge: missing > 0 ? `${me.libraryTechs}/${next.requiredTechs}` : undefined,
-        tip: {
-          title: `Avançar para ${next.name}`, cost: costChips(cost),
-          body: ["Melhora todas as tropas, amplia as fronteiras e libera construções e pesquisas.", seconds(next.researchTicks),
-            queued ? `Em andamento.\n${cancelText(elsewhere(next.id) ?? b, next.id)}` : missing > 0 ? `Faltam ${plural(missing, "pesquisa", "pesquisas")} da Biblioteca (requer ${next.requiredTechs}).` : ""]
-            .filter(Boolean).join("\n"),
-        },
-      });
-    })();
-
-    const tech = (t: TechDef, step?: string) => {
+    /** Botão de uma pesquisa. Na tabela (`cell`) só o ícone aparece, e no celular o primeiro toque mostra a dica. */
+    const tech = (t: TechDef, step?: string, cell = false) => {
       const [done, position] = [me.techs.includes(t.id), place(t.id)];
       const queued = position >= 0 || Boolean(elsewhere(t.id));
-      const required = data.techs.find((r) => r.id === t.requires);
+      const isGrand = t.building === LIBRARY;
+      const grand = isGrand ? undefined : data.techs.find((g) => g.building === LIBRARY && g.branch === t.branch && g.age === t.age);
+      const missing = [t.requires, grand?.id].find((id) => id && !me.techs.includes(id) && place(id) < 0);
       const cost = hud.techs[t.id]?.cost ?? t.cost;
+      const ahead = done || queued ? 0 : Math.max(0, t.age - me.age);
       const [effect, value] = typeof t.effect === "string" ? [t.effect, 0] : Object.entries(t.effect)[0];
       const gain = Array.isArray(value)
         ? `Coleta e limite de ${RESOURCE_NAMES[value[0]]?.[0]} +${value[1]}% em todo o império`
@@ -816,26 +825,44 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         : typeof value === "object"
         ? `Vida de todas as unidades +${value.hpPct}%\nInvasores sofrem ${value.attritionPct}% mais atrito`
         : EFFECTS[effect]?.(value) ?? "";
+      const opened = isGrand ? data.techs.filter((o) => o.building !== LIBRARY && o.branch === t.branch && o.age === t.age) : [];
+      const places = [...new Set(opened.map((o) => buildingName(o.building, null)))];
+      const can = Boolean(hud.techs[t.id]?.can);
       const status = done ? "Concluída."
         : queued ? `${position > 0 ? `Na fila, posição ${position + 1}.` : "Em andamento."}\n${cancelText(elsewhere(t.id) ?? b, t.id)}`
-        : me.age < t.minAge ? `Requer ${data.ages[t.minAge].name}.`
-        : required && !me.techs.includes(required.id) && place(required.id) < 0 ? `Requer ${required.name}.`
-        : !canAfford(me.resources, cost) ? "Recursos insuficientes." : "";
-      return button(t.name, queued ? cancel(t.id) : ask(t.id, { ResearchTech: { owner: me.id, building: b.id, techId: t.id } }), {
-        icon: iconUrl(t.id), active: done || queued, disabled: !queued && !hud.techs[t.id]?.can,
+        : missing ? `Requer ${nameOf(missing)}${missing === grand?.id && b.kind !== LIBRARY ? ", na Biblioteca" : ""}.`
+        : !canAfford(me.resources, cost) ? "Recursos insuficientes."
+        : cell && touchScreen && can ? "Toque de novo para pesquisar." : "";
+      const act = queued ? cancel(t.id) : ask(t.id, { ResearchTech: { owner: me.id, building: b.id, techId: t.id } });
+      const element: HTMLButtonElement = button(t.name, cell ? twice(t.id, act, () => element) : act, {
+        icon: iconUrl(t.id), active: done || queued, disabled: !queued && !can,
         badge: done ? "✓" : position >= 0 ? `${position + 1}º` : step,
         tip: {
           title: t.name, cost: done ? undefined : costChips(cost),
-          body: [gain, t.borderBonus ? `Alcance das cidades +${t.borderBonus} tiles` : "",
-            done ? "" : seconds(t.researchTicks), status].filter(Boolean).join("\n"),
+          body: [gain, places.length ? `Libera novas pesquisas em: ${places.join(", ")}.` : "",
+            done ? "" : seconds(t.researchTicks),
+            ahead ? `Antes da hora: ${ahead * AHEAD_PCT}% mais cara do que na ${data.ages[t.age].name}.` : "", status].filter(Boolean).join("\n"),
         },
       });
+      element.classList.toggle("done", done);
+      element.classList.toggle("ahead", ahead > 0);
+      if (cell && peek.id === t.id && performance.now() < peek.until) showTip(element);
+      return element;
+    };
+    const twice = (id: string, act: () => void, element: () => HTMLElement) => () => {
+      if (touchScreen && (peek.id !== id || performance.now() >= peek.until)) {
+        peek = { id, until: performance.now() + 6000 };
+        return showTip(element());
+      }
+      peek = { id: "", until: 0 };
+      showTip(null);
+      act();
     };
 
     const group = (id: string, title: string, buttons: HTMLElement[]) =>
       h(`section.research.${id}`, {}, h("h3", {}, h("img", { src: iconUrl(id), alt: "" }), title), h("div", {}, ...buttons));
-    const ages = age ? [group("age", "Era", [age])] : [];
     const sources = game.buildingDef(b.kind)?.researchesFor ?? [];
+    if (b.kind === LIBRARY) return [libraryTable()];
     if (sources.includes(LIBRARY)) {
       // São pesquisas demais para mostrar todas: cada botão é uma linha, no próximo passo que ainda não foi pedido.
       const line = (first: TechDef) => {
@@ -845,19 +872,58 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
         const index = at < 0 ? steps.length - 1 : at;
         return tech(steps[index], `${index + 1}/${steps.length}`);
       };
-      return [...ages, ...LIBRARY_GROUPS.map(([id, title, kinds]) =>
-        group(id, title, kinds.flatMap((kind) => data.techs.filter((t) => t.building === kind && !t.requires)).map(line)))];
+      return [libraryTable(), h("div.beside", {}, ...LIBRARY_GROUPS.map(([id, title, kinds]) =>
+        group(id, title, kinds.flatMap((kind) => data.techs.filter((t) => t.building === kind && !t.requires)).map(line))))];
     }
     const here = data.techs.filter((t) => t.building === b.kind || sources.includes(t.building)).map((t) => ({ t, element: tech(t) }));
     const all = here.map(({ element }) => element);
     if (here.some(({ t }) => t.building === "temple")) return [group("faith", "Fé", all)];
     if (data.units.some((d) => d.trainedAt === b.kind)) return [group("military", "Pesquisas", all)];
-    if (b.kind !== LIBRARY) return [group("commerce", `Técnicas: ${buildingName(b.kind, null)}`, all)];
-    return [
-      ...ages,
-      ...BRANCHES.map(([branch, title]) =>
-        group(branch.toLowerCase(), title, here.filter(({ t }) => t.branch === branch).map(({ element }) => element))),
-    ];
+    return [group("science", `Técnicas: ${buildingName(b.kind, null)}`, all)];
+
+    /** As eras são as colunas, e a próxima se alcança pelo próprio cabeçalho; cada linha é um tipo de pesquisa. */
+    function libraryTable(): HTMLElement {
+      const head = data.ages.map((age) => {
+        const label = age.name.replace(/^(Era|Idade) (da )?/, "");
+        if (age.index !== me.age + 1) {
+          const cell = h("b.age", {}, label);
+          cell.classList.toggle("reached", age.index <= me.age);
+          cell.classList.toggle("now", age.index === me.age);
+          return cell;
+        }
+        const cost = hud.ageCost ?? age.cost;
+        const [queued, missing] = [place(age.id) >= 0 || Boolean(elsewhere(age.id)), age.requiredTechs - me.libraryTechs];
+        const act = queued ? cancel(age.id) : ask(age.id, { AdvanceAge: { owner: me.id, building: b.id } });
+        const element: HTMLButtonElement = button(label, twice(age.id, act, () => element), {
+          icon: iconUrl(age.id), disabled: !queued && !hud.canAdvance, primary: hud.canAdvance, active: queued,
+          badge: missing > 0 ? `${me.libraryTechs}/${age.requiredTechs}` : undefined,
+          tip: {
+            title: `Avançar para: ${age.name}`, cost: costChips(cost),
+            body: ["Melhora todas as tropas, amplia as fronteiras, libera construções e barateia as pesquisas desta coluna em diante.", seconds(age.researchTicks),
+              queued ? `Em andamento.\n${cancelText(elsewhere(age.id) ?? b, age.id)}`
+                : missing > 0 ? `Faltam ${plural(missing, "pesquisa", "pesquisas")} desta tabela (requer ${age.requiredTechs}, de qualquer coluna).`
+                : !canAfford(me.resources, cost) ? "Recursos insuficientes."
+                : touchScreen && hud.canAdvance ? "Toque de novo para avançar." : ""].filter(Boolean).join("\n"),
+          },
+        });
+        element.classList.add("age");
+        if (peek.id === age.id && performance.now() < peek.until) showTip(element);
+        return element;
+      });
+      const rows = BRANCHES.flatMap(([branch, title]) => [
+        h(`span.branch.${branch.toLowerCase()}`, {}, h("img", { src: iconUrl(branch.toLowerCase()), alt: "" }), h("span", {}, title)),
+        ...data.ages.map((age) => {
+          const t = data.techs.find((x) => x.building === LIBRARY && x.branch === branch && x.age === age.index);
+          if (!t) return h("span");
+          const cell = tech(t, undefined, true);
+          cell.classList.add("cell", branch.toLowerCase());
+          return cell;
+        }),
+      ]);
+      const table = h("section.research.grand", {}, h("span"), ...head, ...rows);
+      table.style.setProperty("--ages", String(data.ages.length));
+      return table;
+    }
   }
 
   /** Grupo com título; vazio, não aparece. */
@@ -1040,7 +1106,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       if (site.holder === localPlayer) {
         game.playSound("complete");
         game.showToast(`Sob seu controle: ${name}. ${boon ? `${boonLines(boon).slice(0, 3).join(", ")}.` : ""}`);
-      } else game.showToast(site.holder === null ? `Você perdeu ${name}.` : `${game.playerNation(site.holder)?.name} tomou ${name} de você.`);
+      } else game.showToast(site.holder === null ? `Você perdeu ${name}.` : `${game.empireName(game.player(site.holder))} tomou ${name} de você.`);
     }
   }
 
@@ -1262,8 +1328,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     fallen = new Set(out.map((p) => p.id));
     if (fresh || !news.length || game.snap.winner !== null || game.fallen) return;
     const left = game.rivals.length - out.length;
-    game.showToast(`Império derrotado: ${news.map((p) => game.nation(p.nation)?.name).join(", ")}. ` +
-      `Última cidade tomada por ${news.map((p) => game.playerNation(p.defeatedBy!)?.name).join(", ")}. ` +
+    game.showToast(`Império derrotado: ${news.map((p) => game.empireName(p)).join(", ")}. ` +
+      `Última cidade tomada por ${news.map((p) => game.empireName(game.player(p.defeatedBy!))).join(", ")}. ` +
       `${left === 1 ? "Resta 1 rival" : `Restam ${left} rivais`}.`);
   }
 
@@ -1286,14 +1352,14 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     messages.hidden = !(won || lost) || (mode !== "playing" && mode !== "paused");
     if (messages.hidden) return;
     if ((won || watching) && mode === "playing") notice.ms -= elapsed;
-    const conqueror = game.playerNation(game.me.defeatedBy ?? snap.winner!)?.name;
-    const champion = game.playerNation(snap.winner ?? -1)?.name;
+    const conqueror = game.empireName(game.player(game.me.defeatedBy ?? snap.winner!));
+    const champion = game.empireName(game.player(snap.winner ?? -1));
     setText(victory, won ? `Vitória de ${champion}! Todas as cidades inimigas foram conquistadas.`
       : watching ? `Derrota! ${conqueror} conquistou seu império. Os outros seguem em guerra, e você pode assistir com o mapa aberto.`
       : `Derrota! ${conqueror} conquistou seu império.${champion === conqueror ? "" : ` ${champion} venceu a guerra.`}`);
     finish.hidden = game.campaign?.battle == null || mode !== "playing";
-    setText(finish.querySelector<HTMLElement>(".text")!, won ? "Anexar a província e voltar ao mapa" : "Recuar para o mapa da campanha");
-    // Na campanha o botão fica: é só por ele que se anexa a província.
+    setText(finish.querySelector<HTMLElement>(".text")!, !won ? "Recuar para o mapa-múndi" : game.campaign?.battle?.attacker === game.campaign?.nation ? "Anexar o setor e voltar ao mapa" : "Setor defendido: voltar ao mapa");
+    // Na campanha o botão fica: é só por ele que se anexa o setor.
     victory.hidden = (won || watching) && notice.ms <= 0;
     messages.hidden = victory.hidden && finish.hidden;
   }
@@ -1301,7 +1367,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
   return {
     update(): void {
       const visible = game.mode === "playing" || game.mode === "paused";
-      top.hidden = bottom.hidden = atlas.hidden = groups.hidden = towns.hidden = studies.hidden = !visible;
+      top.hidden = bottom.hidden = atlas.hidden = groups.hidden = ranking.hidden = towns.hidden = studies.hidden = !visible;
       if (visible) {
         updateGroups();
         updateTowns();

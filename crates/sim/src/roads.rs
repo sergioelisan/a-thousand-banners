@@ -4,7 +4,8 @@
 //! por essa rede de ruas e estradas.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,26 @@ const OPEN: (u32, u32) = (10, 14);
 const PAVED: (u32, u32) = (5, 7);
 /// O que uma colina acrescenta.
 const HILL: u32 = 3;
+
+/// Conjuntos e tabelas de tiles, consultados milhões de vezes quando as estradas são longas. A ordem em que se percorrem
+/// não quer dizer nada: quem os percorre precisa desempatar pelo tile.
+pub(crate) type TileSet = HashSet<(u32, u32), BuildHasherDefault<TileHasher>>;
+type TileMap<V> = HashMap<(u32, u32), V, BuildHasherDefault<TileHasher>>;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TileHasher(u64);
+
+impl Hasher for TileHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|&b| self.write_u32(u32::from(b)));
+    }
+    fn write_u32(&mut self, value: u32) {
+        self.0 = (self.0.rotate_left(29) ^ u64::from(value)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoadTile {
@@ -86,7 +107,7 @@ pub(crate) fn wallPoint(b: &Building, tile: (u32, u32)) -> Vec2Fx {
     Vec2Fx::new(clamp(at.x, b.tile.0), clamp(at.y, b.tile.1))
 }
 
-pub(crate) fn occupied(buildings: &[Building]) -> BTreeSet<(u32, u32)> {
+pub(crate) fn occupied(buildings: &[Building]) -> TileSet {
     buildings
         .iter()
         .flat_map(|b| (0..b.footprint * b.footprint).map(|i| (b.tile.0 + i % b.footprint, b.tile.1 + i / b.footprint)))
@@ -95,7 +116,7 @@ pub(crate) fn occupied(buildings: &[Building]) -> BTreeSet<(u32, u32)> {
 
 impl SimWorld {
     /// Por onde uma estrada não passa: construções e casas das cidades independentes.
-    fn takenTiles(&self) -> BTreeSet<(u32, u32)> {
+    fn takenTiles(&self) -> TileSet {
         let mut taken = occupied(&self.buildings);
         taken.extend(self.houseTiles());
         taken
@@ -111,7 +132,7 @@ impl SimWorld {
     }
 
     /// Ruas e estradas abertas por onde as carruagens de `owner` andam. As ruas precisam estar em dia.
-    fn network(&self, owner: PlayerId, taken: &BTreeSet<(u32, u32)>) -> BTreeSet<(u32, u32)> {
+    fn network(&self, owner: PlayerId, taken: &TileSet) -> TileSet {
         let streets = self.streets.iter().filter(|s| self.tradesWith(owner, s.owner)).flat_map(|s| s.tiles.iter().copied());
         let roads = self.roads.iter().filter(|r| self.tradesWith(owner, r.owner)).flat_map(|r| &r.tiles);
         streets.chain(roads.filter(|t| t.built).map(|t| t.at)).filter(|t| !taken.contains(t)).collect()
@@ -122,7 +143,7 @@ impl SimWorld {
     pub(crate) fn nearestStreet(&mut self, owner: PlayerId, from: Vec2Fx, target: Vec2Fx) -> Vec2Fx {
         self.refreshStreets();
         let mut network = self.network(owner, &self.takenTiles());
-        let near = |set: &BTreeSet<(u32, u32)>, p: Vec2Fx| {
+        let near = |set: &TileSet, p: Vec2Fx| {
             set.iter().copied().min_by_key(|&(x, y)| (center((x, y)).distanceSquared(p), y, x))
         };
         if let Some(start) = near(&network, from) {
@@ -132,8 +153,8 @@ impl SimWorld {
     }
 
     /// Distância de cada tile da rede até o mais próximo de `ends`. Só entram os que chegam a algum deles.
-    fn spread(&self, network: &BTreeSet<(u32, u32)>, ends: impl IntoIterator<Item = (u32, u32)>) -> BTreeMap<(u32, u32), u32> {
-        let mut costs: BTreeMap<(u32, u32), u32> = ends.into_iter().map(|t| (t, 0)).collect();
+    fn spread(&self, network: &TileSet, ends: impl IntoIterator<Item = (u32, u32)>) -> TileMap<u32> {
+        let mut costs: TileMap<u32> = ends.into_iter().map(|t| (t, 0)).collect();
         let mut queue: BinaryHeap<_> = costs.keys().map(|&t| Reverse((0u32, t))).collect();
         while let Some(Reverse((cost, tile))) = queue.pop() {
             if cost > costs[&tile] {
@@ -163,7 +184,7 @@ impl SimWorld {
     /// nova, ou foi tirado da rede por uma obra, pisa fora dela.
     pub(crate) fn steerWagons(&mut self) {
         self.wagonGoals.clear();
-        let mut networks: BTreeMap<PlayerId, BTreeSet<(u32, u32)>> = BTreeMap::new();
+        let mut networks: BTreeMap<PlayerId, TileSet> = BTreeMap::new();
         for i in 0..self.units.len() {
             let u = &self.units[i];
             if u.class != UnitClass::Trade {
@@ -194,7 +215,9 @@ impl SimWorld {
             let costs = self.spread(&networks[&owner], ends);
             // Também para quem pisa ao lado da rua, ao cortar uma curva: segue adiante, em vez de voltar a ela.
             let next = self.streetSteps(from).filter_map(|(t, step)| Some((costs.get(&t)? + step, t))).min();
-            let goal = if costs.get(&from) == Some(&0) {
+            // Sem rede na mesma terra, não há a que voltar: procurar custaria percorrer a terra inteira a cada tick.
+            let stranded = self.map.landAt(from.0, from.1).is_some() && !costs.keys().any(|&t| self.map.sameLand(from, t));
+            let goal = if stranded || costs.get(&from) == Some(&0) {
                 None
             } else if let Some((_, next)) = next {
                 Some(next)
@@ -217,19 +240,19 @@ impl SimWorld {
 
     /// Traça a estrada mais barata entre dois mercados, sem passar por construções. Os trechos que já existem
     /// entram abertos. As ruas precisam estar em dia.
-    fn planRoad(&self, from: &Building, to: &Building, taken: &BTreeSet<(u32, u32)>) -> Vec<RoadTile> {
+    fn planRoad(&self, from: &Building, to: &Building, taken: &TileSet) -> Vec<RoadTile> {
         // Uma porta pode estar cercada por outros prédios: nesse caso, por qualquer lado do mercado.
         let path = self.findRoad(from, to, taken, true);
         if path.is_empty() { self.findRoad(from, to, taken, false) } else { path }
     }
 
-    fn findRoad(&self, from: &Building, to: &Building, taken: &BTreeSet<(u32, u32)>, byDoor: bool) -> Vec<RoadTile> {
+    fn findRoad(&self, from: &Building, to: &Building, taken: &TileSet, byDoor: bool) -> Vec<RoadTile> {
         let paved = self.network(from.owner, taken);
         let free = |(x, y): (u32, u32)| self.isTileWalkable(x, y) && !taken.contains(&(x, y));
         // Pela porta em que a rua do mercado termina; sem rua, por qualquer lado.
-        let gates = |b: &Building| -> BTreeSet<(u32, u32)> {
+        let gates = |b: &Building| -> TileSet {
             let door = self.streetDoor(b.id).filter(|&t| byDoor && free(t));
-            door.map_or_else(|| ring(b).filter(|&t| free(t)).collect(), |t| BTreeSet::from([t]))
+            door.map_or_else(|| ring(b).filter(|&t| free(t)).collect(), |t| TileSet::from_iter([t]))
         };
         let goals = gates(to);
         let starts = gates(from);
@@ -247,7 +270,7 @@ impl SimWorld {
             let (dx, dy) = (gap(x, to.tile.0), gap(y, to.tile.1));
             PAVED.0 * (dx.max(dy) - dx.min(dy)) + PAVED.1 * dx.min(dy)
         };
-        let mut best: BTreeMap<(u32, u32), (u32, Option<(u32, u32)>)> = BTreeMap::new();
+        let mut best: TileMap<(u32, Option<(u32, u32)>)> = TileMap::default();
         let mut queue = BinaryHeap::new();
         for tile in starts {
             best.insert(tile, (0, None));
@@ -285,7 +308,7 @@ impl SimWorld {
     }
 
     /// Se de `inside` só se alcança um cantinho fechado, sem nenhum dos tiles de `outside`.
-    fn isPocket(&self, inside: &BTreeSet<(u32, u32)>, outside: &BTreeSet<(u32, u32)>, free: impl Fn((u32, u32)) -> bool) -> bool {
+    fn isPocket(&self, inside: &TileSet, outside: &TileSet, free: impl Fn((u32, u32)) -> bool) -> bool {
         const POCKET: usize = 1500;
         let mut seen = inside.clone();
         let mut open: Vec<(u32, u32)> = inside.iter().copied().collect();

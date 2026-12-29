@@ -273,7 +273,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Funde outra cidade",
-            text: "Escolha Centro Urbano. Uma cidade nova precisa ficar dentro das suas fronteiras e a pelo menos 10 tiles de qualquer outra. A marca mostra um bom lugar.",
+            text: "Escolha Centro Urbano. Uma cidade nova precisa ficar dentro das suas fronteiras e a pelo menos 10 tiles de qualquer outra. A marca mostra um bom lugar. Cada pesquisa civil da Biblioteca permite fundar mais duas, e a primeira delas já está feita aqui.",
             point: ["city_center"],
             spot: (s) => cities(s)[1]?.tile ?? s.spots.town,
             goal: (s) => [cities(s).length, 2],
@@ -302,7 +302,8 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Peça duas pesquisas",
-            text: "Escolha duas quaisquer. Elas entram na fila e são feitas uma por vez. Clicar de novo em uma delas cancela e devolve o custo.",
+            text: "Na tabela, cada coluna é uma era e cada linha, um tipo. Passe o mouse para ver o nome e o que se ganha, e escolha duas da Antiguidade. Elas são feitas uma por vez. Clicar de novo em uma cancela e devolve o custo.",
+            touch: "Na tabela, cada coluna é uma era e cada linha, um tipo. O primeiro toque mostra o nome e o que se ganha; o segundo pesquisa. Escolha duas da Antiguidade.",
             goal: (s) => [s.game.me.libraryTechs + owned(s, "archive").reduce((sum, b) => sum + b.research.length, 0), 2],
           },
           {
@@ -312,7 +313,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Avance para a Era Clássica",
-            text: "Com duas pesquisas da Biblioteca, a era nova fica disponível. As melhorias do Moinho, do Quartel e de outras construções não entram nessa conta.",
+            text: "Com duas pesquisas da tabela, o título da coluna Clássica vira um botão. As melhorias do Moinho, do Quartel e de outras construções não entram nessa conta.",
             point: ["classical"],
             done: (s) => s.game.me.age > 0 || owned(s, "archive").some((b) => b.research.some((r) => r.kind === "classical")),
           },
@@ -334,9 +335,13 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
             goal: (s) => [workers(s, "library"), 3],
           },
           {
-            title: "Outras pesquisas",
-            text: "Moinho, Serraria e Fundição melhoram a coleta; o Templo, a vida das unidades; Quartel e Estábulo, as próprias tropas. A tecla Tab vai à próxima construção que já pode pesquisar.",
-            touch: "Moinho, Serraria e Fundição melhoram a coleta; o Templo, a vida das unidades; Quartel e Estábulo, as próprias tropas. Toque em cada construção para ver as dela.",
+            title: "O que cada linha dá",
+            text: "As militares ampliam o território; as civis permitem mais duas cidades cada; as econômicas aumentam o limite de coleta; as científicas barateiam as próximas. Dá para adiantar as de outra era, pagando 50% a mais por era que falta.",
+          },
+          {
+            title: "Pesquisas das outras construções",
+            text: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo; as militares, no Quartel, no Estábulo e nas outras construções de guerra. A tecla Tab vai à próxima construção que já pode pesquisar.",
+            touch: "Cada pesquisa da tabela libera outras: as científicas, no Moinho, na Serraria e na Fundição; as civis, no Templo; as militares, no Quartel, no Estábulo e nas outras construções de guerra. Toque em cada construção para ver as dela.",
           },
         ],
       },
@@ -498,7 +503,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Melhore suas tropas",
-            text: "No Quartel, comece uma das pesquisas: elas dão ataque ou armadura para sempre, uma por era para cada classe.",
+            text: "No Quartel, comece uma das pesquisas: elas dão ataque ou armadura para sempre, uma por era para cada classe. Cada pesquisa militar da Biblioteca libera as da sua era.",
             point: ["inf_1", "arc_1"],
             spot: at("barracks"),
             done: (s) => hasResearch(s, "barracks"),
@@ -602,7 +607,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Um comando maior",
-            text: "O Castelo pesquisa, uma vez por era, como levar cada General a comandar mais tropas e dar mais vida a elas. O Imperador do Palácio também comanda.",
+            text: "O Castelo pesquisa, uma vez por era e depois da pesquisa militar dela na Biblioteca, como levar cada General a comandar mais tropas e dar mais vida a elas. O Imperador do Palácio também comanda.",
           },
         ],
       },
@@ -746,7 +751,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "Erga um Aeródromo",
-            text: "Ele só existe na última era, a da Pólvora, e monta aeronaves.",
+            text: "Ele só existe na última era, a Moderna, e monta aeronaves.",
             point: ["airfield"],
             spot: plot("field", "airfield"),
             done: built("airfield"),

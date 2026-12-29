@@ -9,7 +9,9 @@ export type Domain = "Land" | "Naval" | "Air";
 export type Formation = "Box" | "Line" | "Wedge";
 export type Difficulty = "Passive" | "Easy" | "Normal" | "Hard";
 export type MapKind = "Plains" | "Rivers" | "Passes" | "Coast" | "InlandSea" | "Highlands"
-  | "GreatPlain" | "Continent" | "Archipelago" | "Desert" | "Tundra" | "Tropical" | "Colonial";
+  | "GreatPlain" | "Continent" | "Archipelago" | "Desert" | "Tundra" | "Tropical" | "Colonial"
+  /** O globo da Grande partida, com os tamanhos próprios dele. */
+  | "World";
 export type Climate = "Temperate" | "Desert" | "Snow" | "Tropical";
 /** Quanto de algo o mapa tem. */
 export type Level = "Low" | "Normal" | "High";
@@ -19,7 +21,7 @@ export interface MapOptions { water: Level; wood: Level; iron: Level; ocean: boo
   coasts: boolean }
 /** De onde um mapa veio: o mesmo plano dá sempre o mesmo mapa. `side` é o lado dele, em tiles. */
 export interface MapPlan { kind: MapKind; side: number; seed: number; options: MapOptions }
-export type MapSize = "Small" | "Medium" | "Large" | "Huge";
+export type MapSize = "Small" | "Medium" | "Large" | "Huge" | "World" | "CompactWorld";
 export type WorkAnim = "None" | "Farming" | "Chopping" | "Mining" | "Building" | "Market" | "Working" | "Teaching" | "Learning";
 export type Tile = [number, number];
 export type ByteRgb = [number, number, number];
@@ -59,9 +61,11 @@ export interface AgeDef {
 /** Melhoria de uma classe de tropa, pesquisada onde ela é treinada. */
 export interface TroopUpgrade { class: UnitClass; attackPct: number; armor: number }
 export interface TechDef {
-  id: string; name: string; building: string; branch: "Military" | "Civic" | "Commerce" | "Science"; minAge: number; cost: Resources;
-  requires: string | null; researchTicks: number; borderBonus: number;
-  /** Como em `TechEffect`, no Rust: `{ GatherRatePct: 20 }` ou `"RevealMap"`. */
+  id: string; name: string; building: string; branch: "Military" | "Civic" | "Commerce" | "Science";
+  /** A era certa dela; antes, ela custa mais. */
+  age: number; cost: Resources;
+  requires: string | null; researchTicks: number;
+  /** Como em `TechEffect`, no Rust: `{ CityLimit: 2 }`. */
   effect: string | Record<string, number | [string, number] | { hpPct: number; attritionPct: number } | TroopUpgrade | Omit<CommandAura, "radius" | "armor">>;
 }
 export interface NationDef {
@@ -85,6 +89,8 @@ export interface Site {
 }
 export interface GameData {
   sites: SiteCatalog;
+  /** Quantos setores dão a vitória na campanha, conforme a duração. */
+  campaignGoals: number[];
   units: UnitDef[]; buildings: BuildingDef[]; ages: AgeDef[]; techs: TechDef[];
   nations: NationDef[]; leaders: { nation: string; leaders: { name: string; deed: string }[] }[]; wonders: WonderDef[]; difficulties: { id: Difficulty; label: string }[];
   maps: { id: MapKind; label: string; summary: string; preset: boolean; climate: Climate }[];
@@ -92,7 +98,10 @@ export interface GameData {
 }
 
 export interface Player {
-  id: number; nation: string; age: number; resources: Resources; rates: Resources; commerceCap: number; caps: Resources; libraryTechs: number;
+  id: number; nation: string;
+  /** Nome da civilização provisória que ele é, com `nation` por base; só na campanha. */
+  people: string | null;
+  age: number; resources: Resources; rates: Resources; commerceCap: number; caps: Resources; libraryTechs: number;
   techs: string[]; wonders: string[]; fogVersion: number; ai: string | null;
   /** Quem tomou a última cidade dele, tirando-o da partida. */
   defeatedBy: number | null;
@@ -144,7 +153,7 @@ export interface Street { owner: number; tiles: Tile[]; pieces: Tile[][] }
 export interface Road { owner: number; pieces: Tile[][] }
 
 /** Mapa ainda não jogado: um dígito de terreno por tile e o lugar das capitais, na ordem dos jogadores. */
-export interface MapPreview { width: number; height: number; tiles: string; capitals: Tile[] }
+export interface MapPreview { width: number; height: number; tiles: string; capitals: Tile[]; climates: string | null }
 
 /** Comércio de um mercado. `income` é por minuto, sem o bônus do império; `efficiency`, o rendimento dos mercadores, em %. */
 export interface MarketTrade {
@@ -189,13 +198,25 @@ export interface HudInfo {
   techs: Record<string, { can: boolean; cost: Resources }>;
   wonders: Record<string, { claimed: boolean; cost: Resources }>;
 }
+/** Um setor do mapa-múndi; `people` e `leader` são a civilização provisória que o defende enquanto não tem dono. */
+export interface Sector {
+  id: string; name: string; owner: string | null; people: string | null; leader: string | null;
+  /** A civilização que começou ali. */
+  home: string | null;
+  invadable: boolean; bonus: string; map: string; neighbors: string[];
+}
+/** Um ataque do último turno. `fell`: o defensor perdeu o último setor. */
+export interface CampaignEvent { attacker: string; sector: string; defender: string | null; won: boolean; fell: boolean }
 export interface Campaign {
-  nation: string; turn: number; owned: number; complete: boolean; battle: number | null;
+  nation: string; ai: Difficulty; turn: number; owned: number;
+  /** Quantos setores dão a vitória. */
+  goal: number; winner: string | null; lost: boolean;
+  /** A partida em andamento e o ataque que espera a resposta do jogador, com a chance de a guarnição resistir. */
+  battle: { attacker: string; sector: string } | null;
+  threat: { attacker: string; sector: string; holds: number } | null;
+  events: CampaignEvent[];
   bonuses: { resources: Resources; infantry: number; cavalry: number; citizens: number };
-  provinces: {
-    id: number; name: string; pos: Tile; owned: boolean; invadable: boolean; nation: string;
-    ai: string; bonus: string; map: string; neighbors: number[];
-  }[];
+  sectors: Sector[];
 }
 
 export type Command =

@@ -22,7 +22,7 @@ jogo existente: nome, nações, unidades, arte, interface e mapas são próprios
 
 **Fases 0 a 10 concluídas.** `npm run app` (em `web/`) abre no Menu Principal interativo com escolha de
 civilização, oponente, dificuldade da IA (`Passiva`, `Facil`, `Normal`, `Dificil`), semente do mapa,
-carregamento de saves, **Campanha de Conquista em mapa estratégico (8 províncias)** e **Multiplayer
+carregamento de saves, **Conquista do Mundo em mapa-múndi por turnos (42 setores)** e **Multiplayer
 Lockstep 1v1 via TCP**, além de partidas completas contra IA determinística com unidades terrestres,
 navais e aéreas, minimapa interativo, HUD completa com ícones/tooltips, efeitos sonoros procedurais
 e save/load determinístico em RON.
@@ -43,12 +43,12 @@ e save/load determinístico em RON.
     cidades, pesquisas, eras, maravilhas, defesa territorial, unidades navais/aéreas e ondas de ataque;
   - `net.rs` — sessão TCP não-bloqueante de **Multiplayer Lockstep** (`LockstepSession`, troca de
     `Command`s por turno com *input delay* e verificação de `checksum()`);
-  - `campaign.rs` — estado da **Campanha de Conquista** por turnos (`CampaignState`, 8 províncias
-    adjacentes com bônus acumulados de recursos/tropas e save/load em RON);
+  - `campaign.rs` — a **Conquista do Mundo** por turnos no mapa-múndi (`CampaignState`), com os setores e povos de
+    `data/world.ron`;
   - `save.rs` — serialização/desserialização determinística bit-a-bit (`Fx` em `i64`) em RON (`saves/quicksave.ron`);
   - `world.rs` — economia com limite de coleta por cidade, limites de trabalhadores/edificações por
     cidade, fazendeiros na lavoura, mercadores no pátio do mercado, lenhadores espaçados, reparos,
-    captura de cidades, atrito, 4 eras, 12 pesquisas, 15 civilizações, 5 maravilhas e domínios
+    captura de cidades, atrito, 5 eras, 20 grandes pesquisas na Biblioteca, 15 civilizações, 5 maravilhas e domínios
     terrestre/naval/aéreo.
   - **28 testes passando** (`cargo test --workspace`).
 - `crates/wasm` — ponte WebAssembly: pedidos e `Command`s em JSON (`lib.rs`), estado para desenhar

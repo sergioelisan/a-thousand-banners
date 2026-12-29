@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::combat::{Stance, canCaptureCities};
 use crate::command::{BuildingId, Command, PlayerId, SiteId, UnitId};
 use crate::data::{FormationKind, ResourceKind, UnitClass};
+use crate::globe;
 use crate::map::{MapGrid, MapSite, SiteKind, TerrainType};
 use crate::mapgen::MapKind;
 use crate::math::{Fx, Vec2Fx, fxFromHundredths};
@@ -135,6 +136,9 @@ pub struct FreeCityDef {
     /// Só aparece no Colonial.
     #[serde(default)]
     pub colonialOnly: bool,
+    /// Só aparece no globo da Grande partida, onde cada uma tem o lugar dela.
+    #[serde(default)]
+    pub worldOnly: bool,
     pub boon: Boon,
 }
 
@@ -328,7 +332,7 @@ impl SimWorld {
             let hash = mix(self.map.seed, 900 + u64::from(i));
             let def = match place.kind {
                 SiteKind::Resource => self.pickResource(place.tile, &used, hash),
-                SiteKind::City => self.pickCity(&used, hash),
+                SiteKind::City => self.pickCity(place.tile, &used, hash),
             };
             let Some(def) = def else { continue };
             used.push(def.clone());
@@ -371,12 +375,16 @@ impl SimWorld {
             .map(|(_, d)| d.id.clone())
     }
 
-    /// Uma cidade que ainda não está no mapa. No Colonial, só as de povos originários.
-    fn pickCity(&self, used: &[String], hash: u64) -> Option<String> {
+    /// Uma cidade que ainda não está no mapa. No Colonial, só as de povos originários; no globo, a que ficava ali.
+    fn pickCity(&self, tile: Tile, used: &[String], hash: u64) -> Option<String> {
+        if self.map.plan.as_ref().is_some_and(|p| p.kind == MapKind::World) {
+            let here = globe::towns(self.map.height as i32).min_by_key(|(_, at)| away((at.0 as u32, at.1 as u32), tile));
+            return here.map(|(id, _)| id.to_string());
+        }
         let colonial = self.map.plan.as_ref().is_some_and(|p| p.kind == MapKind::Colonial);
         (0u64..)
             .zip(&self.data.sites.cities)
-            .filter(|(_, c)| !used.contains(&c.id) && if colonial { c.native } else { !c.colonialOnly })
+            .filter(|(_, c)| !used.contains(&c.id) && if colonial { c.native } else { !c.colonialOnly && !c.worldOnly })
             .min_by_key(|(i, _)| mix(hash, *i))
             .map(|(_, c)| c.id.clone())
     }
@@ -568,7 +576,10 @@ impl SimWorld {
         let site = &self.sites[i];
         let (holder, center) = (site.holder, site.center());
         let defended = self.defenders(site, TOWN_RADIUS).next().is_some();
-        let near = |u: &&Unit| u.owner != PlayerId::NATIVE && Some(u.owner) != holder && u.pos.distance(center) <= Fx::from_num(TOWN_RADIUS);
+        let reach = Fx::from_num(TOWN_RADIUS);
+        // Primeiro a conta barata: quase todas as unidades estão longe.
+        let close = |u: &Unit| (u.pos.x - center.x).abs() <= reach && (u.pos.y - center.y).abs() <= reach && u.pos.distance(center) <= reach;
+        let near = |u: &&Unit| u.owner != PlayerId::NATIVE && Some(u.owner) != holder && close(u);
         let merchants: BTreeSet<PlayerId> =
             self.units.iter().filter(near).filter(|u| u.class == UnitClass::Merchant).map(|u| u.owner).collect();
         // Quem a toma de outro império herda o comércio já montado: não precisa de Mercador.

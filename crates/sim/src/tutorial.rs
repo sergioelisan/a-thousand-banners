@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::ai::{AiDifficulty, findAiPlacementTile, findNearestTerrain};
 use crate::command::{BuildingId, Command, PlayerId, UnitId};
-use crate::data::{GameData, ResourceBundle};
+use crate::data::{GameData, LIBRARY, ResourceBundle};
 use crate::map::{MapGrid, SiteKind, TerrainType};
 use crate::mapgen::{MapKind, MapSize};
 use crate::math::Vec2Fx;
@@ -54,6 +54,11 @@ impl Stage {
         for p in &mut world.players {
             p.age = age;
             p.resources = even(9000);
+        }
+        // Quem chegou a uma era já fez as grandes pesquisas das anteriores.
+        let done: Vec<String> = world.data.techs.iter().filter(|t| t.building == LIBRARY && t.age < age).map(|t| t.id.clone()).collect();
+        for p in &mut world.players {
+            p.researchedTechs.extend(done.iter().cloned());
         }
         for owner in [ME, FOE] {
             world.reapplyPlayerUpgrades(owner);
@@ -210,6 +215,7 @@ pub fn prepare(id: &str, data: GameData) -> Result<Lesson, String> {
         }
         "city" => {
             let mut s = plains(0);
+            s.research(ME, &["civ_1"]);
             let (x, y) = s.capital(ME);
             s.buildAll(ME, &["farm", "farm", "lumber_camp", "mine"], (x + 4, y - 4))?;
             for kind in ["farm", "lumber_camp"] {
@@ -228,6 +234,7 @@ pub fn prepare(id: &str, data: GameData) -> Result<Lesson, String> {
         }
         "trade" => {
             let mut s = plains(0);
+            s.research(ME, &["civ_1"]);
             let (x, y) = s.capital(ME);
             s.build(ME, "market", (x + 5, y + 4))?;
             let town = s.found(ME)?;
@@ -246,6 +253,7 @@ pub fn prepare(id: &str, data: GameData) -> Result<Lesson, String> {
         }
         "combat" => {
             let mut s = plains(0);
+            s.research(ME, &["mil_1"]);
             let (x, y) = s.capital(ME);
             s.buildAll(ME, &["barracks", "stable"], (x + 6, y + 3))?;
             s.mark("flag", (x + 12, y - 5));
@@ -315,7 +323,7 @@ pub fn prepare(id: &str, data: GameData) -> Result<Lesson, String> {
         }
         "fleet" => {
             // Na última era, a única em que há Aeródromo.
-            let mut s = Stage::new(data, MapKind::InlandSea, 8, 3);
+            let mut s = Stage::new(data, MapKind::InlandSea, 8, 4);
             let (x, y) = s.capital(ME);
             s.spawn(ME, &[("citizen", 2)], (x + 3, y + 4));
             s.suggest("shore", "dock", (x, y))?;
@@ -346,7 +354,6 @@ fn war(data: GameData) -> Result<Lesson, String> {
     s.world().tick = 5000;
     for owner in [ME, FOE] {
         s.dismiss(owner);
-        s.research(owner, &["mil_1", "civ_1", "com_1"]);
     }
     let home = s.capital(ME);
     s.buildAll(

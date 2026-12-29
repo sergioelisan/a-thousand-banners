@@ -1,5 +1,5 @@
 import { CHUNK } from "./chunks";
-import { MINIMAP_COLORS } from "./climate";
+import { MINIMAP_COLORS, climateAt } from "./climate";
 import { h } from "./dom";
 import { FOG, NATIVE, NO_OWNER, type Game } from "./game";
 import type { ByteRgb, Tile } from "./types";
@@ -66,11 +66,11 @@ export function createMinimap(game: Game) {
 
   /** Cor de um tile no minimapa, com a névoa e as fronteiras. */
   function paintTile(tx: number, ty: number, colorOf: (owner: number) => ByteRgb): void {
-    const { width: w, height: h, tiles, climate } = game.map;
+    const { width: w, height: h, tiles } = game.map;
     const i = ty * w + tx;
     const owner = game.owners[i];
     const fog = game.fogAt([tx, ty]);
-    let color = MINIMAP_COLORS[climate][tiles[i]];
+    let color = MINIMAP_COLORS[climateAt(game.map, tx, ty)][tiles[i]];
     if (fog === FOG.unexplored) color = UNEXPLORED;
     else if (owner !== NO_OWNER) {
       const nation = colorOf(owner);
@@ -94,6 +94,8 @@ export function createMinimap(game: Game) {
       if (image.width !== w || image.height !== h) {
         ground.width = w;
         ground.height = h;
+        // A moldura segue o contorno do mapa.
+        canvas.parentElement?.style.setProperty("--corner", `${(100 * h) / (w + h)}%`);
         image = new ImageData(w, h);
       }
     }

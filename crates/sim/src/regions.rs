@@ -33,6 +33,8 @@ pub struct RegionMap {
     sectors: Vec<Sector>,
     /// Número global da primeira região de cada setor.
     first: Vec<u32>,
+    /// Setor de cada região.
+    homes: Vec<u32>,
     count: u32,
 }
 
@@ -56,6 +58,7 @@ impl RegionMap {
             labels: vec![0; passable.len()],
             sectors: vec![Sector::default(); sectors as usize],
             first: Vec::new(),
+            homes: Vec::new(),
             count: 0,
         };
         map.update(passable, &(0..sectors).collect::<Vec<_>>());
@@ -95,9 +98,11 @@ impl RegionMap {
         }
         self.count = 0;
         self.first.clear();
-        for sector in &self.sectors {
+        self.homes.clear();
+        for (i, sector) in (0u32..).zip(&self.sectors) {
             self.first.push(self.count);
             self.count += sector.links.len() as u32;
+            self.homes.resize(self.count as usize, i);
         }
     }
 
@@ -179,8 +184,7 @@ impl RegionMap {
     }
 
     pub fn sectorOf(&self, node: u32) -> u32 {
-        // Setores sem regiões repetem o número do seguinte: vale o último que começa até `node`.
-        self.first.partition_point(|&first| first <= node) as u32 - 1
+        self.homes[node as usize]
     }
 
     /// Regiões dos setores a até `reach` setores do de `node`.
