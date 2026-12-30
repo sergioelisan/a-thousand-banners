@@ -6,8 +6,11 @@ O que ainda não foi publicado fica em "Próxima publicação", que só aparece 
 
 ## Próxima publicação
 
-Tela de músicas
+Tema do menu, músicas das civilizações e tela de músicas
 
+- O menu tem um tema próprio, Our Dawn, composto para o jogo. Ele também toca nos tempos de paz.
+- São mais 16 músicas novas. Egito, Pérsia, Árabes, China, Japão, Índia, Javaneses, Iroqueses, Inglaterra, Roma, Grécia e Cartago ganharam um tema, que abre a partida de quem joga com eles e volta de tempos em tempos.
+- As batalhas também têm músicas novas, agora em ordem sorteada, e Roma, Egito, Japão e Javaneses têm a sua. Perder uma batalha ganhou mais duas.
 - Opções ganhou a tela Músicas, com todas as músicas do jogo separadas pelo momento em que tocam. Escolha uma para ouvir, pause, avance ou pule para outra; ao terminar, vem a seguinte da lista. Ao sair da tela, volta a música do jogo.
 
 ## 29 de dezembro de 2026, 20h56

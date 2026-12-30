@@ -3,7 +3,7 @@
 import { button, h, setText } from "./dom";
 import type { Game } from "./game";
 import type { Jukebox } from "./music";
-import { ALL_TRACKS, SCENES, TITLES } from "./tracks";
+import { ALL_TRACKS, SCENES, THEMES, TITLES } from "./tracks";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
@@ -24,6 +24,14 @@ export function createMusicPage(game: Game, jukebox: Jukebox, volume: () => HTML
     const element = press(TITLES[track], () => jukebox.toggle(track), { active: current });
     element.prepend(h(playing ? "span.sign.pause" : "span.sign", {}));
     element.ariaLabel = `${playing ? "Pausar" : "Tocar"} ${TITLES[track]}`;
+    return element;
+  }
+
+  /** Na lista, o tema traz ao lado o nome das civilizações dele. */
+  function listed(track: string): HTMLButtonElement {
+    const element = player(track);
+    const nations = THEMES[track]?.map((id) => game.nation(id)!.name).join(" e ");
+    if (nations) element.append(h("small", {}, nations));
     return element;
   }
 
@@ -61,8 +69,8 @@ export function createMusicPage(game: Game, jukebox: Jukebox, volume: () => HTML
         h("p.note", {}, "Escolha uma, e as outras seguem na ordem da lista. Ao sair desta tela, volta a música do jogo."),
         volume(),
         h("div.scenes", {}, ...Object.values(SCENES).map(({ label, tracks }) =>
-          h("fieldset.panel", {}, h("legend", {}, label), ...tracks.map(player)))),
-        h("p.note", {}, "Todas de Kevin MacLeod (incompetech.com), sob a licença CC BY 4.0."),
+          h("fieldset.panel", {}, h("legend", {}, label), ...tracks.map(listed)))),
+        h("p.note", {}, "Our Dawn é um tema original do jogo. Legionnaire é de Scott Buckley (www.scottbuckley.com.au); as outras, de Kevin MacLeod (incompetech.com). Essas estão sob a licença CC BY 4.0."),
         h("footer", {}, track && nowPlaying(track), press("Voltar", () => game.openPage("options"), { hotkey: "Esc" })),
       );
     },

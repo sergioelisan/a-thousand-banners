@@ -883,6 +883,7 @@ input {
 .music .panel { gap: 5px; break-inside: avoid; }
 .music .panel + .panel { margin-top: 8px; }
 .music .panel button { justify-content: flex-start; gap: 10px; }
+.music .panel small { margin-left: auto; font-size: 14px; font-weight: 400; }
 /* Triângulo de tocar ou as duas barras da pausa */
 .music .sign { flex: none; width: 13px; height: 14px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .music .sign.pause { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 65% 100%, 35% 100%, 0 100%); }

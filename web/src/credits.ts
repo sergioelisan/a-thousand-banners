@@ -44,7 +44,10 @@ export function parseCredits(markdown: string): CreditSection[] {
   const musicLicense = `[${name}](${url})`;
   const sounds = section("Sons das construções") + section("Sons das tropas");
   return [
-    { title: "Música", credits: group(table(music).map(([track]) => [track, "Kevin MacLeod (incompetech.com)", musicLicense])) },
+    { title: "Música", credits: group([
+      ...table(section("Música original")).map(([track, author]): [string, string, string] => [track, author, "obra original do jogo"]),
+      ...table(music).map(([track, author]): [string, string, string] => [track, author, musicLicense]),
+    ]) },
     { title: "Sons, do Wikimedia Commons", credits: group([...sounds.matchAll(RECORDING)].map(([, work, author, license]) => [work, author, license])) },
     { title: "Fontes e gráficos 3D", credits: group(table(section("Fontes e bibliotecas")).map(([work, author, license]) => [work, author, license])) },
   ];

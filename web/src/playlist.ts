@@ -14,3 +14,16 @@ export function shuffle(tracks: string[], last: string | null, random: () => num
   }
   return order;
 }
+
+/** Outras faixas entre duas voltas do tema da civilização. */
+const BETWEEN = 4;
+
+/** Como `shuffle`, mas com os `themes` da civilização do jogador abrindo a lista e voltando de tempos em tempos. */
+export function arrange(tracks: string[], themes: string[], last: string | null, random: () => number = Math.random): string[] {
+  const rest = shuffle(tracks.filter((t) => !themes.includes(t)), last, random);
+  if (!themes.length || !rest.length) return rest.length ? rest : shuffle(tracks, last, random);
+  const turns = shuffle(themes, last, random);
+  const order = rest.flatMap((track, i) => (i % BETWEEN ? [track] : [turns[(i / BETWEEN) % turns.length], track]));
+  // O tema que acabou de tocar espera a próxima volta.
+  return order[0] === last ? order.slice(1) : order;
+}

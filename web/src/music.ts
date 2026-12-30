@@ -4,12 +4,12 @@
 import { FOG, type Game } from "./game";
 import { media } from "./media";
 import { createMood } from "./mood";
-import { shuffle } from "./playlist";
-import { ALL_TRACKS, SCENES, TITLES, type Scene } from "./tracks";
+import { arrange } from "./playlist";
+import { ALL_TRACKS, SCENES, THEMES, TITLES, type Scene } from "./tracks";
 
 const FILES = import.meta.glob<string>("./music/*.opus", { eager: true, query: "?url", import: "default" });
 
-/** A última faixa sorteada, para o jogo não abrir de novo com ela. */
+/** Início da chave com a última faixa sorteada de cada momento, para o jogo não abrir de novo com ela. */
 const LAST_KEY = "roe-music-last";
 
 /** Segundos para uma faixa entrar ou sair; mudo é quase imediato. */
@@ -39,6 +39,8 @@ export interface Jukebox {
 /** Uma lista de faixas com o próprio volume. Fora de cena ela pausa, e depois continua de onde parou. */
 function createDeck(
   tracks: string[], shuffled: boolean, playable: () => boolean, refused: () => void, context: AudioContext,
+  /** Entre as faixas, as que são tema da civilização do jogador. */
+  themes: () => string[] = () => [],
   /** Avisa a faixa que começa a carregar e a que não pôde ser carregada. */
   report: { chosen?(track: string): void; missing?(track: string): void } = {},
 ) {
@@ -51,18 +53,26 @@ function createDeck(
     gain = new GainNode(context, { gain: 0 });
     context.createMediaElementSource(audio).connect(gain).connect(context.destination);
   }
+  const lastKey = `${LAST_KEY}-${tracks[0]}`;
   let queue: string[] = [];
   let track: string | null = null;
   let level = 0;
   let alive = true;
 
+  /** O tema da civilização abre toda partida, mesmo que tenha sido a última música da anterior. */
+  function order(): string[] {
+    const own = themes();
+    const last = track ?? localStorage.getItem(lastKey);
+    return arrange(tracks, own, track === null && own.includes(last!) ? null : last);
+  }
+
   /** Pelo blob, a faixa toca igual no navegador e no protocolo `app://` do Electron. */
   async function next(): Promise<void> {
-    if (!queue.length) queue = shuffled ? shuffle(tracks, track ?? localStorage.getItem(LAST_KEY)) : [...tracks];
+    if (!queue.length) queue = shuffled ? order() : [...tracks];
     const chosen = queue.shift()!;
     track = chosen;
     report.chosen?.(chosen);
-    if (shuffled) localStorage.setItem(LAST_KEY, chosen);
+    if (shuffled) localStorage.setItem(lastKey, chosen);
     if (!FILES[`./music/${chosen}.opus`]) return;
     const { url, type } = media(FILES[`./music/${chosen}.opus`]);
     try {
@@ -99,10 +109,13 @@ function createDeck(
       } else if (!audio.paused) audio.pause();
     },
     pause: () => audio.pause(),
-    /** Partida nova: a lista sorteada passa à próxima faixa, a não ser que ainda se ouça a atual. */
+    /** Partida nova: a lista é sorteada de novo e passa à próxima faixa, a não ser que ainda se ouça a atual. */
     restart(): void {
-      if (!shuffled || track === null || level > 0) return;
+      if (!shuffled || track === null) return;
+      queue = [];
+      if (level > 0) return;
       clear();
+      track = null;
       void next();
     },
     /** Passa já a esta faixa, do começo; depois dela, a lista segue. */
@@ -129,10 +142,71 @@ function createDeck(
   };
 }
 
+/** Uma faixa só, que recomeça sem emenda: um elemento de áudio deixaria um silêncio curto a cada volta. */
+function createLoop(track: string, context: AudioContext) {
+  const gain = new GainNode(context, { gain: 0 });
+  gain.connect(context.destination);
+  let buffer: AudioBuffer | null = null;
+  let asked = false;
+  let source: AudioBufferSourceNode | null = null;
+  /** Onde a faixa parou, e quando o trecho atual começou, em segundos. */
+  let offset = 0;
+  let started = 0;
+  let level = 0;
+
+  async function load(): Promise<void> {
+    asked = true;
+    const file = FILES[`./music/${track}.opus`];
+    if (!file) return;
+    try {
+      const response = await fetch(media(file).url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      buffer = await context.decodeAudioData(await response.arrayBuffer());
+    } catch (error) {
+      console.warn(`música indisponível: ${track}`, error);
+    }
+  }
+
+  function pause(): void {
+    if (!source) return;
+    offset = (offset + context.currentTime - started) % source.buffer!.duration;
+    source.stop();
+    source.disconnect();
+    source = null;
+  }
+
+  return {
+    /** Como em `createDeck`. */
+    fade(target: number, step: number, master: number): void {
+      level = level < target ? Math.min(target, level + step) : Math.max(target, level - step);
+      if (level <= 0 && target <= 0) return pause();
+      if (!asked) void load();
+      gain.gain.value = level * level * master;
+      if (!buffer || source || context.state !== "running") return;
+      source = new AudioBufferSourceNode(context, { buffer, loop: true });
+      source.connect(gain);
+      source.start(0, offset);
+      started = context.currentTime;
+    },
+    pause,
+    /** O menu continua de onde parou, e o contexto de áudio é liberado para todos os sons de uma vez. */
+    restart(): void {},
+    unlock(): void {},
+    dispose(): void {
+      pause();
+      gain.disconnect();
+    },
+  };
+}
+
 export function createMusic(game: Game, signal: AbortSignal, context: AudioContext) {
   // O navegador só deixa tocar depois de um clique ou tecla.
   let blocked = false;
-  const unblock = () => void (blocked = false);
+  const unblock = () => {
+    blocked = false;
+    // O tema do menu sai pelo contexto de áudio, que nasce parado no navegador.
+    if (context.state === "suspended") void context.resume().catch(() => {});
+  };
   addEventListener("pointerdown", unblock, { signal });
   addEventListener("keydown", unblock, { signal });
   addEventListener("touchend", () => {
@@ -147,7 +221,10 @@ export function createMusic(game: Game, signal: AbortSignal, context: AudioConte
 
   const decks = Object.entries(SCENES).map(([scene, { tracks, volume, shuffled = false }]) => ({
     scene, volume: Math.sqrt(volume),
-    ...createDeck(tracks, shuffled, () => !blocked, () => void (blocked = true), context),
+    ...(tracks.length === 1 ? createLoop(tracks[0], context) : createDeck(
+      tracks, shuffled, () => !blocked, () => void (blocked = true), context,
+      () => game.watching ? [] : tracks.filter((t) => THEMES[t]?.includes(game.me.nation)),
+    )),
   }));
 
   /** A faixa que toca na tela Músicas, e a última que o jogador apertou. */
@@ -157,7 +234,7 @@ export function createMusic(game: Game, signal: AbortSignal, context: AudioConte
   /** Faixas seguidas que não puderam ser carregadas. */
   let failures = 0;
   const step = (track: string) => ALL_TRACKS[(ALL_TRACKS.indexOf(track) + 1) % ALL_TRACKS.length];
-  const player = createDeck(ALL_TRACKS, false, () => !blocked, () => void (blocked = true), context, {
+  const player = createDeck(ALL_TRACKS, false, () => !blocked, () => void (blocked = true), context, undefined, {
     chosen(track) {
       picked = track;
       game.uiVersion++;

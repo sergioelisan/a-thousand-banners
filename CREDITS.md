@@ -1,28 +1,51 @@
 # Créditos
 
-Obras de terceiros incluídas no jogo.
+Obras de terceiros incluídas no jogo, e a música original dele.
 
 ## Música
 
-Todas as faixas são de Kevin MacLeod ([incompetech.com](https://incompetech.com)), sob a licença [Creative Commons Atribuição 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), que permite distribuí-las com o jogo desde que o autor seja creditado. A tela Créditos do menu principal é montada a partir deste arquivo. Elas não estão sob a licença MIT do código.
+As faixas são de Kevin MacLeod ([incompetech.com](https://incompetech.com)) e Scott Buckley ([www.scottbuckley.com.au](https://www.scottbuckley.com.au)), todas sob a licença [Creative Commons Atribuição 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), que permite distribuí-las com o jogo desde que os autores sejam creditados. A tela Créditos do menu principal é montada a partir deste arquivo. Elas não estão sob a licença MIT do código.
 
-Modificações: volume nivelado (com limitador em Ishikari Lore), silêncio nas pontas de Dark Times, Full On e Lost Time cortado, metadados removidos e conversão de MP3 para Opus a 96 kbit/s. Baixadas em 25 de dezembro de 2026; os arquivos ficam em `web/src/music/`.
+Modificações: volume nivelado (com limitador em Ishikari Lore), silêncio nas pontas de Dark Times, Full On e Lost Time cortado, metadados removidos e conversão de MP3 para Opus a 96 kbit/s. As 16 que foram baixadas em 29 de dezembro de 2026 estão a 72 kbit/s, com silêncio nas pontas também cortado e, onde o volume subiu, limitador; as outras são de 25 de dezembro. Thaxted é a melodia de Gustav Holst, em domínio público, com arranjo e gravação de Kevin MacLeod. Todas em `web/src/music/`.
 
-| Faixa | Quando toca | ISRC | Arquivo |
-|-------|-------------|------|---------|
-| [Our Story Begins](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Our%20Story%20Begins.mp3) | Menu | USUAN1100856 | `our-story-begins.opus` |
-| [Ascending the Vale](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ascending%20the%20Vale.mp3) | Paz | USUAN1600064 | `ascending-the-vale.opus` |
-| [Angevin](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Angevin.mp3) | Paz | USUAN1200110 | `angevin.opus` |
-| [Tabuk](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Tabuk.mp3) | Paz | USUAN1100818 | `tabuk.opus` |
-| [Ishikari Lore](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ishikari%20Lore.mp3) | Paz | USUAN1100192 | `ishikari-lore.opus` |
-| [Eastern Thought](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Eastern%20Thought.mp3) | Paz | USUAN1100682 | `eastern-thought.opus` |
-| [Five Armies](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3) | Batalha equilibrada | USUAN1100875 | `five-armies.opus` |
-| [AngloZulu](https://incompetech.com/music/royalty-free/mp3-royaltyfree/AngloZulu.mp3) | Batalha equilibrada | USUAN1100411 | `anglozulu.opus` |
-| [Full On](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Full%20On.mp3) | Batalha equilibrada | USUAN1300005 | `full-on.opus` |
-| [At Launch](https://incompetech.com/music/royalty-free/mp3-royaltyfree/At%20Launch.mp3) | Vencendo ou com mais forças | USUAN1100539 | `at-launch.opus` |
-| [Mighty and Meek](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mighty%20and%20Meek.mp3) | Vencendo ou com mais forças | USUAN1100500 | `mighty-and-meek.opus` |
-| [Dark Times](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dark%20Times.mp3) | Perdendo ou com menos forças | USUAN1100747 | `dark-times.opus` |
-| [Lost Time](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lost%20Time.mp3) | Perdendo ou com menos forças | USUAN1500032 | `lost-time.opus` |
+| Faixa | Autor | Quando toca | ISRC | Arquivo |
+|-------|-------|-------------|------|---------|
+| [Ascending the Vale](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ascending%20the%20Vale.mp3) | Kevin MacLeod (incompetech.com) | Paz | USUAN1600064 | `ascending-the-vale.opus` |
+| [Angevin](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Angevin.mp3) | Kevin MacLeod (incompetech.com) | Paz | USUAN1200110 | `angevin.opus` |
+| [Tabuk](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Tabuk.mp3) | Kevin MacLeod (incompetech.com) | Paz | USUAN1100818 | `tabuk.opus` |
+| [Ishikari Lore](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ishikari%20Lore.mp3) | Kevin MacLeod (incompetech.com) | Paz | USUAN1100192 | `ishikari-lore.opus` |
+| [Eastern Thought](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Eastern%20Thought.mp3) | Kevin MacLeod (incompetech.com) | Paz | USUAN1100682 | `eastern-thought.opus` |
+| [Five Armies](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3) | Kevin MacLeod (incompetech.com) | Batalha equilibrada | USUAN1100875 | `five-armies.opus` |
+| [AngloZulu](https://incompetech.com/music/royalty-free/mp3-royaltyfree/AngloZulu.mp3) | Kevin MacLeod (incompetech.com) | Batalha equilibrada | USUAN1100411 | `anglozulu.opus` |
+| [Full On](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Full%20On.mp3) | Kevin MacLeod (incompetech.com) | Batalha equilibrada | USUAN1300005 | `full-on.opus` |
+| [At Launch](https://incompetech.com/music/royalty-free/mp3-royaltyfree/At%20Launch.mp3) | Kevin MacLeod (incompetech.com) | Vencendo ou com mais forças | USUAN1100539 | `at-launch.opus` |
+| [Mighty and Meek](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mighty%20and%20Meek.mp3) | Kevin MacLeod (incompetech.com) | Vencendo ou com mais forças | USUAN1100500 | `mighty-and-meek.opus` |
+| [Dark Times](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dark%20Times.mp3) | Kevin MacLeod (incompetech.com) | Perdendo ou com menos forças | USUAN1100747 | `dark-times.opus` |
+| [Lost Time](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lost%20Time.mp3) | Kevin MacLeod (incompetech.com) | Perdendo ou com menos forças | USUAN1500032 | `lost-time.opus` |
+| [Return of the Mummy](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Return%20of%20the%20Mummy.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema do Egito | USUAN1700046 | `return-of-the-mummy.opus` |
+| [Mystery Bazaar](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mystery%20Bazaar.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema da Pérsia | USUAN1700005 | `mystery-bazaar.opus` |
+| [Ibn Al-Noor](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ibn%20Al-Noor.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema dos Árabes | USUAN1100706 | `ibn-al-noor.opus` |
+| [Shenyang](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Shenyang.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema da China | USUAN1600066 | `shenyang.opus` |
+| [Senbazuru](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Senbazuru.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema do Japão | USUAN1100821 | `senbazuru.opus` |
+| [Dhaka](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dhaka.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema da Índia | USUAN1400003 | `dhaka.opus` |
+| [Mystic Force](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mystic%20Force.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema dos Javaneses | USUAN1500060 | `mystic-force.opus` |
+| [Night of the Owl](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Night%20of%20the%20Owl.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema dos Iroqueses | USUAN1100597 | `night-of-the-owl.opus` |
+| [Thaxted](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Thaxted.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema da Inglaterra | USUAN1100051 | `thaxted.opus` |
+| [Temple of the Manes](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Temple%20of%20the%20Manes.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema de Roma e da Grécia | USUAN1100053 | `temple-of-the-manes.opus` |
+| [East of Tunesia](https://incompetech.com/music/royalty-free/mp3-royaltyfree/East%20of%20Tunesia.mp3) | Kevin MacLeod (incompetech.com) | Paz, tema de Cartago | USUAN1100246 | `east-of-tunesia.opus` |
+| [Curse of the Scarab](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Curse%20of%20the%20Scarab.mp3) | Kevin MacLeod (incompetech.com) | Batalha, tema do Egito | USUAN1600014 | `curse-of-the-scarab.opus` |
+| [Mountain Emperor](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mountain%20Emperor.mp3) | Kevin MacLeod (incompetech.com) | Batalha, tema do Japão e dos Javaneses | USUAN1700012 | `mountain-emperor.opus` |
+| [Legionnaire](https://www.scottbuckley.com.au/library/legionnaire/) | Scott Buckley (www.scottbuckley.com.au) | Batalha, tema de Roma | — | `legionnaire.opus` |
+| [Death of Kings](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Death%20of%20Kings.mp3) | Kevin MacLeod (incompetech.com) | Perdendo ou com menos forças | USUAN1100876 | `death-of-kings.opus` |
+| [Hero Down](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hero%20Down.mp3) | Kevin MacLeod (incompetech.com) | Perdendo ou com menos forças | USUAN1100880 | `hero-down.opus` |
+
+## Música original
+
+Composta para A Thousand Banners; não é obra de terceiros nem está sob a licença MIT do código. Volume ajustado, metadados removidos e conversão de MP3 para Opus a 96 kbit/s.
+
+| Faixa | Autor | Quando toca | Arquivo |
+|-------|-------|-------------|---------|
+| Our Dawn | United Gamers of America | Menu e paz | `our-dawn.opus` |
 
 ## Sons das construções
 
