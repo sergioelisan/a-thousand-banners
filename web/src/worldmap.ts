@@ -1,10 +1,11 @@
-// O mapa-múndi da Conquista do Mundo: os setores, a vez do jogador e o que as outras civilizações fizeram.
+// O mapa-múndi da Conquista do Mundo: os setores, a vez do jogador e o jornal com o que houve no último turno.
 // O desenho vem de `worldmap.json` (packaging/worldmap.mjs); donos, vizinhos e regras, da simulação.
 
 import { h, type button } from "./dom";
 import type { Game } from "./game";
 import { hint } from "./touch";
-import type { ByteRgb, Campaign, CampaignEvent, Sector } from "./types";
+import { createNewspaper } from "./newspaper";
+import type { ByteRgb, Campaign, Sector } from "./types";
 import { createChartArt, draw, VIEW, type ChartArt } from "./worldchart";
 import drawing from "./worldmap.json";
 
@@ -38,6 +39,7 @@ export function createWorldMap(game: Game, act: Act) {
   let scroll = { nation: "", left: 0, top: 0 };
   /** Os enfeites da carta, que não mudam: são os mesmos elementos a cada vez que o mapa é refeito. */
   let art: ChartArt | null = null;
+  const newspaper = createNewspaper(game, act);
 
   const nameOf = (nation: string) => game.nation(nation)?.name ?? nation;
   const colorOf = (nation: string): ByteRgb => game.nation(nation)?.primaryColorRgb ?? PAPER;
@@ -159,23 +161,6 @@ export function createWorldMap(game: Game, act: Act) {
         : "Você venceu a campanha. Se quiser, siga até tomar todos os setores."));
   }
 
-  function chronicle(c: Campaign): HTMLElement | null {
-    // Ataques que falham longe do jogador não mudam nada no mapa.
-    const events = c.events.filter((e) => e.won || e.attacker === c.nation || e.defender === c.nation);
-    if (!events.length) return null;
-    const tell = ({ attacker, defender, won, fell }: CampaignEvent) =>
-      (!won ? `resistiu ao ataque de ${nameOf(attacker)}` : defender ? `passou de ${nameOf(defender)} para ${nameOf(attacker)}` : `caiu diante de ${nameOf(attacker)}`) +
-      (fell ? `. Fim do império: ${nameOf(defender!)}.` : "");
-    return h("section", {},
-      h("h2", {}, "O último turno"),
-      h("ul.chronicle", {}, ...events.map((e) => {
-        const line = h("li", {}, h("strong", {}, c.sectors.find((s) => s.id === e.sector)?.name ?? e.sector), ` ${tell(e)}`);
-        if (e.attacker === c.nation || e.defender === c.nation) line.classList.add("mine");
-        return line;
-      })),
-    );
-  }
-
   function empires(c: Campaign): HTMLElement {
     const counts = new Map<string, number>();
     for (const { owner } of c.sectors) if (owner) counts.set(owner, (counts.get(owner) ?? 0) + 1);
@@ -201,7 +186,8 @@ export function createWorldMap(game: Game, act: Act) {
   return (): HTMLElement => {
     const c = game.campaign!;
     const chosen = c.sectors.find((s) => s.id === game.sector);
-    return h("div.campaign", {},
+    const reading = game.newspaper && newspaper.open(c);
+    const table = h("div.campaign", { inert: Boolean(reading) },
       h("header", {},
         h("h1", {}, nameOf(c.nation)),
         h("p", {}, `Turno ${c.turn}. ${c.owned} de ${c.goal} setores para vencer.`),
@@ -212,10 +198,11 @@ export function createWorldMap(game: Game, act: Act) {
         ending(c),
         c.threat && threat(c, c.threat),
         chosen ? details(c, chosen) : !c.threat && !c.lost && orders(c),
-        chronicle(c),
+        newspaper.folded(c),
         empires(c),
         reinforcements(c),
       ),
     );
+    return h("div.world-table", {}, table, reading);
   };
 }

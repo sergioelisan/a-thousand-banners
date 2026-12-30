@@ -2,16 +2,17 @@
 // que evoluem por era. Salve qualquer arquivo desta pasta com o jogo aberto para ver a mudança na hora.
 
 import type * as THREE from "three";
-import { Builder } from "../architecture/builder";
-import type { Rgb } from "../lowpoly";
+import { tint, type Rgb } from "../lowpoly";
 import type { UnitClass } from "../types";
-import { beast, sack, WOOD } from "../architecture/kit";
+import { DARK, sack, WOOD } from "../architecture/kit";
 import { ballista } from "./emblems";
+import { Figure } from "./figure";
 import type { WeaponName } from "./gear";
 import { emperor, general } from "./general";
 import { aircraft, ship, siege, supplyWagon, tradeCart } from "./machines";
-import { camel, chariot, mount, warElephant } from "./mounts";
+import { camel, chariot, mount, mule, warElephant } from "./mounts";
 import { ARMIES, type Army } from "./nations";
+import type { Rig } from "./rig";
 import { soldier, type Kit } from "./soldier";
 
 export interface UnitLook {
@@ -66,9 +67,10 @@ const LIGHT_RIDERS: Record<string, (tier: number) => Kit> = {
   camel_rider: (tier) => ({ weapon: tier === 3 ? "musket" : "lance", shield: "round" }),
 };
 
-export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
+/** Malha e esqueleto da unidade. `coarse`: versão leve, para a câmera afastada e o celular. */
+export function buildUnitMesh(look: UnitLook, coarse = false): { geometry: THREE.BufferGeometry; rig: Rig } {
   const { unitClass, kind } = look;
-  const b = new Builder();
+  const b = new Figure(coarse);
   const army = ARMIES[look.nation] ?? ARMIES.roma;
   const tier = Math.min(3, Math.max(0, look.tier));
   const player = { primary: look.primary, accent: look.accent };
@@ -115,8 +117,7 @@ export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
       const uniform = light ? army.elite ?? rider : rider;
       const kit: Kit = { seated: true, ...(light ? light(tier) : { weapon: tier === 3 ? "sabre" as const : "lance" as const }) };
       if (kind === "camel_rider") {
-        camel(b, tier, player);
-        b.at(-0.16, 0.54, 0, 0, () => soldier(b, uniform, player, kit), 0.92);
+        camel(b, tier, player, () => b.at(-0.16, 0.54, 0, 0, () => soldier(b, uniform, player, kit), 0.92));
       } else mount(b, army, tier, player, () => soldier(b, uniform, player, kit), 0.94);
       break;
     }
@@ -127,7 +128,7 @@ export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
           else if (z > 0) b.at(x + 0.06, y, 0, 0, () => ballista(b, WOOD));
           else b.at(x - 0.2, y, 0, 0, () => soldier(b, army.infantry[tier], player, {}), 0.6);
         });
-      } else siege(b, army, tier, player);
+      } else siege(b, army, tier, player, (x, z) => b.at(x, 0, z, 0, () => soldier(b, army.citizen[tier], player, { pushing: true }), 0.9));
       break;
     case "Supply":
       supplyWagon(b, army, tier, player, (x, y) => b.at(x, y, 0, 0, () => soldier(b, army.citizen[tier], player, { seated: true }), 0.8));
@@ -138,15 +139,19 @@ export function buildUnitMesh(look: UnitLook): THREE.BufferGeometry {
     case "Merchant":
       // A pé, com a mula carregada atrás
       b.at(0.24, 0, 0.1, 0, () => soldier(b, army.citizen[tier], player, { back: "basket" }));
-      b.at(-0.38, 0, -0.06, Math.PI / 2, () => {
-        beast(b, 0, 0, 0, 0.78, [0.3, 0.22, 0.16], { head: [0.36, 0.28, 0.21] });
-        b.box(0, 0.42, -0.06, 0.24, 0.05, 0.34, look.primary);
-        for (const side of [-1, 1]) b.box(side * 0.18, 0.26, -0.06, 0.13, 0.2, 0.28, WOOD);
-        sack(b, 0, 0.46, -0.08, 0.1, look.accent);
-      });
+      b.at(-0.45, 0, -0.08, 0, () => mule(b, () => {
+        b.box(-0.05, 0.7, 0, 0.36, 0.035, 0.26, look.primary);
+        for (const side of [-1, 1]) {
+          b.box(-0.05, 0.47, side * 0.215, 0.32, 0.22, 0.14, tint(WOOD, 1.3));
+          b.box(-0.05, 0.68, side * 0.215, 0.34, 0.025, 0.16, look.accent);
+          for (const x of [-0.14, 0.04]) b.box(x, 0.46, side * 0.288, 0.025, 0.24, 0.01, DARK);
+        }
+        sack(b, -0.1, 0.73, 0, 0.1, look.accent);
+        b.beam([0.0, 0.79, -0.13], [0.0, 0.79, 0.13], 0.1, look.primary);
+      }), 0.76);
       break;
     case "Naval": ship(b, army, kind === "warship", tier, player); break;
     case "Air": aircraft(b, army, tier, player); break;
   }
-  return b.build();
+  return b.rigged();
 }

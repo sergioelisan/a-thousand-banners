@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::PlayerId;
 use crate::data::UnitClass;
-use crate::math::Vec2Fx;
+use crate::math::{Fx, Vec2Fx};
 
 /// Evento visual determinístico emitido quando uma unidade ou torre dispara/golpeia.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +77,97 @@ pub fn computeDamage(rawAttack: i32, multiplierPct: i32, targetArmor: i32) -> i3
     (scaled - targetArmor).max(1)
 }
 
+/// Quanto do dano calculado chega de fato às unidades, em %: é o que dá tempo à luta. O das torres e
+/// cidades não cai, para um cerco não ficar mais fácil só porque as tropas resistem mais. As construções sofrem o dano
+/// inteiro.
+const UNIT_PACE_PCT: i32 = 65;
+/// Quem atira a pé ou a cavalo perde mais com a luta longa: os tiros que dá enquanto o inimigo chega passam a valer
+/// uma parte menor da vida dele. Isto o compensa.
+const SHOOTER_PACE_PCT: i32 = 77;
+pub const TOWER_PACE_PCT: i32 = 100;
+
+pub(crate) fn unitPacePct(isShooter: bool) -> i32 {
+    if isShooter { SHOOTER_PACE_PCT } else { UNIT_PACE_PCT }
+}
+
+/// De cada tantos ataques, um é evitado: a esquiva escapa de todo o dano e a defesa, de metade. Na média, os dois
+/// poupam o mesmo, para não favorecer nem quem atira nem quem luta de perto.
+const DODGE_ONE_IN: u64 = 6;
+const BLOCK_ONE_IN: u64 = 3;
+/// O passo de lado da esquiva e o recuo da defesa, em centésimos de tile, e quantos ticks duram.
+const DODGE_STEP: (i32, u8) = (42, 6);
+const BLOCK_STEP: (i32, u8) = (15, 3);
+/// Ticks que uma reação ocupa antes de outra igual poder começar.
+const REACTION_TICKS: u64 = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReactionKind {
+    /// Aparou o golpe.
+    Block,
+    /// Saiu da frente do tiro.
+    Dodge,
+    /// Levou o golpe inteiro.
+    Hit,
+}
+
+/// O que uma unidade faz ao ser atacada.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Reaction {
+    pub kind: ReactionKind,
+    /// Tick em que começou.
+    pub tick: u64,
+    /// Quanto ainda se desloca a cada tick, e por quantos.
+    pub step: Vec2Fx,
+    pub left: u8,
+    /// Depois do passo, volta para onde estava.
+    pub returns: bool,
+}
+
+impl Reaction {
+    pub(crate) fn still(kind: ReactionKind, tick: u64) -> Self {
+        Self { kind, tick, step: Vec2Fx::ZERO, left: 0, returns: false }
+    }
+
+    /// Com um passo na direção dada, já normalizada.
+    pub(crate) fn stepping(kind: ReactionKind, tick: u64, toward: Vec2Fx, returns: bool) -> Self {
+        let (hundredths, left) = if kind == ReactionKind::Dodge { DODGE_STEP } else { BLOCK_STEP };
+        let step = toward * (Fx::from_num(hundredths) / Fx::from_num(100 * i32::from(left)));
+        Self { kind, tick, step, left, returns }
+    }
+
+    /// Se dá lugar a outra: um passo começado vai até o fim, e golpes seguidos não recomeçam o mesmo gesto.
+    pub(crate) fn yieldsTo(&self, next: ReactionKind, tick: u64) -> bool {
+        self.left == 0 && (tick >= self.tick + REACTION_TICKS || (self.kind == ReactionKind::Hit && next != ReactionKind::Hit))
+    }
+}
+
+/// Como um ataque termina. Sem sorteio guardado: sai do tick e de quem ataca e é atacado, igual em todas as máquinas.
+/// `agile` é quem sabe se defender; `rooted`, quem não sai do lugar, e por isso só apara.
+pub(crate) fn reactionTo(tick: u64, attacker: u64, target: u64, isRanged: bool, agile: bool, rooted: bool) -> (ReactionKind, u64) {
+    let mut roll = tick ^ attacker.rotate_left(24) ^ target.rotate_left(44);
+    for factor in [0xbf58_476d_1ce4_e5b9, 0x94d0_49bb_1331_11eb] {
+        roll = (roll ^ (roll >> 30)).wrapping_add(0x9e37_79b9_7f4a_7c15).wrapping_mul(factor);
+    }
+    roll ^= roll >> 31;
+    let dodges = isRanged && !rooted;
+    let kind = match (agile, dodges) {
+        (true, true) if roll % DODGE_ONE_IN == 0 => ReactionKind::Dodge,
+        (true, false) if roll % BLOCK_ONE_IN == 0 => ReactionKind::Block,
+        _ => ReactionKind::Hit,
+    };
+    (kind, roll >> 32)
+}
+
+/// O dano que sobra de um ataque a uma unidade.
+pub(crate) fn paced(damage: i32, pacePct: i32, kind: ReactionKind) -> i32 {
+    let share = match kind {
+        ReactionKind::Dodge => return 0,
+        ReactionKind::Block => pacePct / 2,
+        ReactionKind::Hit => pacePct,
+    };
+    ((damage * share + 50) / 100).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +184,20 @@ mod tests {
     fn damageIsAlwaysAtLeastOne() {
         assert_eq!(computeDamage(5, 50, 99), 1);
         assert_eq!(computeDamage(20, 150, 5), 25);
+    }
+
+    /// Defender-se poupa o mesmo de longe e de perto, e só quem sabe se defender o faz.
+    #[test]
+    fn reactionsAreFairAndDeterministic() {
+        let total = |isRanged: bool, agile: bool, rooted: bool| -> i32 {
+            (0..12_000u64).map(|i| paced(20, 100, reactionTo(i * 7, i % 40, 90 + i % 13, isRanged, agile, rooted).0)).sum()
+        };
+        assert_eq!(total(true, false, false), 240_000);
+        for (isRanged, rooted) in [(true, false), (false, false), (true, true)] {
+            let sum = total(isRanged, true, rooted);
+            assert!((194_000..206_000).contains(&sum), "{isRanged} {rooted}: {sum}");
+        }
+        assert_eq!(reactionTo(5, 1, 2, true, true, false), reactionTo(5, 1, 2, true, true, false));
+        assert_eq!(paced(1, 50, ReactionKind::Block), 1);
     }
 }

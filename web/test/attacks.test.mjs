@@ -91,15 +91,19 @@ test("quem ataca de dentro da névoa não é revelado", () => {
 test("numa partida de verdade, a cidade atacada é reconhecida e os avisos são poucos", async () => {
   const sim = await loadWasm(await readFile(await buildRules()));
   sim.call("newMatch", { seed: 8718, map: "Passes", size: "Small", nations: ["china", "grecia"], ai: "Hard", watch: true });
-  const lookout = createLookout();
-  const news = [];
-  let [hits, snap] = [0];
+  // Qual dos dois será atacado em casa depende das regras de combate: acompanha ambos e confere o que perdeu.
+  const sides = [0, 1].map((me) => ({ me, lookout: createLookout(), news: [], hits: 0 }));
+  let snap;
   do {
     sim.call("step", { commands: [], ticks: 5 });
     snap = sim.call("snapshot");
-    hits += snap.combat.filter((e) => e.victim === 1 && e.tick > snap.tick - 5).length;
-    news.push(...lookout.update({ snap, me: 1, world: 1, visible: () => true, onScreen: () => false }).map((a) => a.prey));
+    for (const side of sides) {
+      side.hits += snap.combat.filter((e) => e.victim === side.me && e.tick > snap.tick - 5).length;
+      side.news.push(...side.lookout.update({ snap, me: side.me, world: 1, visible: () => true, onScreen: () => false }).map((a) => a.prey));
+    }
   } while (snap.winner === null && snap.tick < 90 * 1200);
+  assert.notEqual(snap.winner, null, "a partida não terminou");
+  const { news, hits } = sides.find(({ me }) => me !== snap.winner);
   assert.ok(news.includes("units") && news.includes("city"), `avisos: ${news}`);
   assert.ok(news.length < 90 && news.length < hits / 10, `${news.length} avisos para ${hits} golpes`);
 });

@@ -19,7 +19,7 @@ function speckle(a: number, b: number, c: number): number {
 }
 
 export class Builder extends LowPoly {
-  private matrix = new THREE.Matrix4();
+  protected matrix = new THREE.Matrix4();
 
   override tri(a: V3, b: V3, c: V3, color: Rgb): void {
     const place = (p: V3) => p.clone().applyMatrix4(this.matrix);

@@ -47,7 +47,7 @@ pub mod world;
 pub use ai::AiDifficulty;
 pub use campaign::{CampaignBonuses, CampaignEvent, CampaignState, Invasion, People, Sector, SectorBonus, WorldMap};
 pub use city::{CityQuota, Placement};
-pub use combat::{CombatEvent, Stance};
+pub use combat::{CombatEvent, Reaction, ReactionKind, Stance};
 pub use command::{BuildingId, CityId, Command, PlayerId, SiteId, UnitId};
 pub use data::{
     AgeDef, BuildingDef, CitySize, CommandAura, EmpireBonus, FormationKind, GameData, LawBonus, MovementDomain, NationDef, ResourceBundle,

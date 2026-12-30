@@ -1,12 +1,12 @@
 // O General: cavaleiro de armadura dourada com o estandarte do império às costas. No Egito antigo, vai de carro; na Índia e no Khmer, de elefante.
 // O Imperador é um General maior, coroado, de couraça e montaria douradas sobre cavalo branco.
 
-import type { Builder } from "../architecture/builder";
 import { GOLD, WOOD } from "../architecture/kit";
 import { tint, type Rgb } from "../lowpoly";
+import type { Figure as Builder } from "./figure";
 import { emblem } from "./machines";
 import type { HatName } from "./gear";
-import { chariot, mount, warElephant } from "./mounts";
+import { chariot, mount, moving, warElephant } from "./mounts";
 import type { Army } from "./nations";
 import { soldier, type Armor } from "./soldier";
 
@@ -14,7 +14,7 @@ type Player = { primary: Rgb; accent: Rgb };
 
 /** Estandarte alto com o emblema da civilização dos dois lados, para ser visto no meio da tropa. */
 function standard(b: Builder, army: Army, x: number, y: number, z: number, { primary, accent }: Player): void {
-  b.at(x, y, z, 0.6, () => {
+  b.at(x, y, z, 0.6, () => moving(b, "flag", [0, 0, 0], 0.05, () => {
     b.beam([0, 0, 0], [0, 1.12, 0], 0.036, tint(WOOD, 1.5));
     b.lathe(0, 1.12, 0, [[0.03, 0], [0.055, 0.05], [0, 0.15]], GOLD, 6);
     b.beam([-0.23, 1.06, 0], [0.23, 1.06, 0], 0.03, GOLD);
@@ -24,7 +24,7 @@ function standard(b: Builder, army: Army, x: number, y: number, z: number, { pri
     b.slab([cloth[2], cloth[3], cloth[4], cloth[5], [0, 1.05]], 0, 0, 0.012, 0.024, primary);
     for (const y0 of [0.66, 0.99]) b.box(0, y0, 0, 0.405, 0.03, 0.03, accent);
     for (const yaw of [Math.PI / 2, -Math.PI / 2]) b.at(0, 0, 0, yaw, () => emblem(b, army.prow, 0.008, 0.84, 0, 0.17, accent));
-  });
+  }));
 }
 
 const CROWNS: Record<string, HatName> = {
@@ -68,7 +68,11 @@ export function general(b: Builder, army: Army, nation: string, age: number, pla
     return;
   }
   b.at(0, 0, 0, 0, () => {
-    mount(b, army, age, { primary: player.accent, accent: player.primary }, () => soldier(b, uniform, player, { seated: true, weapon: age === 3 ? "sabre" : army.sword }), 0.98);
-    standard(b, army, army.mount === "sled" ? -0.72 : -0.27, army.mount === "sled" ? 0.14 : 0.62, 0, player);
+    mount(b, army, age, { primary: player.accent, accent: player.primary }, () => {
+      soldier(b, uniform, player, { seated: true, weapon: age === 3 ? "sabre" : army.sword });
+      // O estandarte acompanha a montaria
+      if (army.mount === "sled") standard(b, army, -0.27, 0.22, 0, player);
+      else standard(b, army, -0.23, 0.22, 0, player);
+    }, 0.98);
   }, 1.12);
 }

@@ -2,8 +2,10 @@
 // Convenção: a unidade olha para +X, com a mão direita em +Z e a esquerda em -Z.
 
 import { BRONZE, DARK, GOLD, IRON, roundShield, WOOD } from "../architecture/kit";
-import { QUARTER, type Builder } from "../architecture/builder";
+import { QUARTER } from "../architecture/builder";
 import { tint, v3, type Rgb } from "../lowpoly";
+import type { Figure as Builder, Point, Ring } from "./figure";
+import { H } from "./rig";
 
 export const STEEL: Rgb = [0.36, 0.39, 0.43];
 export const LEATHER: Rgb = [0.17, 0.085, 0.04];
@@ -20,14 +22,15 @@ export type Hat = (b: Builder, c: Colors) => void;
 const skull = (b: Builder, color: Rgb, y = 0.09, r = 0.112) =>
   b.loftY([[y, r, r], [y + 0.07, r * 0.94, r * 0.94], [y + 0.125, r * 0.55, r * 0.55], [y + 0.14, 0.01, 0.01]], color, 9);
 
-/** Penacho ao longo da cabeça: cerdas altas em arco. */
+/** Penacho ao longo da cabeça: crina aparada em arco, em listras. */
 function crest(b: Builder, color: Rgb, y: number, height: number, across = false): void {
   b.at(0, 0, 0, across ? QUARTER : 0, () => {
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5 - 0.5;
-      const lift = -0.22 * t * t;
-      b.box(t * 0.27, y + lift, 0, 0.056, height * (1 - 0.7 * t * t), 0.045, tint(color, i % 2 ? 0.82 : 1.12));
-    }
+    const rings = Array.from({ length: 8 }, (_, i): Ring => {
+      const t = i / 7 - 0.5;
+      const tall = height * (1 - 1.5 * t * t);
+      return { at: [t * 0.31, y + tall / 2 - 0.3 * t * t, 0], r: [tall / 2, 0.021] };
+    });
+    b.tube(rings, (row) => tint(color, row % 2 ? 0.84 : 1.12), 8);
   });
 }
 const cheeks = (b: Builder, color: Rgb) => {
@@ -1001,7 +1004,6 @@ export type ShieldName = keyof typeof SHIELDS;
 export const polygon = (r: number, sides: number): [number, number][] =>
   Array.from({ length: sides }, (_, i) => [Math.cos((i / sides) * Math.PI * 2) * r, Math.sin((i / sides) * Math.PI * 2) * r]);
 
-type Point = [number, number, number];
 const path = (b: Builder, points: Point[], thick: number, color: Rgb) => {
   for (let i = 0; i + 1 < points.length; i++) b.beam(points[i], points[i + 1], thick, color);
 };
@@ -1013,6 +1015,11 @@ const grip = (b: Builder, guard: Rgb) => {
 const spearhead = (b: Builder, x: number, y: number, metal: Rgb, size = 1) => {
   b.at(x, y, 0, 0, () => b.lathe(0, 0, 0, [[0.018, 0], [0.042, 0.045], [0, 0.17]], metal, 4), size);
 };
+
+/** Corda do arco: as pontas ficam no arco, e o meio, em quem a puxa. `tip` é a ponta de cima. */
+const bowstring = (b: Builder, [x, y]: [number, number], pull: number) => b.tube([
+  { at: [x, -y, 0], r: 0.005, skin: H.HAND_L }, { at: [pull, 0, 0], r: 0.005, skin: H.NOCK }, { at: [x, y, 0], r: 0.005, skin: H.HAND_L },
+], LINEN, 3);
 
 /** Armas com a origem na mão direita. */
 export const WEAPONS = {
@@ -1037,26 +1044,25 @@ export const WEAPONS = {
   },
   gladius(b: Builder, { metal }: Colors): void {
     grip(b, GOLD);
-    b.beam([0.01, 0.03, 0], [0.25, 0.23, 0], 0.045, tint(metal, 1.4));
-    b.beam([0.25, 0.23, 0], [0.31, 0.28, 0], 0.028, tint(metal, 1.5));
+    b.blade([[0.01, 0.03, 0], [0.25, 0.23, 0], [0.32, 0.29, 0]], 0.046, tint(metal, 1.45));
   },
   /** Kopis: lâmina que se curva para a frente. */
   kopis(b: Builder, { metal }: Colors): void {
     grip(b, GOLD);
-    path(b, [[0.01, 0.03, 0], [0.08, 0.15, 0], [0.2, 0.24, 0], [0.32, 0.25, 0]], 0.042, tint(metal, 1.35));
+    b.blade([[0.01, 0.03, 0], [0.08, 0.15, 0], [0.2, 0.24, 0], [0.32, 0.25, 0]], 0.040, tint(metal, 1.35));
   },
   /** Khopesh: a foice de guerra egípcia. */
   khopesh(b: Builder): void {
     grip(b, GOLD);
-    path(b, [[0, 0.03, 0], [0.05, 0.17, 0], [0.16, 0.2, 0], [0.24, 0.28, 0], [0.22, 0.4, 0]], 0.04, tint(BRONZE, 1.25));
+    b.blade([[0, 0.03, 0], [0.05, 0.17, 0], [0.16, 0.2, 0], [0.24, 0.28, 0], [0.22, 0.4, 0]], 0.038, tint(BRONZE, 1.25));
   },
   scimitar(b: Builder, { metal }: Colors): void {
     grip(b, GOLD);
-    path(b, [[0, 0.03, 0], [0.12, 0.13, 0], [0.2, 0.27, 0], [0.21, 0.42, 0]], 0.036, tint(metal, 1.45));
+    b.blade([[0, 0.03, 0], [0.12, 0.13, 0], [0.2, 0.27, 0], [0.21, 0.42, 0]], 0.034, tint(metal, 1.45));
   },
   jian(b: Builder, { metal, primary }: Colors): void {
     grip(b, GOLD);
-    b.beam([0.01, 0.03, 0], [0.24, 0.36, 0], 0.03, tint(metal, 1.5));
+    b.blade([[0.01, 0.03, 0], [0.24, 0.36, 0]], 0.028, tint(metal, 1.5));
     b.beam([-0.035, -0.08, 0], [-0.07, -0.2, 0], 0.024, primary);
   },
   pike(b: Builder, { metal, primary }: Colors): void {
@@ -1070,7 +1076,7 @@ export const WEAPONS = {
     b.beam([0, -0.44, 0], [0, 0.76, 0], 0.03, RED);
     spearhead(b, 0, 0.74, metal, 1.2);
     path(b, [[0.02, 0.6, 0], [0.12, 0.6, 0]], 0.022, metal);
-    path(b, [[0.1, 0.5, 0], [0.15, 0.6, 0], [0.12, 0.74, 0]], 0.036, tint(metal, 1.3));
+    b.blade([[0.1, 0.5, 0], [0.15, 0.6, 0], [0.12, 0.74, 0]], 0.034, tint(metal, 1.3));
     b.lathe(0, 0.5, 0, [[0.045, 0], [0.02, 0.08]], primary, 6);
   },
   /** Alabarda italiana e pique turco compartilham a lâmina de machado. */
@@ -1095,13 +1101,13 @@ export const WEAPONS = {
   katana(b: Builder, { metal, primary }: Colors): void {
     b.beam([-0.06, -0.12, 0], [0.01, 0.02, 0], 0.03, primary);
     b.cylinder(0.012, 0.015, 0, 0.036, 0.014, GOLD, 8);
-    path(b, [[0.01, 0.03, 0], [0.1, 0.19, 0], [0.23, 0.35, 0], [0.38, 0.46, 0]], 0.026, tint(metal, 1.6));
+    b.blade([[0.01, 0.03, 0], [0.1, 0.19, 0], [0.23, 0.35, 0], [0.38, 0.46, 0]], 0.025, tint(metal, 1.6));
   },
   /** Naginata: lâmina curva na ponta de uma haste. */
   naginata(b: Builder, { metal, primary }: Colors): void {
     b.beam([0, -0.44, 0], [0, 0.52, 0], 0.028, [0.12, 0.05, 0.03]);
     b.cylinder(0, 0.5, 0, 0.034, 0.03, GOLD, 8);
-    path(b, [[0, 0.53, 0], [0.02, 0.68, 0], [0.09, 0.82, 0]], 0.034, tint(metal, 1.5));
+    b.blade([[0, 0.53, 0], [0.02, 0.68, 0], [0.09, 0.82, 0]], 0.032, tint(metal, 1.5));
     b.box(0, 0.4, 0, 0.04, 0.08, 0.04, primary);
   },
   /** Macuahuitl: clava com lâminas de obsidiana. */
@@ -1126,10 +1132,12 @@ export const WEAPONS = {
   longbow(b: Builder, { primary }: Colors): void {
     path(b, [[-0.06, -0.5, 0], [0.04, -0.34, 0], [0.09, -0.14, 0], [0.1, 0, 0], [0.09, 0.14, 0], [0.04, 0.34, 0], [-0.06, 0.5, 0]], 0.03, [0.5, 0.26, 0.09]);
     b.box(0.095, -0.05, 0, 0.042, 0.1, 0.042, primary);
-    path(b, [[-0.06, -0.5, 0], [-0.19, 0, 0], [-0.06, 0.5, 0]], 0.009, LINEN);
-    b.beam([-0.21, 0, 0], [0.28, 0, 0], 0.014, tint(WOOD, 2));
-    b.beam([0.27, 0, 0], [0.35, 0, 0], 0.028, IRON);
-    b.box(-0.17, -0.03, 0, 0.08, 0.06, 0.01, LINEN);
+    bowstring(b, [-0.06, 0.5], -0.19);
+    b.on(H.ARROW, () => {
+      b.beam([-0.19, 0, 0], [0.28, 0, 0], 0.014, tint(WOOD, 2));
+      b.beam([0.27, 0, 0], [0.35, 0, 0], 0.028, IRON);
+      b.box(-0.16, -0.03, 0, 0.08, 0.06, 0.01, LINEN);
+    });
   },
   /** Dardo leve, pronto para o arremesso. */
   javelin(b: Builder, { metal, primary }: Colors): void {
@@ -1143,8 +1151,7 @@ export const WEAPONS = {
     b.addFacetedCrown(v3(-0.14, -0.22, 0), 0.03, 0.03, 0, GOLD);
     b.beam([-0.05, 0.08, 0], [0.09, -0.02, 0], 0.026, GOLD);
     b.beam([0.02, 0.02, -0.12], [0.02, 0.02, 0.12], 0.026, GOLD);
-    b.beam([0.02, 0.03, 0], [0.4, 0.62, 0], 0.04, tint(metal, 1.45));
-    b.beam([0.4, 0.62, 0], [0.45, 0.7, 0], 0.024, tint(metal, 1.6));
+    b.blade([[0.02, 0.03, 0], [0.4, 0.62, 0], [0.45, 0.7, 0]], 0.042, tint(metal, 1.5));
     b.beam([0.07, 0.07, -0.05], [0.07, 0.07, 0.05], 0.024, metal);
   },
   /** Clava de bola iroquesa, entalhada numa peça só. */
@@ -1173,21 +1180,21 @@ export const WEAPONS = {
   /** Shotel: a lâmina em foice que passa por trás do escudo. */
   shotel(b: Builder, { metal }: Colors): void {
     grip(b, GOLD);
-    path(b, [[0.01, 0.03, 0], [0.03, 0.2, 0], [0.12, 0.35, 0], [0.26, 0.4, 0], [0.38, 0.34, 0], [0.43, 0.22, 0]], 0.036, tint(metal, 1.5));
+    b.blade([[0.01, 0.03, 0], [0.03, 0.2, 0], [0.12, 0.35, 0], [0.26, 0.4, 0], [0.38, 0.34, 0], [0.43, 0.22, 0]], 0.034, tint(metal, 1.5));
   },
   /** Kris: a adaga de lâmina ondulada. */
   kris(b: Builder, { metal, primary }: Colors): void {
     b.beam([-0.05, -0.1, 0], [0, 0.02, 0], 0.034, tint(WOOD, 1.5));
     b.beam([-0.05, -0.09, 0], [-0.02, -0.14, 0], 0.036, GOLD);
     b.box(0.012, 0.015, 0, 0.09, 0.028, 0.045, GOLD);
-    path(b, [[0.02, 0.04, 0], [0.09, 0.1, 0], [0.1, 0.18, 0], [0.18, 0.23, 0], [0.19, 0.31, 0], [0.27, 0.36, 0], [0.31, 0.45, 0]], 0.032, tint(metal, 1.5));
+    b.blade([[0.02, 0.04, 0], [0.09, 0.1, 0], [0.1, 0.18, 0], [0.18, 0.23, 0], [0.19, 0.31, 0], [0.27, 0.36, 0], [0.31, 0.45, 0]], 0.030, tint(metal, 1.5));
     b.box(-0.02, -0.04, 0, 0.042, 0.03, 0.042, primary);
   },
   musket(b: Builder, { primary, metal }: Colors): void {
     b.beam([-0.2, -0.05, 0], [-0.02, 0.02, 0], 0.062, tint(WOOD, 1.4));
     b.beam([-0.03, 0.02, 0], [0.42, 0.11, 0], 0.042, tint(WOOD, 1.4));
     b.beam([0, 0.05, 0], [0.52, 0.155, 0], 0.028, metal);
-    b.beam([0.5, 0.15, 0.0], [0.68, 0.19, 0], 0.016, tint(metal, 1.6));
+    b.blade([[0.5, 0.15, 0.0], [0.68, 0.19, 0]], 0.015, tint(metal, 1.6));
     for (const t of [0.35, 0.75]) b.box(0.42 * t, 0.02 + 0.1 * t, 0, 0.03, 0.065, 0.05, GOLD);
     b.beam([-0.12, -0.05, 0.02], [0.3, 0.05, 0.03], 0.014, primary);
   },
@@ -1195,10 +1202,12 @@ export const WEAPONS = {
     // Arco recurvo na mão esquerda, com a flecha puxada até a direita
     path(b, [[-0.05, -0.36, 0], [0.05, -0.27, 0], [0.1, -0.12, 0], [0.08, 0, 0], [0.1, 0.12, 0], [0.05, 0.27, 0], [-0.05, 0.36, 0]], 0.03, tint(WOOD, 1.6));
     b.box(0.08, -0.05, 0, 0.042, 0.1, 0.042, primary);
-    path(b, [[-0.05, -0.36, 0], [-0.17, 0, 0], [-0.05, 0.36, 0]], 0.009, LINEN);
-    b.beam([-0.19, 0, 0], [0.24, 0, 0], 0.014, tint(WOOD, 2));
-    b.beam([0.23, 0, 0], [0.3, 0, 0], 0.028, IRON);
-    b.box(-0.16, -0.025, 0, 0.07, 0.05, 0.01, primary);
+    bowstring(b, [-0.05, 0.36], -0.17);
+    b.on(H.ARROW, () => {
+      b.beam([-0.17, 0, 0], [0.24, 0, 0], 0.014, tint(WOOD, 2));
+      b.beam([0.23, 0, 0], [0.3, 0, 0], 0.028, IRON);
+      b.box(-0.15, -0.025, 0, 0.07, 0.05, 0.01, primary);
+    });
   },
   crossbow(b: Builder, { primary, metal }: Colors): void {
     b.beam([-0.2, -0.03, 0], [0.24, 0.03, 0], 0.05, tint(WOOD, 1.4));
@@ -1231,7 +1240,7 @@ export const WEAPONS = {
   },
   sabre(b: Builder, { metal }: Colors): void {
     grip(b, GOLD);
-    path(b, [[0, 0.03, 0], [0.06, 0.2, 0], [0.16, 0.36, 0], [0.29, 0.46, 0]], 0.034, tint(metal, 1.5));
+    b.blade([[0, 0.03, 0], [0.06, 0.2, 0], [0.16, 0.36, 0], [0.29, 0.46, 0]], 0.032, tint(metal, 1.5));
   },
   /** Machado, usado para derrubar, construir e minerar. */
   tool(b: Builder, { metal }: Colors): void {

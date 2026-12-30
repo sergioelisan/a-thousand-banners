@@ -8,6 +8,7 @@ use crate::TICKS_PER_SECOND;
 use crate::ai::{AiDifficulty, decideAiCommands};
 use crate::combat::{Stance, 
     CombatEvent, buildingCounterMultiplierPct, canCaptureCities, computeDamage, counterMultiplierPct,
+    Reaction, ReactionKind, TOWER_PACE_PCT, paced, reactionTo, unitPacePct,
 };
 use crate::command::{BuildingId, CityId, Command, PlayerId, SiteId, UnitId};
 use crate::crowd::Crowd;
@@ -27,6 +28,7 @@ use crate::pathfinding::{
 };
 use crate::roads::Road;
 use crate::sites::{Boon, Site, TOWN_VISION, TRADING_POST};
+use crate::war::{canFight, isSoldier};
 use crate::streets::Street;
 use crate::territory::{City, FogState, FogTrail, TerritoryMap, updateFog};
 use crate::trade::TradeRoute;
@@ -128,6 +130,9 @@ pub struct Unit {
     /// De onde saiu para lutar por conta própria; na defesa, é para lá que volta. Qualquer ordem o apaga.
     #[serde(default)]
     pub post: Option<Vec2Fx>,
+    /// O que fez no último ataque que sofreu.
+    #[serde(default)]
+    pub reaction: Option<Reaction>,
     /// General a cujo grupo a unidade pertence.
     #[serde(default)]
     pub commander: Option<UnitId>,
@@ -154,9 +159,24 @@ impl Unit {
         self.stance == Stance::Defend && matches!(self.order, UnitOrder::Move { target } if self.post == Some(target))
     }
 
-    /// Até onde, em volta do posto, procura sozinha o que atacar. Parada, só o que a arma alcança.
+    /// Até onde, em volta do posto, procura sozinha o que atacar: no ataque, tudo o que enxerga; na defesa, o que chega
+    /// perto; parada, só o que a arma alcança.
     fn aggroRadius(&self) -> Fx {
-        if self.stance == Stance::Hold { self.range } else { Fx::from_num(AGGRO_RADIUS).max(self.range) }
+        match self.stance {
+            Stance::Attack => Fx::from_num(AGGRO_RADIUS.max(self.visionTiles as i32)).max(self.range),
+            Stance::Defend => Fx::from_num(AGGRO_RADIUS).max(self.range),
+            Stance::Hold => self.range,
+        }
+    }
+
+    /// Persegue ou ataca uma unidade que ela mesma escolheu.
+    fn isHunting(&self) -> bool {
+        self.post.is_some() && matches!(self.order, UnitOrder::AttackUnit(_))
+    }
+
+    /// Sabe aparar golpes e se esquivar: as tropas a pé e a cavalo.
+    fn isAgile(&self) -> bool {
+        canCaptureCities(self.class) && self.domain == MovementDomain::Land
     }
 
     /// Sem ordem de ninguém a cumprir.
@@ -190,15 +210,16 @@ const EMPIRE_REACH_PCT: u32 = 125;
 const OUTSIDE_CITY_PCT: i32 = 100 - 15;
 const OUTSIDE_EMPIRE_PCT: i32 = 100 - 33;
 
-/// Até onde, em tiles, uma unidade militar parada procura sozinha o que atacar, se o seu alcance não for maior.
+/// Até onde, em tiles, uma unidade militar parada procura sozinha o que atacar, se o seu alcance não for maior. No
+/// modo de ataque vale a visão dela, menos contra as cidades independentes.
 const AGGRO_RADIUS: i32 = 7;
-/// Quanto, em tiles, o alvo de quem está na defesa pode fugir além desse raio antes de ela desistir e voltar.
+/// Quanto, em tiles, o alvo que a unidade escolheu pode fugir além do raio dela antes de ela desistir.
 const DEFEND_LEASH: i32 = 3;
 /// Folga do golpe, em centésimos de tile, além do alcance da arma, contra unidades e contra construções.
 const UNIT_REACH: i32 = 25;
 const BUILDING_REACH: i32 = 45;
-/// Quanto ela aceita andar, em tiles, para chegar a uma construção: não dá a volta num rio por causa de uma.
-const RAID_WALK: i32 = 2 * AGGRO_RADIUS;
+/// Quanto ela aceita andar para chegar a um alvo, em raios: não dá a volta num rio por causa de um.
+const RAID_WALK: i32 = 2;
 /// Velocidade dos barcos das tropas, igual para todas, em centésimos de tile por segundo.
 const BOAT_SPEED: i32 = 240;
 /// Quanto da velocidade sobra a quem atravessa um rio a pé, em %.
@@ -1584,6 +1605,9 @@ impl SimWorld {
             if unit.stance != Stance::Attack {
                 (unit.stance, unit.post).hash(&mut hasher);
             }
+            if let Some(reaction) = unit.reaction.filter(|r| r.left > 0) {
+                reaction.hash(&mut hasher);
+            }
             if let Some(general) = unit.commander {
                 general.hash(&mut hasher);
             }
@@ -2860,6 +2884,7 @@ impl SimWorld {
                 self.walkOut(i);
                 continue;
             }
+            self.sidestep(i);
 
             let moveGoal = self.computeMoveGoal(i);
             let Some((goalPos, stopDist)) = moveGoal else { continue };
@@ -3173,25 +3198,88 @@ impl SimWorld {
         }
     }
 
-    /// Inimigo mais próximo dentro do raio da unidade, contado do posto dela. Na defesa, só vale o que
-    /// alcança sem uma grande volta: ela não sai atrás de quem está na outra margem de um rio.
+    /// O passo de quem se esquiva ou apara um golpe, além do que ela já anda. Não vira o corpo.
+    fn sidestep(&mut self, i: usize) {
+        let u = &self.units[i];
+        let Some(mut reaction) = u.reaction.filter(|r| r.left > 0) else { return };
+        let next = self.map.clampPoint(u.pos + reaction.step);
+        let (tx, ty) = self.posToTile(next);
+        let isOpen = u.domain == MovementDomain::Land
+            && !self.isAfloat(u)
+            && isDomainTilePassable(&self.map, &self.blockedTiles, u.domain, tx, ty);
+        reaction.left -= 1;
+        if !isOpen {
+            (reaction.left, reaction.returns) = (0, false);
+        } else if reaction.left == 0 && reaction.returns {
+            let back = Vec2Fx::ZERO - reaction.step;
+            reaction = Reaction { returns: false, ..Reaction::stepping(reaction.kind, reaction.tick, Vec2Fx::ZERO, false) };
+            reaction.step = back;
+        }
+        let u = &mut self.units[i];
+        if isOpen {
+            u.pos = next;
+        }
+        u.reaction = Some(reaction);
+    }
+
+    /// Como `target` reage a um ataque e o dano que sofre.
+    fn receive(&self, crowd: &Crowd, target: &Unit, attacker: u64, from: Vec2Fx, isRanged: bool, damage: i32, pacePct: i32) -> (UnitId, i32, Reaction) {
+        let rooted = target.stance == Stance::Hold;
+        let (kind, side) = reactionTo(self.tick, attacker, u64::from(target.id.0), isRanged, target.isAgile(), rooted);
+        let away = (target.pos - from).normalizeOrZero();
+        let marching = matches!(target.order, UnitOrder::Move { .. });
+        let reaction = match kind {
+            ReactionKind::Dodge => {
+                // Para o lado mais livre.
+                let sides = [Vec2Fx::new(away.y, Fx::ZERO - away.x), Vec2Fx::new(Fx::ZERO - away.y, away.x)];
+                let room = fxFromHundredths(50);
+                let crowded = |toward: Vec2Fx| {
+                    let spot = target.pos + toward * room;
+                    crowd.near(spot, room).filter(|&i| {
+                        let gap = self.units[i].pos - spot;
+                        self.units[i].id != target.id && gap.x.abs() < room && gap.y.abs() < room
+                    }).count()
+                };
+                let first = (side % 2) as usize;
+                let toward = if crowded(sides[1 - first]) < crowded(sides[first]) { sides[1 - first] } else { sides[first] };
+                // Quem está parada volta ao lugar: sob fogo, não vai sendo empurrada para longe dele.
+                Reaction::stepping(kind, self.tick, toward, target.order == UnitOrder::Idle)
+            }
+            ReactionKind::Block if !rooted && !marching => Reaction::stepping(kind, self.tick, away, target.order == UnitOrder::Idle),
+            _ => Reaction::still(kind, self.tick),
+        };
+        (target.id, paced(damage, pacePct, kind), reaction)
+    }
+
+    /// O inimigo que a unidade ataca sozinha, dentro do raio dela contado do posto: o soldado mais próximo e, sem
+    /// soldados, quem mais houver. De longe, e na defesa sempre, só vale o que alcança sem uma grande volta: ela não
+    /// sai atrás de quem está na outra margem de um rio.
     fn nearestEnemyUnit(&mut self, unitIndex: usize, crowd: &Crowd) -> Option<UnitId> {
         let u = &self.units[unitIndex];
         let radius = u.aggroRadius() + if u.stance == Stance::Hold { fxFromHundredths(UNIT_REACH) } else { Fx::ZERO };
         let center = if u.stance == Stance::Defend { u.post.unwrap_or(u.pos) } else { u.pos };
+        let close = Fx::from_num(AGGRO_RADIUS).max(u.range);
         let near = crowd
             .near(center, radius)
             .map(|i| &self.units[i])
             // A guarda das cidades independentes deixa passar quem não é de guerra.
             .filter(|o| u.owner != PlayerId::NATIVE || !o.class.isCivilian())
             .filter(|o| (center.x - o.pos.x).abs() <= radius && (center.y - o.pos.y).abs() <= radius)
-            .filter(|o| o.owner != u.owner && o.hp > 0 && center.distanceSquared(o.pos) <= radius * radius)
-            .map(|o| (u.pos.distanceSquared(o.pos), o.id, o.pos));
-        if u.stance != Stance::Defend || u.domain == MovementDomain::Air {
-            return near.min_by_key(|&(distance, id, _)| (distance, id)).map(|(_, id, _)| id);
+            .filter(|o| o.owner != u.owner && o.hp > 0)
+            .filter(|o| {
+                let reach = if o.owner == PlayerId::NATIVE { radius.min(close) } else { radius };
+                center.distanceSquared(o.pos) <= reach * reach
+            })
+            // Um navio não segura na praia quem não o alcança.
+            .filter(|o| u.stance != Stance::Attack || canFight(u, o) || u.pos.distance(o.pos) <= u.range)
+            .map(|o| (!isSoldier(o), u.pos.distanceSquared(o.pos), o.id, o.pos));
+        if u.stance == Stance::Hold || u.domain == MovementDomain::Air {
+            return near.min_by_key(|&(civil, distance, id, _)| (civil, distance, id)).map(|(_, _, id, _)| id);
         }
-        let mut near: Vec<(Fx, UnitId, Vec2Fx)> = near.collect();
-        near.sort_by_key(|&(distance, id, _)| (distance, id));
+        // No ataque, o que já está perto não pede caminho.
+        let sure = if u.stance == Stance::Attack { close } else { u.range };
+        let mut near: Vec<(bool, Fx, UnitId, Vec2Fx)> = near.collect();
+        near.sort_by_key(|&(civil, distance, id, _)| (civil, distance, id));
         let from = self.posToTile(u.pos);
         let ground = Ground {
             version: self.buildingVersion,
@@ -3202,9 +3290,18 @@ impl SimWorld {
         };
         // Procurar caminho custa mais: as unidades se revezam e só olham os primeiros.
         let looks = (self.tick + u64::from(u.id.0)) % 4 == 0;
-        for (distance, id, pos) in near.into_iter().take(4) {
+        let walk = RAID_WALK * u.aggroRadius().to_num::<i32>();
+        let mut tries = 4;
+        for (_, distance, id, pos) in near {
+            if distance <= sure * sure {
+                return Some(id);
+            }
+            if !looks || tries == 0 {
+                continue;
+            }
+            tries -= 1;
             let inPlace = |(x, y): (u32, u32)| Vec2Fx::tileCenter(x, y).distance(pos) <= u.range;
-            if distance <= u.range * u.range || (looks && self.flowCache.reachesWithin(ground, from, RAID_WALK, inPlace)) {
+            if self.flowCache.reachesWithin(ground, from, walk, inPlace) {
                 return Some(id);
             }
         }
@@ -3220,6 +3317,9 @@ impl SimWorld {
             // Ela mesma também não vai longe, nem para dar a volta num obstáculo.
             (Stance::Defend, UnitOrder::AttackUnit(id)) => {
                 u.pos.distance(post) > leash || self.unit(*id).is_some_and(|t| t.pos.distance(post) > leash)
+            }
+            (Stance::Attack, UnitOrder::AttackUnit(id)) => {
+                self.unit(*id).is_some_and(|t| t.pos.distance(u.pos) > leash)
             }
             (Stance::Hold, UnitOrder::AttackUnit(id)) => {
                 self.unit(*id).is_some_and(|t| t.pos.distance(u.pos) > u.range + fxFromHundredths(UNIT_REACH))
@@ -3256,12 +3356,25 @@ impl SimWorld {
         u.pace = 0;
     }
 
-    /// Construção que uma unidade sem ordens ataca: primeiro a cidade sem vida que ela pode conquistar,
-    /// depois o que atira nela e, por fim, a mais próxima. Só vale o que alcança sem uma grande volta.
+    /// A ordem em que uma unidade sem ordens ataca as construções: primeiro a cidade sem vida, que ela pode conquistar,
+    /// depois as torres e os castelos, os centros das cidades, que também atiram, e por fim as outras.
+    fn raidRank(&self, b: &Building) -> u8 {
+        let armed = b.isActive() && self.data.building(&b.kind).is_some_and(|d| d.attack > 0);
+        match (b.hp <= 0, armed, b.cityId.is_some()) {
+            (true, ..) => 0,
+            (_, true, false) => 1,
+            (_, true, true) => 2,
+            _ => 3,
+        }
+    }
+
+    /// Construção que uma unidade sem ordens ataca: a mais importante e, entre iguais, a mais próxima. Só vale o que
+    /// alcança sem uma grande volta.
     fn nearestEnemyBuilding(&mut self, unitIndex: usize) -> Option<BuildingId> {
         let u = &self.units[unitIndex];
         let hold = u.stance == Stance::Hold;
         let radius = u.aggroRadius() + if hold { fxFromHundredths(BUILDING_REACH) } else { Fx::ZERO };
+        let close = Fx::from_num(AGGRO_RADIUS).max(u.range);
         let center = if u.stance == Stance::Defend { u.post.unwrap_or(u.pos) } else { u.pos };
         let mut targets: Vec<(u8, Fx, BuildingId)> = self
             .buildings
@@ -3270,13 +3383,10 @@ impl SimWorld {
             .filter(|b| {
                 // Quase todas estão longe: descarta-as antes da conta cara.
                 let (at, reach) = (b.centerPos(), radius + Fx::from_num(b.footprint));
-                (at.x - center.x).abs() <= reach && (at.y - center.y).abs() <= reach && b.edgeDistance(center) <= radius
+                (at.x - center.x).abs() <= reach && (at.y - center.y).abs() <= reach
+                    && b.edgeDistance(center) <= if b.owner == PlayerId::NATIVE { radius.min(close) } else { radius }
             })
-            .map(|b| {
-                let armed = b.isActive() && self.data.building(&b.kind).is_some_and(|d| d.attack > 0);
-                let rank = if b.hp <= 0 { 0 } else if armed { 1 } else { 2 };
-                (rank, b.edgeDistance(u.pos), b.id)
-            })
+            .map(|b| (self.raidRank(b), b.edgeDistance(u.pos), b.id))
             .collect();
         targets.sort();
         let from = self.posToTile(u.pos);
@@ -3287,6 +3397,7 @@ impl SimWorld {
             domain: u.domain,
             avoidRivalsOf: None,
         };
+        let walk = RAID_WALK * u.aggroRadius().to_num::<i32>();
         for (_, distance, id) in targets {
             let Ok(index) = self.buildings.binary_search_by_key(&id, |b| b.id) else { continue };
             let b = &self.buildings[index];
@@ -3296,7 +3407,7 @@ impl SimWorld {
             if hold
                 || u.domain == MovementDomain::Air
                 || (b.hp > 0 && distance <= u.range)
-                || self.flowCache.reachesWithin(ground, from, RAID_WALK, |(x, y)| inPlace(Vec2Fx::tileCenter(x, y)))
+                || self.flowCache.reachesWithin(ground, from, walk, |(x, y)| inPlace(Vec2Fx::tileCenter(x, y)))
             {
                 return Some(id);
             }
@@ -3345,6 +3456,28 @@ impl SimWorld {
                     continue;
                 }
             }
+            // No ataque, larga quem foge ou um civil por quem chegou mais perto, e uma construção qualquer pela torre que
+            // apareceu.
+            let u = &self.units[i];
+            if u.stance == Stance::Attack && (self.tick + u64::from(u.id.0)) % 8 == 0 {
+                match u.order {
+                    UnitOrder::AttackUnit(id) if u.isHunting() => {
+                        let settled = self.unit(id).is_some_and(|t| isSoldier(t) && t.pos.distance(u.pos) <= u.range + fxFromHundredths(UNIT_REACH));
+                        if let Some(better) = (!settled).then(|| self.nearestEnemyUnit(i, &crowd)).flatten() {
+                            self.units[i].order = UnitOrder::AttackUnit(better);
+                        }
+                    }
+                    UnitOrder::AttackBuilding(id) if u.isRaiding() => {
+                        let rank = self.building(id).map_or(0, |b| self.raidRank(b));
+                        if let Some(better) = (rank > 1).then(|| self.nearestEnemyBuilding(i)).flatten() {
+                            if self.building(better).is_some_and(|b| self.raidRank(b) < rank) {
+                                self.units[i].order = UnitOrder::AttackBuilding(better);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
             // Com tarefas na fila ou explorando, segue adiante em vez de parar para lutar.
             let u = &self.units[i];
             let returning = u.isReturning();
@@ -3370,7 +3503,7 @@ impl SimWorld {
         }
 
         // 2. Ataques de unidades.
-        let mut unitDmg: Vec<(UnitId, i32)> = Vec::new();
+        let mut unitDmg: Vec<(UnitId, i32, Reaction)> = Vec::new();
         let mut bldDmg: Vec<(BuildingId, i32)> = Vec::new();
 
         for i in 0..self.units.len() {
@@ -3391,7 +3524,10 @@ impl SimWorld {
                         {
                             let mult = counterMultiplierPct(attacker.class, tClass);
                             let dmg = computeDamage(attacker.attack, mult, tArmor);
-                            unitDmg.push((tid, dmg));
+                            let isRanged = attacker.range > Fx::from_num(2);
+                            if let Some(t) = self.unit(tid) {
+                                unitDmg.push(self.receive(&crowd, t, u64::from(attacker.id.0), attacker.pos, isRanged, dmg, unitPacePct(isRanged && attacker.isAgile())));
+                            }
                             self.units[i].attackCooldown = attacker.attackCooldownMax;
                             self.units[i].facing = (tPos - attacker.pos).normalizeOrZero();
                             self.combatEvents.push(CombatEvent {
@@ -3400,7 +3536,7 @@ impl SimWorld {
                                 victim: Some(victim),
                                 from: attacker.pos,
                                 to: tPos,
-                                isRanged: attacker.range > Fx::from_num(2),
+                                isRanged,
                                 isSiege: attacker.class == UnitClass::Siege,
                             });
                         }
@@ -3467,7 +3603,11 @@ impl SimWorld {
             }
             if let Some((_, tid, tPos, tArmor, victim)) = best {
                 let dmg = computeDamage(def.attack, 100, tArmor);
-                unitDmg.push((tid, dmg));
+                if let Some(t) = self.unit(tid) {
+                    // Os ids das construções e os das unidades se repetem.
+                    let shooter = u64::from(self.buildings[bi].id.0) | 1 << 32;
+                    unitDmg.push(self.receive(&crowd, t, shooter, bCenter, true, dmg, TOWER_PACE_PCT));
+                }
                 self.buildings[bi].attackCooldown = def.attackCooldownTicks;
                 self.combatEvents.push(CombatEvent {
                     tick: self.tick,
@@ -3482,9 +3622,12 @@ impl SimWorld {
         }
 
         // Aplica danos às unidades e remove mortas.
-        for (uid, dmg) in unitDmg {
+        for (uid, dmg, reaction) in unitDmg {
             if let Some(u) = self.unitMut(uid) {
                 u.hp -= dmg;
+                if u.reaction.is_none_or(|r| r.yieldsTo(reaction.kind, reaction.tick)) {
+                    u.reaction = Some(reaction);
+                }
             }
         }
         self.units.retain(|u| u.hp > 0);
@@ -3964,6 +4107,7 @@ impl SimWorld {
             stance: Stance::Attack,
             post: None,
             commander: None,
+            reaction: None,
             officer: None,
             name,
             route: None,
@@ -4965,7 +5109,7 @@ mod tests {
         let u = world.unit(id).unwrap();
         assert_eq!((u.pos, u.post, &u.order), (post, None, &UnitOrder::Idle), "volta e descansa");
 
-        // Quem foge não o arrasta para longe; no ataque, sim.
+        // Quem foge não o arrasta para longe; no ataque, vai atrás até perdê-lo de vista.
         for stance in [Stance::Defend, Stance::Attack] {
             let (mut world, id, post) = guard("infantry", stance);
             let bait = world.spawnUnitInternal(foe, "cavalry", Vec2Fx::tileCenter(53, 48));
@@ -4986,7 +5130,8 @@ mod tests {
                 assert!(farthest <= Fx::from_num(AGGRO_RADIUS + DEFEND_LEASH + 1), "foi até {farthest}");
                 assert_eq!(world.unit(id).unwrap().pos, post);
             } else {
-                assert!(farthest > Fx::from_num(15), "só foi até {farthest}");
+                assert!(farthest > Fx::from_num(AGGRO_RADIUS + DEFEND_LEASH + 2), "só foi até {farthest}");
+                assert!(!world.unit(id).unwrap().isHunting(), "ainda o persegue");
             }
         }
 
@@ -4998,6 +5143,111 @@ mod tests {
         }
         assert!(world.building(farm).is_none());
         assert_eq!(world.unit(id).unwrap().pos, post);
+    }
+
+    /// No ataque, sem ordens: os soldados que enxerga, os civis, a torre, o centro da cidade e, por fim, o resto.
+    #[test]
+    fn attackersPickTheirTargetsByImportance() {
+        let foe = PlayerId(1);
+        let (mut world, id, post) = guard("infantry", Stance::Attack);
+        let farm = world.spawnCompletedBuilding(foe, "farm", (50, 47), None).unwrap();
+        let run = |world: &mut SimWorld, ticks: u32| (0..ticks).for_each(|_| world.step(&[]));
+        run(&mut world, 12);
+        assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackBuilding(farm));
+        // A torre que aparece passa na frente da fazenda já atacada, e uma unidade na frente das duas.
+        let tower = world.spawnCompletedBuilding(foe, "tower", (43, 47), None).unwrap();
+        run(&mut world, 12);
+        assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackBuilding(tower));
+        let citizen = world.spawnUnitInternal(foe, "citizen", Vec2Fx::tileCenter(48, 52));
+        run(&mut world, 12);
+        assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackUnit(citizen));
+        let soldier = world.spawnUnitInternal(foe, "infantry", Vec2Fx::tileCenter(46, 45));
+        run(&mut world, 12);
+        assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackUnit(soldier));
+        run(&mut world, 6000);
+        assert!(world.unit(soldier).is_none() && world.unit(citizen).is_none());
+        assert!(world.building(tower).is_none() && world.building(farm).is_none(), "não deixa nada de pé");
+
+        // O objetivo dado pelo jogador vale mais do que tudo o que está à vista.
+        let farm = world.spawnCompletedBuilding(foe, "farm", (50, 47), None).unwrap();
+        let mut soldier = world.spawnUnitInternal(foe, "infantry", post);
+        world.unitMut(soldier).unwrap().hp = 100_000;
+        world.step(&[Command::AttackBuilding { owner: PlayerId(0), units: vec![id], target: farm }]);
+        while world.building(farm).is_some() {
+            assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackBuilding(farm));
+            run(&mut world, 1);
+        }
+        run(&mut world, 12);
+        assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackUnit(soldier), "cumprida a ordem, volta a lutar sozinho");
+
+        // Enxerga mais longe no ataque do que na defesa.
+        for (stance, sees) in [(Stance::Attack, true), (Stance::Defend, false)] {
+            let (mut world, id, post) = guard("infantry", stance);
+            soldier = world.spawnUnitInternal(foe, "infantry", post + Vec2Fx::fromInts(8, 0));
+            world.step(&[Command::SetStance { owner: foe, units: vec![soldier], stance: Stance::Hold }]);
+            run(&mut world, 8);
+            assert_eq!(world.unit(id).unwrap().order == UnitOrder::AttackUnit(soldier), sees, "{stance:?}");
+        }
+    }
+
+    /// Sob flechas, as tropas dão passos curtos e ficam por perto; paradas, só aparam; e o que está em volta as segura.
+    #[test]
+    fn troopsSidestepArrowsAndStayAround() {
+        let foe = PlayerId(1);
+        for (stance, walled) in [(Stance::Attack, false), (Stance::Hold, false), (Stance::Attack, true)] {
+            let (mut world, id, post) = guard("infantry", stance);
+            for y in (0..96).filter(|_| walled) {
+                world.map.setTile(47, y, TerrainType::Water);
+                world.map.setTile(49, y, TerrainType::Water);
+            }
+            world.buildingVersion += 1;
+            let archer = world.spawnUnitInternal(foe, "archer", post + Vec2Fx::fromInts(0, 5));
+            let (mut dodges, mut blocks, mut farthest) = (0, 0, Fx::ZERO);
+            for _ in 0..3000 {
+                // Mantém o soldado sem lutar, para medir só a esquiva.
+                world.unitMut(id).unwrap().order = UnitOrder::Idle;
+                world.unitMut(id).unwrap().attackCooldown = 99;
+                world.unitMut(archer).unwrap().hp = 1000;
+                world.step(&[]);
+                let u = world.unit(id).unwrap();
+                match u.reaction.filter(|r| r.tick + 1 == world.tick).map(|r| r.kind) {
+                    Some(ReactionKind::Dodge) => dodges += 1,
+                    Some(ReactionKind::Block) => blocks += 1,
+                    _ => {}
+                }
+                assert!(isDomainTilePassable(&world.map, &world.blockedTiles, u.domain, world.posToTile(u.pos).0, world.posToTile(u.pos).1));
+                if stance == Stance::Hold {
+                    assert_eq!(u.pos, post);
+                }
+                world.unitMut(id).unwrap().post = Some(post);
+                farthest = farthest.max(world.unit(id).unwrap().pos.distance(post));
+            }
+            if stance == Stance::Hold {
+                assert!(dodges == 0 && blocks > 20, "{dodges} {blocks}");
+            } else {
+                assert!(dodges > 10 && blocks == 0, "{dodges} {blocks}");
+            }
+            assert!(farthest <= Fx::from_num(4), "{stance:?} {walled}: foi até {farthest}");
+        }
+    }
+
+    /// Um save no meio da luta, com passos pela metade, continua igual.
+    #[test]
+    fn fightsSurviveSaves() {
+        let (mut world, _) = emptyFront();
+        for i in 0..24 {
+            let (owner, x) = if i % 2 == 0 { (PlayerId(0), 45) } else { (PlayerId(1), 50) };
+            world.spawnUnitInternal(owner, ["infantry", "archer", "cavalry"][i % 3], Vec2Fx::tileCenter(x, 40 + i as u32 / 2));
+        }
+        while !world.units.iter().any(|u| u.reaction.is_some_and(|r| r.left > 1)) {
+            world.step(&[]);
+        }
+        let mut copy = crate::save::deserializeWorld(&crate::save::serializeWorld(&world).unwrap(), GameData::loadDefault()).unwrap();
+        for _ in 0..600 {
+            assert_eq!(world.checksum(), copy.checksum());
+            world.step(&[]);
+            copy.step(&[]);
+        }
     }
 
     #[test]

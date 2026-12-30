@@ -4,14 +4,27 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
-## Próxima publicação
+## 29 de dezembro de 2026, 23h18
 
-Tema do menu, músicas das civilizações e tela de músicas
+Tropas articuladas, combates mais longos, tropas que lutam por conta própria e tela de músicas
 
+- As unidades das 27 civilizações foram refeitas: corpo articulado, rosto, mãos, capas que balançam e formas arredondadas no lugar dos blocos. Os animais de montaria e de carga também.
+- Todos têm movimentos próprios. A infantaria corre, os cavalos trotam e galopam, e quem está parado respira, olha em volta e ajeita a arma.
+- Cada arma luta do seu jeito: a lança estoca, a espada corta, o arqueiro busca a flecha e puxa a corda, o mosquete dá coice e solta fumaça. Quem morre cai e fica um instante no chão.
+- Trabalhadores trocam de ferramenta: machado para a lenha, picareta para o minério, martelo para construir e enxada para a lavoura.
+- Rodas giram, remos remam, velas enfunam, e as armas de cerco ganharam dois ajudantes que as empurram.
+- As lutas duram cerca do dobro: as unidades resistem mais aos golpes, com tempo para mandar reforços, recuar ou trocar de alvo. Derrubar construções e cidades leva o mesmo tempo de antes.
+- Tropas a pé e a cavalo se defendem: dão um passo de lado para escapar de flechas e tiros, ou aparam o golpe e sofrem metade do dano. No modo Parado, só aparam.
+- No modo Ataque, tropas sem ordens atacam tudo o que enxergam, e não só o que chega perto: primeiro as unidades inimigas, depois torres e castelos, centros de cidades e, por fim, as outras construções. Se aparece um alvo mais importante, trocam para ele.
+- O objetivo que você dá continua valendo mais: só depois de cumpri-lo as tropas voltam a escolher sozinhas.
 - O menu tem um tema próprio, Our Dawn, composto para o jogo. Ele também toca nos tempos de paz.
 - São mais 16 músicas novas. Egito, Pérsia, Árabes, China, Japão, Índia, Javaneses, Iroqueses, Inglaterra, Roma, Grécia e Cartago ganharam um tema, que abre a partida de quem joga com eles e volta de tempos em tempos.
 - As batalhas também têm músicas novas, agora em ordem sorteada, e Roma, Egito, Japão e Javaneses têm a sua. Perder uma batalha ganhou mais duas.
 - Opções ganhou a tela Músicas, com todas as músicas do jogo separadas pelo momento em que tocam. Escolha uma para ouvir, pause, avance ou pule para outra; ao terminar, vem a seguinte da lista. Ao sair da tela, volta a música do jogo.
+- O fundo do menu ganhou duas cenas: as bandeiras dos 27 povos tremulando na chuva e ao sol, cada uma com as cores e o símbolo do seu povo. O fundo agora segue sempre a mesma ordem: bandeiras na chuva, marcha, frota, batalha, bandeiras ao sol e cidade próspera.
+- As cenas de marcha, frota, batalha e cidade do menu foram regravadas com as unidades e os movimentos novos, mais de perto e mais nítidas.
+- Os ícones foram redesenhados: recursos, tropas, construções, pesquisas, leis e botões têm luz, sombra e textura, e continuam legíveis no tamanho pequeno.
+- No Mapa-múndi, as notícias do último turno agora saem num jornal do século XIX, O Arauto dos Impérios: manchete, gravura do setor, telegramas das outras frentes e um anúncio da época. Ele abre no fim de cada turno, e a última edição fica dobrada no painel, para reler.
 
 ## 29 de dezembro de 2026, 20h56
 

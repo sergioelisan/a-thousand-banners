@@ -152,12 +152,15 @@ pub fn snapshot(w: &SimWorld) -> Value {
             "hp": u.hp, "maxHp": u.maxHp, "attack": u.attack, "armor": u.armor,
             "lunging": u.attackCooldownMax > 0
                 && u.attackCooldown > u.attackCooldownMax.saturating_sub(5),
+            "cooldown": u.attackCooldown, "cooldownMax": u.attackCooldownMax,
             "afloat": w.isAfloat(u),
             "tier": u.eraTier,
             "order": if u.exploring { "Explorando" } else if u.isReturning() { "Voltando ao posto" } else if let UnitOrder::Settle(id) = u.order { settling(w, u, id) } else { orderLabel(&u.order) },
             "idle": u.order == UnitOrder::Idle && !u.exploring,
             "exploring": u.exploring,
             "stance": u.stance,
+            // O gesto do último ataque que sofreu, enquanto é recente.
+            "reaction": u.reaction.filter(|r| w.tick < r.tick + 20).map(|r| json!({ "kind": r.kind, "tick": r.tick })),
             "tasks": u.tasks.iter().map(|t| taskIcon(w, t)).collect::<Vec<_>>(),
             "waypoints": waypoints(u),
             "attrition": u.inEnemyTerritory && !u.supplied,

@@ -13,7 +13,7 @@ const RESOURCES: [ResourceKey, string][] = [
   ["food", "Alimento"], ["wood", "Madeira"], ["metal", "Ferro"], ["wealth", "Riqueza"], ["knowledge", "Conhecimento"],
 ];
 const STANCES = {
-  Attack: ["Ataque", "Atacam qualquer inimigo, unidade ou construção, que entre no raio delas, e o perseguem."],
+  Attack: ["Ataque", "Atacam sozinhas tudo o que enxergam, nesta ordem: unidades, torres e castelos, centros de cidades e as outras construções."],
   Defend: ["Defesa", "Atacam o que entrar no raio delas, sem se afastar muito, e voltam para a posição em que estavam."],
   Hold: ["Parado", "Não saem do lugar: só atacam o que alcançam dali."],
 } as const;

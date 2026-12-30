@@ -133,6 +133,7 @@ function onEscape(game: Game): boolean {
     if (game.menuPage === "main") return false;
     game.openPage(game.menuPage === "changelog" ? "about" : game.menuPage === "music" ? "options" : "main");
   } else if (game.mode === "lobby") game.cancelLobby();
+  else if (game.mode === "campaign" && game.newspaper) game.readNewspaper(false);
   else if (game.mode === "campaign") game.setMode("menu");
   else if (game.mode === "paused" && game.menuPage !== "main") game.openPage(game.menuPage === "music" ? "options" : "main");
   else if (game.mode === "paused") game.setMode("playing");

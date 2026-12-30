@@ -415,7 +415,7 @@ impl<'a> Front<'a> {
 }
 
 /// Se uma tropa consegue lutar com a outra: a pé, ninguém alcança um navio, a não ser com uma arma de longo alcance.
-fn canFight(u: &Unit, foe: &Unit) -> bool {
+pub(crate) fn canFight(u: &Unit, foe: &Unit) -> bool {
     u.domain == MovementDomain::Air || u.domain == foe.domain || u.range >= Fx::from_num(4) && u.pos.distance(foe.pos) <= u.range + Fx::from_num(3)
 }
 

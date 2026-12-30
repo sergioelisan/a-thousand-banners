@@ -1,17 +1,21 @@
 // Armas de cerco, navios e aeronaves, com a construção e os símbolos de cada civilização.
 
-import { QUARTER, type Builder } from "../architecture/builder";
-import { BRONZE, crown, DARK, GOLD, IRON, STRAW, wheel, WOOD } from "../architecture/kit";
+import { QUARTER } from "../architecture/builder";
+import { BRONZE, crown, DARK, GOLD, IRON, STRAW, wheel as fixedWheel, WOOD } from "../architecture/kit";
 import { tint, v3, type Rgb } from "../lowpoly";
 import { HAIR, LEATHER, LINEN, polygon, RED, STEEL } from "./gear";
 import { CRESTS, type Crest } from "./emblems";
-import { horse } from "./mounts";
+import type { Figure as Builder } from "./figure";
+import { horse, moving } from "./mounts";
 import type { Army } from "./nations";
 
 type Player = { primary: Rgb; accent: Rgb };
 const TIMBER = tint(WOOD, 1.5);
 const ROCK: Rgb = [0.3, 0.28, 0.25];
 const CLAY: Rgb = [0.6, 0.27, 0.13];
+/** Roda que gira conforme o caminho andado. */
+const wheel = (b: Builder, x: number, y: number, z: number, r: number, color: Rgb) =>
+  moving(b, "wheel", [x, y, 0], r, () => fixedWheel(b, x, y, z, r, color));
 const hasCrest = (prow: Army["prow"]): prow is Crest => prow in CRESTS;
 
 function chassis(b: Builder, length: number, width: number, r = 0.15): void {
@@ -55,7 +59,14 @@ export function emblem(b: Builder, prow: Army["prow"], x: number, y: number, z: 
   });
 }
 
-export function siege(b: Builder, army: Army, age: number, player: Player): void {
+/** Arma de cerco; `crew` põe quem a empurra e dispara, atrás dela. */
+export function siege(b: Builder, army: Army, age: number, player: Player, crew: (x: number, z: number) => void): void {
+  const [x, z] = [[-0.72, 0.17], [-0.68, 0.2], [-0.76, 0.22], [-0.42, 0.33]][age];
+  for (const s of [-1, 1]) crew(x, s * z);
+  engine(b, army, age, player);
+}
+
+function engine(b: Builder, army: Army, age: number, player: Player): void {
   const { primary, accent } = player;
   switch (age) {
     case 0: return ram(b, army, player);
@@ -65,12 +76,17 @@ export function siege(b: Builder, army: Army, age: number, player: Player): void
       b.box(0.02, 0.34, 0, 1.0, 0.07, 0.13, TIMBER);
       b.box(0.02, 0.405, 0, 1.0, 0.02, 0.045, DARK);
       for (const s of [-1, 1]) b.beam([-0.3, 0.2, s * 0.2], [0.1, 0.37, s * 0.05], 0.05, tint(WOOD, 1.2));
+      const bolt = moving(b, "string", [0, 0, 0], 0.42, () => b.box(-0.24, 0.42, 0, 0.05, 0.05, 0.07, IRON));
+      moving(b, "load", [0, 0, 0], 1.3, () => {
+        b.beam([-0.2, 0.44, 0], [0.58, 0.44, 0], 0.03, tint(WOOD, 2));
+        b.beam([0.57, 0.44, 0], [0.7, 0.44, 0], 0.055, IRON);
+      });
       const bows = army.prow === "dragon" ? [0.42, 0.26, 0.02] : [0.3];
       for (const x of bows) {
         for (const s of [-1, 1]) {
           b.beam([x, 0.44, s * 0.05], [x - 0.06, 0.44, s * 0.3], 0.052, tint(WOOD, 1.8));
           b.beam([x - 0.06, 0.44, s * 0.3], [x - 0.2, 0.44, s * 0.48], 0.036, tint(WOOD, 1.8));
-          b.beam([x - 0.2, 0.44, s * 0.48], [-0.24, 0.44, 0], 0.012, LINEN);
+          b.tube([{ at: [x - 0.2, 0.44, s * 0.48], r: 0.007 }, { at: [-0.24, 0.44, 0], r: 0.007, skin: bolt }], LINEN, 3);
           if (bows.length === 1) {
             b.cylinder(x, 0.28, s * 0.14, 0.055, 0.3, BRONZE, 8);
             for (const y of [0.26, 0.56]) b.cylinder(x, y, s * 0.14, 0.07, 0.035, GOLD, 8);
@@ -83,8 +99,6 @@ export function siege(b: Builder, army: Army, age: number, player: Player): void
         b.box(0.402, 0.66, s * 0.24, 0.036, 0.03, 0.21, accent);
         emblem(b, army.prow, 0.416, 0.48, s * 0.24, 0.15, accent);
       }
-      b.beam([-0.2, 0.44, 0], [0.58, 0.44, 0], 0.03, tint(WOOD, 2));
-      b.beam([0.57, 0.44, 0], [0.7, 0.44, 0], 0.055, IRON);
       for (const s of [-1, 1]) b.beam([-0.46, 0.38, 0], [-0.46, 0.38 + s * 0.12, s * 0.12], 0.028, WOOD);
       b.beam([-0.46, 0.38, -0.13], [-0.46, 0.38, 0.13], 0.06, IRON);
       return;
@@ -98,10 +112,11 @@ export function siege(b: Builder, army: Army, age: number, player: Player): void
         b.beam([-0.16, 0.5, s * 0.21], [0.24, 0.5, s * 0.21], 0.045, tint(WOOD, 1.15));
       }
       b.beam([0.04, 0.92, -0.22], [0.04, 0.92, 0.22], 0.06, IRON);
+      moving(b, "throw", [0.04, 0.92, 0], 1.75, () => {
       b.beam([0.36, 0.72, 0], [-0.68, 1.26, 0], 0.065, tint(WOOD, 1.9));
       for (const t of [0.1, 0.45, 0.75]) b.beam([0.36 - 1.04 * t, 0.72 + 0.54 * t, 0], [0.32 - 1.04 * t, 0.74 + 0.54 * t, 0], 0.08, accent);
       b.beam([-0.67, 1.25, 0], [-0.54, 0.72, 0], 0.014, LINEN);
-      b.addFacetedCrown(v3(-0.54, 0.67, 0), 0.075, 0.07, 0, ROCK);
+      moving(b, "load", [0, 0, 0], 1.3, () => b.addFacetedCrown(v3(-0.54, 0.67, 0), 0.075, 0.07, 0, ROCK));
       if (army.prow === "dragon") {
         for (let i = 0; i < 5; i++) b.beam([0.35, 0.72, 0], [0.42 + (i % 2) * 0.08, 0.26, (i - 2) * 0.08], 0.016, i % 2 ? LINEN : RED);
       } else {
@@ -110,12 +125,14 @@ export function siege(b: Builder, army: Army, age: number, player: Player): void
         emblem(b, army.prow, 0.492, 0.545, 0, 0.13, accent);
         b.box(0.36, 0.665, 0, 0.2, 0.03, 0.19, ROCK);
       }
+      });
       for (const s of [-1, 1]) b.slab(s > 0 ? [[0, 0], [0.24, 0.05], [0, 0.14]] : [[0, 0], [0, 0.14], [-0.24, 0.05]], 0.04, 0.98, 0, 0.018, primary);
       b.beam([0.04, 0.92, 0], [0.04, 1.14, 0], 0.028, WOOD);
       return;
     }
     default: {
       // Canhão de campanha com a boca trabalhada
+      moving(b, "recoil", [0, 0, 0], 0.16, () => {
       for (const s of [-1, 1]) {
         wheel(b, 0.05, 0.24, s * 0.27, 0.24, tint(WOOD, 1.2));
         b.beam([0.12, 0.34, s * 0.1], [-0.62, 0.07, s * 0.06], 0.08, primary);
@@ -138,6 +155,7 @@ export function siege(b: Builder, army: Army, age: number, player: Player): void
       else for (const x of [-0.05, 0.22]) b.beam([x, 0.55, 0], [x + 0.09, 0.57, 0], 0.04, GOLD);
       b.box(-0.42, 0.2, 0, 0.16, 0.1, 0.2, tint(WOOD, 1.4));
       for (const [x, z] of [[-0.45, -0.04], [-0.38, 0.04]]) b.addFacetedCrown(v3(x, 0.33, z), 0.05, 0.045, 0, IRON);
+      });
     }
   }
 }
@@ -146,6 +164,7 @@ function ram(b: Builder, army: Army, { primary, accent }: Player): void {
   chassis(b, 1.0, 0.56);
   for (const x of [-0.42, 0, 0.42]) for (const s of [-1, 1]) b.beam([x, 0.22, s * 0.26], [x, 0.6, s * 0.24], 0.055, TIMBER);
   // Tronco suspenso com a cabeça de bronze
+  moving(b, "ram", [0, 0.66, 0], 0.2, () => {
   b.loftX([[-0.5, 0.37, 0.07, 0.07], [0.5, 0.37, 0.075, 0.075]], (_, k) => tint(TIMBER, k % 2 ? 0.8 : 1.1), 8);
   for (const x of [-0.3, 0.3]) for (const s of [-1, 1]) b.beam([x, 0.4, s * 0.05], [x, 0.66, s * 0.1], 0.016, LINEN);
   b.loftX([[0.48, 0.37, 0.09, 0.09], [0.62, 0.37, 0.095, 0.085], [0.72, 0.35, 0.055, 0.05]], BRONZE, 8);
@@ -153,6 +172,7 @@ function ram(b: Builder, army: Army, { primary, accent }: Player): void {
     b.beam([0.58, 0.44, s * 0.05], [0.5, 0.5, s * 0.13], 0.045, GOLD);
     b.beam([0.5, 0.5, s * 0.13], [0.58, 0.4, s * 0.15], 0.036, GOLD);
   }
+  });
   // Mantelete lateral de couro
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box(-0.4 + i * 0.2, 0.42, s * 0.285, 0.19, 0.2, 0.022, i % 2 ? primary : tint(LEATHER, 1.8));
   switch (army.prow) {
@@ -289,12 +309,20 @@ function hull(b: Builder, { length, beam, depth, bow, stern, bluff }: HullShape,
   return at;
 }
 
+/** Flâmula no alto do mastro, ondulada pelo vento. */
+const pennant = (b: Builder, x: number, y: number, length: number, color: Rgb) => moving(b, "flag", [x, y, 0], 0.5, () =>
+  b.cloth(6, 1, (t, k) => [x - t * length, y + 0.05 + k * 0.05 * (1 - t), 0.03 * Math.sin(t * 9) * t], (row) => tint(color, row % 2 ? 0.85 : 1.1)), x * 4);
+
 function mast(b: Builder, x: number, y: number, h: number): void {
   b.cylinder(x, y, 0, 0.034, h, tint(WOOD, 1.3), 7, 0.022);
 }
 
 /** Vela enfunada: quadrada, latina ou de junco com varas. */
-function sail(b: Builder, kind: Army["sail"], x: number, y: number, w: number, h: number, army: Army, { primary, accent }: Player): void {
+function sail(b: Builder, kind: Army["sail"], x: number, y: number, w: number, h: number, army: Army, player: Player): void {
+  moving(b, "sail", [x, y, 0], 0.2, () => canvas(b, kind, x, y, w, h, army, player), x * 5 + y);
+}
+
+function canvas(b: Builder, kind: Army["sail"], x: number, y: number, w: number, h: number, army: Army, { primary, accent }: Player): void {
   const cloth = LINEN;
   if (kind === "lateen") {
     // Verga inclinada e pano triangular, ao longo do navio
@@ -332,7 +360,7 @@ function sail(b: Builder, kind: Army["sail"], x: number, y: number, w: number, h
   b.beam([x + 0.03, y + h, -w * 0.54], [x + 0.03, y + h, w * 0.54], 0.036, WOOD);
   if (kind === "square") {
     emblem(b, army.prow, x + 0.218, y + h * 0.52, 0, w * 0.24, army.prow === "eye" ? primary : accent);
-    for (const s of [-1, 1]) b.beam([x, y + h + 0.12, 0], [x - 0.34, y - 0.25, s * w * 0.32], 0.011, DARK);
+    for (const s of [-1, 1]) b.beam([x, y + h + 0.12, 0], [x - 0.34, y - 0.25, s * w * 0.32], 0.013, DARK);
   }
 }
 
@@ -398,13 +426,15 @@ export function ship(b: Builder, army: Army, warship: boolean, age: number, play
     // Galera: esporão, ordens de remos e uma vela
     if (!junk && army.prow !== "lotus") for (const i of [0, 1, 2]) b.beam([nose - 0.12, 0.02 + i * 0.035, 0], [nose + 0.2 - i * 0.05, 0.02 + i * 0.035, 0], 0.045, tint(BRONZE, i % 2 ? 0.8 : 1.15));
     const [banks, count] = army.prow === "tanit" ? [3, 8] : army.prow === "eye" ? [3, 9] : army.prow === "ram" ? [2, 8] : army.prow === "lion" ? [2, 7] : [1, 7];
-    for (let bank = 0; bank < banks; bank++) for (let i = 0; i < count; i++) for (const s of [-1, 1]) {
-      const x = -0.42 + (i * 0.86) / count + bank * 0.03;
-      const y = 0.19 - bank * 0.05;
-      const reach = at(x).half + 0.24 - bank * 0.045;
-      b.beam([x + 0.03, y, s * at(x).half * 0.92], [x - 0.05, -0.02, s * reach], 0.017, tint(WOOD, 1.9));
-      b.box(x - 0.058, -0.035, s * (reach + 0.02), 0.024, 0.03, 0.07, accent);
-    }
+    for (const s of [-1, 1]) moving(b, "oar", [0, 0.16, s * 0.17], s, () => {
+      for (let bank = 0; bank < banks; bank++) for (let i = 0; i < count; i++) {
+        const x = -0.42 + (i * 0.86) / count + bank * 0.03;
+        const y = 0.19 - bank * 0.05;
+        const reach = at(x).half + 0.24 - bank * 0.045;
+        b.beam([x + 0.03, y, s * at(x).half * 0.92], [x - 0.05, -0.02, s * reach], 0.02, tint(WOOD, 1.9));
+        b.box(x - 0.058, -0.035, s * (reach + 0.02), 0.024, 0.03, 0.08, accent);
+      }
+    });
     // Escudos na amurada
     if (army.prow !== "lotus" && !junk) {
       for (let i = 0; i < 8; i++) for (const s of [-1, 1]) {
@@ -420,7 +450,7 @@ export function ship(b: Builder, army: Army, warship: boolean, age: number, play
     if (army.prow === "lotus") sail(b, "square", 0.06, 0.5, 0.92, 0.52, army, player);
     else if (army.sail === "lateen" && age >= 2) sail(b, "lateen", 0.06, 0.42, 0.9, 0.7, army, player);
     else sail(b, junk ? "battened" : "square", 0.06, 0.44, junk ? 0.6 : 0.78, tall * 0.62, army, player);
-    b.slab([[0, 0], [0, 0.09], [-0.22, 0.045]], 0.06, 0.18 + tall - 0.02, 0.008, 0.016, primary);
+    pennant(b, 0.06, 0.16 + tall, 0.24, primary);
     // Abrigo de popa
     const cabin = -nose * 0.66;
     const deck = at(cabin).y;
@@ -476,7 +506,7 @@ export function ship(b: Builder, army: Army, warship: boolean, age: number, play
       sail(b, "square", x, 0.5, w, h * 0.42, army, player);
       sail(b, "square", x, 0.54 + h * 0.42, w * 0.7, h * 0.24, army, player);
     } else sail(b, army.sail, x, 0.52, w, h * 0.72, army, player);
-    b.slab([[0, 0], [0, 0.1], [-0.26, 0.05]], x, 0.31 + h, 0.008, 0.016, i % 2 ? accent : primary);
+    pennant(b, x, 0.31 + h, 0.28, i % 2 ? accent : primary);
   }
 }
 
@@ -488,7 +518,7 @@ export function aircraft(b: Builder, army: Army, age: number, player: Player): v
     b.loftX([[-0.72, 0.27, 0.035, 0.03], [-0.4, 0.25, 0.085, 0.075], [0.1, 0.22, 0.13, 0.12], [0.42, 0.21, 0.13, 0.13], [0.5, 0.21, 0.11, 0.11]], (row, k) => (row === 1 ? accent : tint(primary, k % 2 ? 0.88 : 1.1)), 10);
     b.loftX([[0.49, 0.21, 0.125, 0.125], [0.6, 0.21, 0.12, 0.12]], (_, k) => tint(IRON, k % 2 ? 0.6 : 1.3), 12);
     b.loftX([[0.6, 0.21, 0.045, 0.045], [0.69, 0.21, 0.015, 0.015]], GOLD, 8);
-    b.beam([0.64, -0.06, -0.05], [0.64, 0.48, 0.05], 0.045, tint(WOOD, 1.6));
+    moving(b, "propeller", [0, 0.21, 0], 1, () => b.tube([{ at: [0.64, -0.07, -0.03], r: [0.012, 0.02] }, { at: [0.64, 0.21, 0], r: 0.02 }, { at: [0.64, 0.49, 0.03], r: [0.012, 0.02] }], tint(WOOD, 1.6), 5));
     const wing = (x: number, y: number, span: number, chord: number) => {
       for (let i = 0; i < 9; i++) {
         const z = ((i - 4) / 9) * span;
@@ -551,7 +581,7 @@ export function aircraft(b: Builder, army: Army, age: number, player: Player): v
   for (const x of [-0.16, 0.04]) b.box(x, 0.25, 0, 0.09, 0.1, 0.11, x > 0 ? primary : accent);
   for (const x of [-0.16, 0.04]) b.addFacetedCrown(v3(x, 0.39, 0), 0.05, 0.05, 0, [0.5, 0.28, 0.16]);
   b.beam([-0.36, 0.17, 0], [-0.46, 0.17, 0], 0.036, IRON);
-  b.beam([-0.45, 0.0, -0.05], [-0.45, 0.34, 0.05], 0.04, tint(WOOD, 1.8));
+  moving(b, "propeller", [0, 0.17, 0], 0.7, () => b.tube([{ at: [-0.45, -0.01, -0.03], r: [0.01, 0.02] }, { at: [-0.45, 0.17, 0], r: 0.016 }, { at: [-0.45, 0.35, 0.03], r: [0.01, 0.02] }], tint(WOOD, 1.8), 5));
   for (const x of [-0.12, 0.04, 0.18]) b.addFacetedCrown(v3(x, 0.02, 0), 0.05, 0.06, 0, IRON);
 }
 

@@ -66,6 +66,8 @@
   .campaign .chart, .campaign aside { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   /* O mapa não encolhe além do que o dedo acerta: rola dentro da moldura. */
   .campaign svg { width: max(100%, 1080px); }
+  .reading-desk { padding: calc(6px + var(--top)) calc(6px + var(--right)) calc(6px + var(--bottom)) calc(6px + var(--left)); gap: 6px; }
+  .newspaper { -webkit-overflow-scrolling: touch; }
   .campaign aside button { min-height: 44px; }
   /* Em pé, o mapa fica em cima e as ordens embaixo. */
   @media (orientation: portrait) {

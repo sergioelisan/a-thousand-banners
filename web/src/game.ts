@@ -156,6 +156,8 @@ export class Game {
   campaign: Campaign | null = null;
   /** Setor escolhido no mapa-múndi. */
   sector: string | null = null;
+  /** Se o jornal com as notícias do último turno está aberto sobre o mapa-múndi. */
+  newspaper = false;
   /** Dificuldade e setores da vitória da próxima campanha. */
   conquest = { ai: "Normal" as Difficulty, goal: 18 };
   lesson: LessonRun | null = null;
@@ -1534,6 +1536,7 @@ export class Game {
     const seed = Math.floor(Math.random() * 2 ** 32);
     this.sim.call("campaignNew", { nation: this.data.nations[this.setup.player].id, ai, goal, seed });
     this.sector = null;
+    this.newspaper = false;
     this.refreshCampaign();
     this.setMode("campaign");
   }
@@ -1549,6 +1552,13 @@ export class Game {
 
   chooseSector(id: string | null): void {
     this.sector = id;
+    this.uiVersion++;
+  }
+
+  readNewspaper(open: boolean): void {
+    this.newspaper = open;
+    // Um aviso ainda na tela ficaria por cima dele.
+    if (open) this.toast.seconds = 0;
     this.uiVersion++;
   }
 
@@ -1589,15 +1599,18 @@ export class Game {
     this.turnEnded("Você passou a vez.");
   }
 
-  /** Um passo da campanha terminou: mostra o que mudou no mapa e o guarda. */
+  /** Um passo da campanha terminou: guarda-o e abre o jornal, que só sai com o turno completo. */
   private turnEnded(text: string): void {
     const before = this.campaign?.winner ?? null;
     this.sector = null;
     this.refreshCampaign();
+    this.newspaper = !this.campaign!.threat;
     void this.saveCampaign();
     const { winner = null, nation, threat } = this.campaign!;
     if (winner !== before && winner === nation) this.playSound("victory");
-    this.showToast(threat ? `${text} ${this.sectorName(threat.sector)} está sob ataque!` : text);
+    // Com o turno completo, o que houve está no jornal.
+    if (threat) this.showToast(`${text} ${this.sectorName(threat.sector)} está sob ataque!`);
+    else this.toast.seconds = 0;
   }
 
   /** Encerra a partida da campanha e volta ao mapa-múndi; sem a vitória, conta como derrota. */

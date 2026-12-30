@@ -12,6 +12,8 @@ import { install } from "./install";
 import { LESSON_GROUPS } from "./lessons";
 import logo from "./logo.png";
 import { version } from "../package.json";
+import bannersRain from "./menu-banners-rain.webm";
+import bannersSun from "./menu-banners-sun.webm";
 import battle from "./menu-battle.webm";
 import city from "./menu-city.webm";
 import fleet from "./menu-fleet.webm";
@@ -40,8 +42,8 @@ const CHART_POINTS = 256;
 const RANDOM = -1;
 const UNKNOWN_COLOR: ByteRgb = [112, 102, 90];
 
-/** Cenas gravadas no próprio jogo, já desfocadas no arquivo: um filtro em tempo real pesaria na placa de vídeo. */
-const SCENES = [battle, city, march, fleet];
+/** As cenas na ordem em que passam, sempre a partir da primeira: as bandeiras dos povos e as gravadas no próprio jogo. */
+const SCENES = [bannersRain, march, fleet, battle, bannersSun, city];
 /** Segundos da passagem de uma cena a outra, como em `.backdrop video` no CSS. */
 const BLEND = 1.2;
 /** Nos últimos segundos, cada arquivo já se funde com o próprio começo, para poder repetir sem corte. */
@@ -56,8 +58,7 @@ function createBackdrop() {
   const root = h("div.backdrop", {}, screen(), screen());
   root.ariaHidden = "true";
   let [current, spare] = root.querySelectorAll("video");
-  // Cada abertura do jogo começa por uma cena, para não ser sempre a mesma que se vê.
-  let scene = Math.floor(Math.random() * SCENES.length);
+  let scene = 0;
   let shown = false;
   let loading = false;
   let ready = false;

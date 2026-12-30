@@ -134,6 +134,10 @@ export interface Unit {
   name: string | null;
   x: number; y: number; px: number; py: number; fx: number; fy: number;
   hp: number; maxHp: number; attack: number; armor: number; lunging: boolean; tier: number;
+  /** Ticks até poder golpear de novo, e quantos eram no golpe. */
+  cooldown: number; cooldownMax: number;
+  /** Como ela reagiu ao último golpe, e em que tick. */
+  reaction?: { kind: "Block" | "Dodge" | "Hit"; tick: number } | null;
   /** Tropa de terra embarcada, atravessando o mar. */
   afloat: boolean;
   order: string; idle: boolean; exploring: boolean; stance: Stance; tasks: string[]; waypoints: Tile[]; attrition: boolean; supplied: boolean;

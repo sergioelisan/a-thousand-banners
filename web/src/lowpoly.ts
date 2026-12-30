@@ -23,9 +23,9 @@ export const lowPolyMaterial = (roughness: number) =>
 
 /** Malhas low-poly com sombreamento facetado (normal por triângulo) e cor por vértice. */
 export class LowPoly {
-  private positions: number[] = [];
-  private normals: number[] = [];
-  private colors: number[] = [];
+  protected positions: number[] = [];
+  protected normals: number[] = [];
+  protected colors: number[] = [];
 
   protected get vertexCount(): number {
     return this.positions.length / 3;

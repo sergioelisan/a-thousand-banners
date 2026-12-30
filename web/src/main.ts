@@ -192,7 +192,7 @@ function mount(game: Game): () => void {
     terrain.update();
     buildings.update();
     sites.update();
-    units.update(dt, now / 1000);
+    units.update(dt, now / 1000, view.camera);
     waypoints.update();
     aimSun();
     audio.update();
