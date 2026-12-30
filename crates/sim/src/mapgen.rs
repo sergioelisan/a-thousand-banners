@@ -32,6 +32,9 @@ pub enum MapKind {
     Colonial,
     /// O globo terrestre da Grande partida (ver `globe.rs`), fora das listas de Nova Partida.
     World,
+    /// O pedaço da Terra que junta dois setores do Mapa-múndi, também fora delas. A semente do plano diz quais são
+    /// (ver `globe::Front`).
+    Sector,
 }
 
 impl MapKind {
@@ -71,7 +74,7 @@ impl MapKind {
             Self::Tundra => "Tundra",
             Self::Tropical => "Floresta Tropical",
             Self::Colonial => "Colonial",
-            Self::World => "Mapa-múndi",
+            Self::World | Self::Sector => "Mapa-múndi",
         }
     }
 
@@ -91,6 +94,7 @@ impl MapKind {
             Self::Tropical => "Mata fechada e rios por toda parte. As tropas atravessam os rios a pé, mas devagar.",
             Self::Colonial => "Dois continentes e um mar no meio. Os impérios dividem o menor; o maior tem cidades independentes e recursos exclusivos de sobra. Com um Estaleiro, as tropas chegam lá.",
             Self::World => "Os continentes da Terra, com cada povo perto de onde viveu e terras sem dono do outro lado do oceano.",
+            Self::Sector => "O terreno do lugar: as costas, serras, rios e climas de um pedaço da Terra.",
         }
     }
 }

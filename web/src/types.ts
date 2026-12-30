@@ -11,7 +11,9 @@ export type Difficulty = "Passive" | "Easy" | "Normal" | "Hard";
 export type MapKind = "Plains" | "Rivers" | "Passes" | "Coast" | "InlandSea" | "Highlands"
   | "GreatPlain" | "Continent" | "Archipelago" | "Desert" | "Tundra" | "Tropical" | "Colonial"
   /** O globo da Grande partida, com os tamanhos próprios dele. */
-  | "World";
+  | "World"
+  /** O pedaço da Terra que junta dois setores do Mapa-múndi; a semente diz quais são. */
+  | "Sector";
 export type Climate = "Temperate" | "Desert" | "Snow" | "Tropical";
 /** Quanto de algo o mapa tem. */
 export type Level = "Low" | "Normal" | "High";
@@ -230,7 +232,10 @@ export interface Sector {
   id: string; name: string; owner: string | null; people: string | null; leader: string | null;
   /** A civilização que começou ali. */
   home: string | null;
-  invadable: boolean; bonus: string; map: string; neighbors: string[];
+  invadable: boolean;
+  /** Os setores do jogador de onde ele pode atacá-lo; o primeiro é o de costume. */
+  origins: string[];
+  bonus: string; map: string; neighbors: string[];
 }
 /** Um ataque do último turno. `fell`: o defensor perdeu o último setor. */
 export interface CampaignEvent { attacker: string; sector: string; defender: string | null; won: boolean; fell: boolean }
@@ -240,7 +245,7 @@ export interface Campaign {
   goal: number; winner: string | null; lost: boolean;
   /** A partida em andamento e o ataque que espera a resposta do jogador, com a chance de a guarnição resistir. */
   battle: { attacker: string; sector: string } | null;
-  threat: { attacker: string; sector: string; holds: number } | null;
+  threat: { attacker: string; sector: string; from?: string | null; holds: number } | null;
   events: CampaignEvent[];
   bonuses: { resources: Resources; infantry: number; cavalry: number; citizens: number };
   sectors: Sector[];

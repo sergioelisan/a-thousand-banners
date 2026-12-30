@@ -11,18 +11,23 @@ const TAU = Math.PI * 2;
 export const CLIMATE_CODE: Record<Climate, number> = { Temperate: 0, Desert: 1, Snow: 2, Tropical: 3 };
 
 const CLIMATES = Object.keys(CLIMATE_CODE) as Climate[];
-/** Quadrados da grade de climas do globo em cada direção, como `COLUMNS` e `ROWS` em `globe.rs`. */
-const [COLUMNS, ROWS] = [1024, 512];
+/** Quadrados da grade de climas em cada direção: ela tem a forma do mapa, com o próprio passo (`Globe`, em `globe.rs`). */
+function gridSize(climates: Uint8Array, { width, height }: Pick<GameMap, "width" | "height">): [columns: number, rows: number] {
+  // Uma prévia reduzida perde um ponto ou outro de cada lado: vale a proporção inteira.
+  const rows = Math.sqrt(climates.length / Math.round(width / height));
+  return [climates.length / rows, rows];
+}
 
-/** O clima de um lugar; só no globo ele muda de uma região para outra. */
+/** O clima de um lugar; só no globo e nas partidas do Mapa-múndi ele muda de uma região para outra. */
 export function climateAt({ climates, climate, width, height }: Pick<GameMap, "climates" | "climate" | "width" | "height">, x: number, y: number): Climate {
   if (!climates) return climate;
-  return CLIMATES[climates[Math.floor((y * ROWS) / height) * COLUMNS + Math.floor((x * COLUMNS) / width)]] ?? climate;
+  const [columns, rows] = gridSize(climates, { width, height });
+  return CLIMATES[climates[Math.floor((y * rows) / height) * columns + Math.floor((x * columns) / width)]] ?? climate;
 }
 
 /** Quanto cada lugar tem de deserto, neve e trópico, nos canais de uma textura; um pixel só nos mapas de um clima. */
-export function climateTexture({ climates, climate }: Pick<GameMap, "climates" | "climate">): THREE.DataTexture {
-  const [w, h] = climates ? [COLUMNS, ROWS] : [1, 1];
+export function climateTexture({ climates, climate, width, height }: Pick<GameMap, "climates" | "climate" | "width" | "height">): THREE.DataTexture {
+  const [w, h] = climates ? gridSize(climates, { width, height }) : [1, 1];
   const codes = climates ?? [CLIMATE_CODE[climate]];
   const pixels = new Uint8Array(w * h * 4);
   const [line, sums] = [new Float32Array(w * h), new Float32Array(w * h)];

@@ -3,6 +3,7 @@
 
 import { h, type button } from "./dom";
 import type { Game } from "./game";
+import { ofSector } from "./gazette";
 import { hint } from "./touch";
 import { createNewspaper } from "./newspaper";
 import type { ByteRgb, Campaign, Sector } from "./types";
@@ -106,6 +107,9 @@ export function createWorldMap(game: Game, act: Act) {
     return frame;
   }
 
+  /** "da Gália", para o setor de onde sai um ataque. */
+  const originOf = (c: Campaign, id: string) => ofSector(c.sectors.find((s) => s.id === id) ?? { id, name: id });
+
   /** O setor escolhido e o que se pode fazer com ele. */
   function details(c: Campaign, s: Sector): HTMLElement {
     const mine = s.owner === c.nation;
@@ -118,7 +122,8 @@ export function createWorldMap(game: Game, act: Act) {
         h("dd", {}, s.owner ? (mine ? "Seu império" : nameOf(s.owner)) : `${s.people}, sob ${s.leader}`),
         h("dt", {}, "Terreno"), h("dd", {}, s.map),
         h("dt", {}, mine ? "Rende" : "Renderia"), h("dd", {}, s.bonus)),
-      s.invadable ? act("Invadir", () => game.invade(s.id), { primary: true }) : reason && h("p.note", {}, reason),
+      ...s.origins.map((from) => act(`Invadir a partir ${originOf(c, from)}`, () => game.invade(s.id, from), { primary: true })),
+      s.invadable ? h("p.note", {}, "O campo de batalha junta os dois setores. Você começa no seu.") : reason && h("p.note", {}, reason),
       act("Voltar à lista", () => game.chooseSector(null)),
     );
   }
@@ -137,11 +142,11 @@ export function createWorldMap(game: Game, act: Act) {
     );
   }
 
-  function threat(c: Campaign, { attacker, sector, holds }: NonNullable<Campaign["threat"]>): HTMLElement {
+  function threat(c: Campaign, { attacker, sector, from, holds }: NonNullable<Campaign["threat"]>): HTMLElement {
     const name = c.sectors.find((s) => s.id === sector)?.name;
     return h("section.threat", {},
       h("h2", {}, "Seu território está sob ataque!"),
-      h("p", {}, "Setor: ", h("strong", {}, name ?? sector), ". Invasor: ", h("strong", {}, nameOf(attacker)), "."),
+      h("p", {}, "Setor: ", h("strong", {}, name ?? sector), ". Invasor: ", h("strong", {}, nameOf(attacker)), ...(from ? [", a partir ", h("strong", {}, originOf(c, from))] : []), "."),
       act("Defender em batalha", () => game.defend(), { primary: true, note: "Vença a partida para manter o setor" }),
       act("Deixar com a guarnição", () => game.trustGarrison(), { note: `${holds}% de chance de resistir` }),
     );

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::ai::AiDifficulty;
 use crate::data::{GameData, ResourceBundle};
-use crate::mapgen::MapKind;
 use crate::world::Fnv1a;
 
 /// O que um setor dá ao dono dele no começo de cada partida da campanha.
@@ -52,7 +51,8 @@ pub struct People {
 pub struct Sector {
     pub id: String,
     pub name: String,
-    pub map: MapKind,
+    /// O terreno das partidas nele, para o jogador ler.
+    pub terrain: String,
     pub bonus: SectorBonus,
     /// Cada par de vizinhos só aparece em um dos dois.
     pub neighbors: Vec<String>,
@@ -83,6 +83,14 @@ impl WorldMap {
     }
 }
 
+impl WorldMap {
+    /// Todos os pares de vizinhos, uma vez cada.
+    pub fn pairs(&self) -> Vec<(&str, &str)> {
+        let ids = || self.sectors.iter().map(|s| s.id.as_str()).enumerate();
+        ids().flat_map(|(i, a)| ids().skip(i + 1).map(move |(_, b)| (a, b))).filter(|(a, b)| self.areNeighbors(a, b)).collect()
+    }
+}
+
 /// O que os setores de uma civilização somam no começo de uma partida.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CampaignBonuses {
@@ -97,6 +105,9 @@ pub struct CampaignBonuses {
 pub struct Invasion {
     pub attacker: String,
     pub sector: String,
+    /// De que setor do invasor o ataque sai. Falta nas campanhas salvas até dez/2026.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// O que aconteceu num ataque do último turno.
@@ -196,12 +207,36 @@ impl CampaignState {
             && self.reaches(data, &self.playerNation, sector)
     }
 
-    /// Começa a invasão de um setor vizinho.
-    pub fn invade(&mut self, data: &GameData, sector: &str) -> Result<(), String> {
+    /// De quais setores uma civilização pode atacar outro: primeiro a terra de origem dela.
+    pub fn origins<'a>(&self, data: &'a GameData, nation: &str, sector: &str) -> Vec<&'a str> {
+        let near = data.world.sectors.iter().filter(|s| self.owner(&s.id) == Some(nation) && data.world.areNeighbors(&s.id, sector));
+        let mut near: Vec<_> = near.map(|s| (s.home.as_deref() != Some(nation), s.id.as_str())).collect();
+        near.sort_by_key(|(abroad, _)| *abroad);
+        near.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Os dois setores da partida em andamento: o de onde sai o ataque e o atacado.
+    pub fn battlefield(&self, data: &GameData) -> Option<(String, String)> {
+        let battle = self.battle.as_ref()?;
+        let known = battle.from.clone().filter(|from| data.world.areNeighbors(from, &battle.sector));
+        // Numa campanha antiga o setor de onde sai o ataque não foi guardado.
+        let from = known.or_else(|| self.origins(data, &battle.attacker, &battle.sector).first().map(|s| s.to_string()));
+        let from = from.or_else(|| data.world.sectors.iter().find(|s| data.world.areNeighbors(&s.id, &battle.sector)).map(|s| s.id.clone()))?;
+        Some((from, battle.sector.clone()))
+    }
+
+    /// Começa a invasão de um setor vizinho, a partir de `from` ou do primeiro que o alcança.
+    pub fn invade(&mut self, data: &GameData, sector: &str, from: Option<&str>) -> Result<(), String> {
         if !self.canInvade(data, sector) {
             return Err("setor fora de alcance".into());
         }
-        self.battle = Some(Invasion { attacker: self.playerNation.clone(), sector: sector.into() });
+        let origins = self.origins(data, &self.playerNation, sector);
+        let from = match from {
+            Some(from) if !origins.contains(&from) => return Err("o ataque nao pode sair desse setor".into()),
+            Some(from) => Some(from),
+            None => origins.first().copied(),
+        };
+        self.battle = Some(Invasion { attacker: self.playerNation.clone(), sector: sector.into(), from: from.map(String::from) });
         Ok(())
     }
 
@@ -306,7 +341,7 @@ impl CampaignState {
         (value ^ (value >> 33)) % sides
     }
 
-    fn resolve(&mut self, Invasion { attacker, sector }: Invasion, won: bool) {
+    fn resolve(&mut self, Invasion { attacker, sector, .. }: Invasion, won: bool) {
         let defender = self.owner(&sector).map(String::from);
         if won {
             self.owners.insert(sector.clone(), attacker.clone());
@@ -353,7 +388,8 @@ impl CampaignState {
                 chosen
             });
             let Some(&(sector, _)) = sector else { continue };
-            let invasion = Invasion { attacker: nation.clone(), sector: sector.into() };
+            let from = self.origins(data, &nation, sector).first().map(|s| s.to_string());
+            let invasion = Invasion { attacker: nation.clone(), sector: sector.into(), from };
             if self.owner(sector) == Some(&self.playerNation) {
                 self.threat = Some(invasion);
                 continue;
@@ -417,7 +453,7 @@ mod tests {
         for nation in &data.nations {
             let mut camp = CampaignState::new(&data, &nation.id, AiDifficulty::Hard, 24, 1).unwrap();
             for s in data.world.sectors.iter().filter(|s| s.people.is_some()) {
-                camp.battle = Some(Invasion { attacker: nation.id.clone(), sector: s.id.clone() });
+                camp.battle = Some(Invasion { attacker: nation.id.clone(), sector: s.id.clone(), from: None });
                 let (base, people) = camp.opponent(&data).unwrap();
                 assert!(base != nation.id && data.nation(&base).is_some(), "{}: {base}", s.id);
                 assert_eq!(people.as_ref(), Some(&s.id));
@@ -437,8 +473,8 @@ mod tests {
         let (data, mut camp) = campaign("roma", 1);
         assert!(camp.canInvade(&data, "galia") && camp.canInvade(&data, "magrebe"));
         assert!(!camp.canInvade(&data, "italia") && !camp.canInvade(&data, "china"));
-        assert!(camp.invade(&data, "china").is_err());
-        camp.invade(&data, "galia").unwrap();
+        assert!(camp.invade(&data, "china", None).is_err());
+        camp.invade(&data, "galia", None).unwrap();
         assert_eq!(camp.finishBattle(&data, true), Some(("galia".into(), true)));
         assert_eq!((camp.owner("galia"), camp.count("roma")), (Some("roma"), 2));
         assert_eq!(camp.events[0], CampaignEvent {
@@ -448,7 +484,7 @@ mod tests {
         assert!(camp.canInvade(&data, "iberia"));
         let bonuses = camp.bonuses(&data, "roma");
         assert_eq!((bonuses.resources.food, bonuses.resources.wealth), (60, 50));
-        camp.invade(&data, "germania").unwrap();
+        camp.invade(&data, "germania", None).unwrap();
         camp.finishBattle(&data, false);
         assert_ne!(camp.owner("germania"), Some("roma"));
     }
@@ -482,7 +518,7 @@ mod tests {
     #[test]
     fn losingTheLastSectorEndsTheCampaign() {
         let (data, mut camp) = campaign("roma", 3);
-        camp.threat = Some(Invasion { attacker: "grecia".into(), sector: "italia".into() });
+        camp.threat = Some(Invasion { attacker: "grecia".into(), sector: "italia".into(), from: None });
         camp.defend().unwrap();
         camp.finishBattle(&data, false);
         assert!(camp.isLost() && camp.events.last().unwrap().fell);
@@ -507,7 +543,7 @@ mod tests {
                         .filter(|s| camp.canInvade(&data, &s.id))
                         .min_by_key(|s| camp.roll(&s.id, 1000))
                         .unwrap();
-                    camp.invade(&data, &target.id).unwrap();
+                    camp.invade(&data, &target.id, None).unwrap();
                     // Perde uma a cada cinco.
                     let won = camp.roll(&"jogador", 5) > 0;
                     camp.finishBattle(&data, won);

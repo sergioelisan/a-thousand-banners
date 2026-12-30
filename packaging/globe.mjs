@@ -235,7 +235,7 @@ const out = `//! Gerado por \`packaging/globe.mjs\`: não edite aqui. O globo te
 pub(super) const WIDTH: i32 = ${WIDTH};
 pub(super) const HEIGHT: i32 = ${HEIGHT};
 
-type Point = (i32, i32);
+use super::Point;
 
 pub(super) const LAND: &[&[Point]] = &[
 ${outlines(LAND)}

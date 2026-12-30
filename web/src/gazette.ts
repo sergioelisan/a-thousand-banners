@@ -35,6 +35,9 @@ class Noun {
   verb(one: string, many: string) { return this.article.endsWith("s") ? many : one; }
 }
 
+/** O setor com "do", "da" ou "de" antes: "da Gália". */
+export const ofSector = ({ id, name }: Pick<Sector, "id" | "name">): string => new Noun(name, ARTICLES.sectors[id] ?? "").of;
+
 export interface Story {
   /** Chamada curta acima da manchete. */
   kicker: string;

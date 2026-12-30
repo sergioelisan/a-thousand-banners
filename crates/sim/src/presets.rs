@@ -2,7 +2,7 @@
 //! relevo miúdo. Os pré-definidos são sempre os mesmos em cada tamanho, sem depender da semente nem de quantos
 //! impérios jogam; os aleatórios com ilhas seguem o mesmo plano, sorteado pela semente.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::coasts::{self, Coast};
 use crate::globe::{self, Globe};
@@ -21,7 +21,7 @@ const TOWN_ROOM: i32 = 8;
 /// Os lugares das capitais numa partida de `players` impérios: os mais afastados entre os que o mapa tem.
 pub(crate) fn plannedSites(relief: &Relief, players: usize) -> Vec<(u32, u32)> {
     let seats: Vec<Spot> = Layout::seats(relief).iter().map(|s| s.at).collect();
-    if relief.kind == MapKind::World {
+    if relief.globe.is_some() {
         return seats.into_iter().map(|(x, y)| (x as u32, y as u32)).collect();
     }
     let players = players.clamp(1, seats.len());
@@ -42,7 +42,7 @@ pub(crate) fn plannedSites(relief: &Relief, players: usize) -> Vec<(u32, u32)> {
 impl MapKind {
     /// Se o mapa é pré-definido, e não sorteado pela semente.
     pub fn isPreset(self) -> bool {
-        self == Self::World || Self::PRESETS.contains(&self)
+        matches!(self, Self::World | Self::Sector) || Self::PRESETS.contains(&self)
     }
 
     pub fn climate(self) -> Climate {
@@ -56,7 +56,7 @@ impl MapKind {
 
     /// Mapas em que o mar separa terras: o gerador não abre estradas sobre ele.
     pub(crate) fn keepsSea(self) -> bool {
-        matches!(self, Self::Continent | Self::Archipelago | Self::Colonial | Self::World)
+        matches!(self, Self::Continent | Self::Archipelago | Self::Colonial | Self::World | Self::Sector)
     }
 
     /// A semente dos pré-definidos.
@@ -145,15 +145,26 @@ pub(crate) struct Relief {
     /// Capitais do Colonial, e quanto o golfo de cada uma avança terra adentro: perto delas a costa não se afasta do
     /// planejado.
     ports: Vec<(Spot, i32)>,
+    /// A Terra, no globo e nos setores do Mapa-múndi.
+    globe: Option<Arc<Globe>>,
 }
 
 const CELL: i32 = 32;
+/// Lado do mapa das partidas do Mapa-múndi.
+const SECTOR: i32 = globe::FRONT_SIDE as i32;
 const DEEP: i32 = 12;
 
 impl Relief {
     pub(crate) fn new(kind: MapKind, width: u32, height: u32, seed: u64, options: MapOptions) -> Self {
         let size = width.min(height) as i32;
-        let (seed, options) = if kind.isPreset() { (kind.presetSeed(), MapOptions::default()) } else { (seed, options) };
+        let globe = match kind {
+            MapKind::World => Some(Globe::get().clone()),
+            MapKind::Sector => Globe::front(seed),
+            _ => None,
+        };
+        // Cada par de setores tem o próprio relevo miúdo.
+        let sector = if kind == MapKind::Sector { seed } else { 0 };
+        let (seed, options) = if kind.isPreset() { (kind.presetSeed() + 101 * sector, MapOptions::default()) } else { (seed, options) };
         let islands = match kind {
             MapKind::Archipelago => knownArchipelago(size, seed, Level::Normal, 0),
             _ if kind.isPreset() => Vec::new(),
@@ -172,7 +183,7 @@ impl Relief {
             })
             .collect();
         let ports = if kind == MapKind::Colonial { (0..seatCount(size)).map(|i| port(size, seed, i)).collect() } else { Vec::new() };
-        Self { kind, size, width: width as i32, seed, options, islands, cells, ports }
+        Self { kind, size, width: width as i32, seed, options, islands, cells, ports, globe }
     }
 
     /// Se as ilhas têm contorno próprio.
@@ -248,17 +259,24 @@ impl Relief {
                 // Só a terra a oeste tem golfos: do outro lado do mar eles não chegam.
                 Some(if west > -size * hundredths(5) { coast.min(gulfs) } else { coast })
             }
-            MapKind::World => {
-                let plan = Globe::get().inland(at, self.size);
+            _ => {
+                let plan = self.globe.as_ref()?.inland(at, self.size);
+                // Nos setores, a praia que o mar cobre faria falta às terras estreitas.
+                let (scale, bays, beach) = if self.kind == MapKind::World { (15, 10, 0) } else { (9, 6, 2) };
+                let plan = plan + Fx::from_num(beach);
                 // O ruído recorta baías e pontas, mas não fecha os estreitos.
-                Some(if plan.abs() > Fx::from_num(6) { plan } else { plan + self.noise(at, 15, 4, 0xC0A6) * Fx::from_num(10) })
+                Some(if plan.abs() > Fx::from_num(6) { plan } else { plan + self.noise(at, scale, 4, 0xC0A6) * Fx::from_num(bays) })
             }
-            _ => None,
         }
     }
 
     /// Distância ao rio mais próximo, já descontada a largura dele: negativa dentro.
     fn river(&self, (x, y): (Fx, Fx)) -> Option<Fx> {
+        if let Some(globe) = self.globe.as_ref().filter(|_| self.kind == MapKind::Sector) {
+            // O curso traçado tem poucos pontos: o ruído lhe dá as curvas.
+            let bend = |salt: u64| self.noise((x, y), 14, 2, salt) * Fx::from_num(9);
+            return Some(globe.river((x + bend(0xA1), y + bend(0xB2)), self.size));
+        }
         if self.kind != MapKind::Tropical {
             return None;
         }
@@ -294,15 +312,23 @@ impl Relief {
                 let bank = ramp(self.river(at).unwrap_or(Fx::ONE), Fx::ZERO, Fx::from_num(5));
                 lerpFx(hundredths(335) / Fx::from_num(10), dry(44, 52), bank)
             }
-            MapKind::World => {
+            MapKind::World | MapKind::Sector => {
+                let Some(globe) = &self.globe else { return hundredths(DEEP) };
                 let inland = self.inland(at).unwrap_or(Fx::ZERO);
                 if inland < -Fx::ONE {
                     return hundredths(DEEP);
                 }
                 // A serra sobe até a rocha, com passos onde o ruído a rebaixa.
-                let ridge = (Globe::get().ridge(at, self.size) * hundredths(170)).min(Fx::ONE);
-                let rise = if ridge > Fx::ZERO { ridge * (hundredths(17) + self.noise(at, 26, 2, 0x5E44) * hundredths(38)) } else { Fx::ZERO };
-                lerpFx(hundredths(DEEP), dry(44, 50) + rise.max(Fx::ZERO), ramp(inland, -Fx::ONE, Fx::from_num(5)))
+                let ridge = (globe.ridge(at, self.size) * hundredths(170)).min(Fx::ONE);
+                let crest = if self.kind == MapKind::World { 17 } else { 23 };
+                let rise = if ridge > Fx::ZERO { ridge * (hundredths(crest) + self.noise(at, 26, 2, 0x5E44) * hundredths(38)) } else { Fx::ZERO };
+                let mut land = dry(44, 50) + rise.max(Fx::ZERO);
+                if self.kind == MapKind::Sector {
+                    land += globe.high(at, self.size);
+                    // Vale baixo em volta do rio, mesmo quando ele corta uma serra.
+                    land = lerpFx(hundredths(35), land, ramp(self.river(at).unwrap_or(Fx::ONE), Fx::ZERO, Fx::from_num(4)));
+                }
+                lerpFx(hundredths(DEEP), land, ramp(inland, -Fx::ONE, Fx::from_num(5)))
             }
             _ => {
                 let land = dry(44, 50);
@@ -574,17 +600,29 @@ fn harborSeat(island: &Island, taken: &[Spot], size: i32, seed: u64) -> Option<(
 }
 
 /// O melhor lugar para uma capital do globo perto de onde ela ficou de verdade, com o mar à frente se houver.
-fn worldSeat(relief: &Relief, home: Spot) -> Seat {
+fn worldSeat(relief: &Relief, home: Spot, seat: usize) -> Seat {
     const REACH: i32 = 8;
     const STEP: i32 = 3;
+    let sector = relief.kind == MapKind::Sector;
     let point = |v: i32| Fx::from_num(v);
     let inland = |at: (Fx, Fx)| relief.inland(at).unwrap_or(Fx::ZERO);
     let mut best: Option<(Fx, Seat)> = None;
+    // Onde só se chega ao rival pelo mar, o porto vale mais que a distância.
+    let harbor = point(if !sector { 8 } else if relief.globe.as_ref().is_some_and(|g| g.isApart()) { 14 } else { 4 });
     for (dx, dy) in (-REACH..=REACH).flat_map(|dy| (-REACH..=REACH).map(move |dx| (dx * STEP, dy * STEP))) {
         let spot = (home.0 + dx, home.1 + dy);
         let at = (point(spot.0), point(spot.1));
         let room = inland(at);
-        if room < point(10) || spot.0 < 40 || spot.1 < 30 {
+        let edge = if sector { (18, 18) } else { (40, 30) };
+        if room < point(10) || spot.0 < edge.0 || spot.1 < edge.1 || (sector && spot.0.max(spot.1) > relief.size - 18) {
+            continue;
+        }
+        // Nem sai do próprio setor.
+        if relief.globe.as_ref().is_some_and(|g| !g.isOwn(spot, relief.size, seat)) {
+            continue;
+        }
+        // A cidade não fica dentro do rio nem encostada nele.
+        if sector && relief.river(at).is_some_and(|bank| bank < point(11)) {
             continue;
         }
         for (ax, ay) in (0..16).map(coasts::direction) {
@@ -600,7 +638,8 @@ fn worldSeat(relief: &Relief, home: Spot) -> Seat {
                 if tightest < point(4) {
                     continue;
                 }
-                let score = tightest / point(3) + point(if sea { 8 } else { 0 }) - length(point(dx), point(dy)) / point(4);
+                let port = if sea { harbor } else { Fx::ZERO };
+                let score = tightest / point(3) + port - length(point(dx), point(dy)) / point(4);
                 if best.as_ref().is_none_or(|(known, _)| score > *known) {
                     let spots = kit.map(|(ahead, aside)| offset(ahead, aside)).map(|(x, y)| (x.round().to_num::<i32>(), y.round().to_num::<i32>()));
                     best = Some((score, Seat { at: spot, peak: spots[0], woods: spots[1..].to_vec(), harbor: sea.then_some((ax, ay)) }));
@@ -663,7 +702,8 @@ impl Layout {
             Seat { at, peak: offset(-10, 10), woods: vec![offset(-3, -11), offset(3, 11)], harbor: Some((dx, dy)) }
         };
         match kind {
-            MapKind::World => globe::homes(size).map(|(_, home)| worldSeat(relief, home)).collect(),
+            MapKind::Sector => relief.globe.iter().flat_map(|g| g.seats(size)).enumerate().map(|(i, home)| worldSeat(relief, home, i)).collect(),
+            MapKind::World => globe::homes(size).map(|(_, home)| worldSeat(relief, home, 0)).collect(),
             _ if !relief.islands.is_empty() => relief.islands[..count as usize]
                 .iter()
                 .map(|island| {
@@ -725,8 +765,8 @@ impl Layout {
         // Muito mais no Colonial, onde o continente maior existe para eles.
         let count = seatCount(size);
         let colonial = kind == MapKind::Colonial;
-        let towns = if colonial { count * 3 / 2 } else { count / 3 };
-        let resources = if kind == MapKind::World { 44 } else if colonial { count * 3 } else { count + 2 };
+        let towns = if colonial { count * 3 / 2 } else if kind == MapKind::Sector { 3 } else { count / 3 };
+        let resources = if kind == MapKind::World { 44 } else if kind == MapKind::Sector { 9 } else if colonial { count * 3 } else { count + 2 };
         // Nos aleatórios quem escolhe esses lugares é o mesmo código que serve aos mapas sem plano.
         if kind.isPreset() {
             layout.towns = if kind == MapKind::World {
@@ -735,10 +775,11 @@ impl Layout {
             } else {
                 layout.spread(relief, towns, TOWN_ROOM + 2, 21)
             };
-            layout.resources = layout.spread(relief, resources, RESOURCE_ROOM + 2, 31);
+            // Os setores do Mapa-múndi têm terras estreitas, em que sobra pouco espaço.
+            layout.resources = layout.spread(relief, resources, RESOURCE_ROOM + if kind == MapKind::Sector { 1 } else { 2 }, 31);
         }
         layout.scatterPeaks(relief);
-        if kind == MapKind::Desert {
+        if matches!(kind, MapKind::Desert | MapKind::Sector) {
             layout.addOases(relief);
         }
         layout
@@ -807,7 +848,7 @@ impl Layout {
     /// Ferro por todo o mapa: cada quadrado sem serra própria ganha uma montanha.
     fn scatterPeaks(&mut self, relief: &Relief) {
         let size = relief.size;
-        let square = if size <= 128 { 42 } else { 56 };
+        let square = match size { ..=128 => 42, SECTOR => 40, _ => 56 };
         let columns = relief.width / square;
         for cell in 0..columns * (size / square) {
             let (x0, y0) = (cell % columns * square, cell / columns * square);
@@ -843,7 +884,7 @@ impl Layout {
     /// No Deserto a madeira está nos oásis: uma lagoa com mata em volta em cada região.
     fn addOases(&mut self, relief: &Relief) {
         let size = relief.size;
-        let square = if size <= 128 { 42 } else { 64 };
+        let square = match size { ..=128 => 42, SECTOR => 40, _ => 64 };
         let columns = size / square;
         for cell in 0..columns * columns {
             let (x0, y0) = (cell % columns * square, cell / columns * square);
@@ -852,6 +893,7 @@ impl Layout {
                     let pick = |salt: i32| 6 + (relief.random(cell * 30 + i, salt) * Fx::from_num(square - 12)).to_num::<i32>();
                     (x0 + pick(51), y0 + pick(53))
                 })
+                .filter(|&at| relief.globe.as_ref().is_none_or(|g| g.climate(at, size) == Climate::Desert))
                 .find(|&at| self.clearance(at) >= 9 && relief.isOpen(at, 7));
             if let Some(at) = spot {
                 self.ponds.push((at, 2));
@@ -914,7 +956,16 @@ impl Draft {
             .map(|i| {
                 let at = (Fx::from_num(i % width), Fx::from_num(i / width));
                 let wet = fbmFx(over(at.0, 10), over(at.1, 10), 3, relief.seed ^ 0x517C);
-                if kind == MapKind::World { wet + Globe::get().wood(at, relief.size) } else { wet }
+                let Some(globe) = &relief.globe else { return wet };
+                let climate = match globe.climate(((i % width) as i32, (i / width) as i32), relief.size) {
+                    _ if kind == MapKind::World => 0,
+                    // Quanto a umidade que faz uma mata, em `MapKind::woods`, muda de um clima para outro.
+                    Climate::Desert => -19,
+                    Climate::Tropical => 10,
+                    Climate::Snow => 2,
+                    Climate::Temperate => 0,
+                };
+                wet + globe.wood(at, relief.size) + hundredths(climate)
             })
             .collect();
         let mut cleared = vec![false; tiles];
@@ -927,7 +978,7 @@ impl Draft {
         };
         layout.seats.iter().flat_map(|s| disc(s.at, 8)).for_each(|i| cleared[i] = true);
         homePeaks.iter().flat_map(|&p| disc(p, 8)).for_each(|i| cleared[i] = true);
-        if relief.hasCoasts() || matches!(kind, MapKind::Colonial | MapKind::World) {
+        if relief.hasCoasts() || matches!(kind, MapKind::Colonial | MapKind::World | MapKind::Sector) {
             // Praia livre na enseada, para o Estaleiro.
             for seat in &layout.seats {
                 let Some((ahead, aside)) = seat.harbor else { continue };
@@ -949,7 +1000,7 @@ impl Draft {
         };
         let sites = [reserve(&layout.towns, SiteKind::City), reserve(&layout.resources, SiteKind::Resource)].concat();
         let half = hundredths(50);
-        let river: Vec<bool> = if kind == MapKind::Tropical {
+        let river: Vec<bool> = if matches!(kind, MapKind::Tropical | MapKind::Sector) {
             let dry: Vec<bool> = {
                 let mut dry = vec![false; tiles];
                 layout.seats.iter().flat_map(|s| disc(s.at, 9)).for_each(|i| dry[i] = true);
@@ -962,6 +1013,8 @@ impl Draft {
                 .map(|i| {
                     let at = (Fx::from_num(i % width) + half, Fx::from_num(i / width) + half);
                     !dry[i as usize] && relief.river(at).is_some_and(|away| away < Fx::ZERO)
+                        // No mar e nos lagos ele acaba.
+                        && relief.inland(at).is_none_or(|inland| inland > Fx::ZERO)
                 })
                 .collect()
         } else {
@@ -1006,10 +1059,20 @@ mod tests {
         let map = plan.generate(&seats);
         println!("{name}: lugares em {sited:?}, tudo em {:?}", started.elapsed());
         let n = plan.width();
-        let mut pixels: Vec<[u8; 3]> = map.tiles().iter().map(|t| match t {
+        let climates = globe::climates(&plan).filter(|_| plan.kind == MapKind::Sector);
+        let climate = |i: usize| climates.as_ref().map_or(Climate::Temperate, |grid| {
+            let columns = grid.len().isqrt();
+            grid[i / n as usize * columns / n as usize * columns + i % n as usize * columns / n as usize]
+        });
+        let mut pixels: Vec<[u8; 3]> = map.tiles().iter().enumerate().map(|(i, t)| match t {
             TerrainType::Water => [70, 110, 160],
             TerrainType::Sand => [225, 205, 150],
-            TerrainType::Grass => [150, 180, 100],
+            TerrainType::Grass => match climate(i) {
+                Climate::Temperate => [150, 180, 100],
+                Climate::Desert => [235, 200, 130],
+                Climate::Snow => [235, 240, 245],
+                Climate::Tropical => [100, 170, 70],
+            },
             TerrainType::Forest => [40, 90, 40],
             TerrainType::Hill => [175, 160, 100],
             TerrainType::Mountain => [90, 90, 95],
@@ -1029,10 +1092,18 @@ mod tests {
         std::fs::write(folder.join(format!("{name}.ppm")), out).unwrap();
     }
 
-    /// `ROE_DUMP_MAPS=pasta cargo test -p roeSim dumpMaps` grava cada mapa em PPM.
+    /// `ROE_DUMP_MAPS=pasta cargo test -p roeSim dumpMaps` grava cada mapa em PPM; com `ROE_ONLY_SECTORS=1`, só os
+    /// dos setores do Mapa-múndi.
     #[test]
     fn dumpMaps() {
         let Some(folder) = std::env::var_os("ROE_DUMP_MAPS").map(std::path::PathBuf::from) else { return };
+        for (i, (a, b)) in crate::data::GameData::loadDefault().world.pairs().into_iter().enumerate() {
+            let seed = globe::Front::between(a, b).unwrap().seed();
+            draw(MapPlan { kind: MapKind::Sector, side: globe::FRONT_SIDE, seed, ..Default::default() }, 2, &format!("s-{i:02}-{a}-{b}"), &folder);
+        }
+        if std::env::var_os("ROE_ONLY_SECTORS").is_some() {
+            return;
+        }
         draw(MapPlan { kind: MapKind::World, side: 1024, ..Default::default() }, 15, "globe", &folder);
         if std::env::var_os("ROE_ONLY_GLOBE").is_some() {
             return;

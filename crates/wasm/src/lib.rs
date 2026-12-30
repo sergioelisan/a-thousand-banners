@@ -11,7 +11,7 @@ use std::cell::RefCell;
 
 use roeSim::{
     AiDifficulty, BuildingId, CampaignState, Command, GameData, MapGrid, MapKind, MapOptions, MapPlan, MapSize, MatchHandshake,
-    PlayerId, ResourceBundle, SimWorld, TerrainType, Vec2Fx, deserializeWorld, serializeWorld,
+    PlayerId, ResourceBundle, SimWorld, TerrainType, Vec2Fx, deserializeWorld, globe, serializeWorld,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ impl MapChoice {
 
     /// Recusa mais impérios do que o tamanho do mapa comporta, e o globo fora dos tamanhos dele.
     fn check(self, players: usize) -> Result<(), String> {
-        if (self.map == MapKind::World) != self.size.isWorld() {
+        if self.map == MapKind::Sector || (self.map == MapKind::World) != self.size.isWorld() {
             return Err("este mapa nao tem esse tamanho".into());
         }
         let most = self.size.maxOpponents() + 1;
@@ -150,7 +150,12 @@ enum Request {
     CampaignLoad { ron: String },
     CampaignSave,
     CampaignView,
-    CampaignInvade { sector: String },
+    CampaignInvade {
+        sector: String,
+        /// De qual setor do jogador o ataque sai; sem ele, do primeiro que alcança o alvo.
+        #[serde(default)]
+        from: Option<String>,
+    },
     /// Vai a campo contra quem ataca um setor do jogador.
     CampaignDefend,
     /// Deixa essa defesa com a guarnição; devolve se ela resistiu.
@@ -198,6 +203,19 @@ impl Game {
         nations: &[&str],
         ai: AiDifficulty,
     ) -> Result<(), String> {
+        choice.check(nations.len())?;
+        let plan = choice.plan();
+        self.startOn(plan, nations, ai, |sites| plan.seatsOf(nations, sites))
+    }
+
+    /// Começa a partida no mapa de `plan`; `seat` diz onde fica a capital de cada um, a partir dos lugares que ele tem.
+    fn startOn(
+        &mut self,
+        plan: MapPlan,
+        nations: &[&str],
+        ai: AiDifficulty,
+        seat: impl Fn(&[(u32, u32)]) -> Vec<(u32, u32)>,
+    ) -> Result<(), String> {
         let data = GameData::loadDefault();
         for (i, id) in nations.iter().enumerate() {
             data.nation(id).ok_or_else(|| format!("civilizacao desconhecida: {id}"))?;
@@ -205,10 +223,8 @@ impl Game {
                 return Err(format!("civilizacao repetida: {id}"));
             }
         }
-        choice.check(nations.len())?;
-        let plan = choice.plan();
         let (map, sites) = self.map((plan, nations.len()));
-        self.world = Some(SimWorld::newMatchAmong(map.clone(), data, nations, &plan.seatsOf(nations, sites), ai));
+        self.world = Some(SimWorld::newMatchAmong(map.clone(), data, nations, &seat(sites), ai));
         Ok(())
     }
 
@@ -216,21 +232,26 @@ impl Game {
     fn startBattle(&mut self) -> Result<Value, String> {
         let data = GameData::loadDefault();
         let camp = self.campaign()?.clone();
-        let at = camp.battle.as_ref().and_then(|b| data.world.sectors.iter().position(|s| s.id == b.sector));
-        let (Some(at), Some((rival, people))) = (at, camp.opponent(&data)) else { return Err("nenhuma invasao em curso".into()) };
+        let (Some(battle), Some((rival, people))) = (&camp.battle, camp.opponent(&data)) else { return Err("nenhuma invasao em curso".into()) };
+        let (from, sector) = camp.battlefield(&data).ok_or("invasao sem setor de origem")?;
+        let front = globe::Front::between(&from, &sector).ok_or_else(|| format!("setores sem mapa: {from} e {sector}"))?;
         self.net = None;
-        // O mesmo setor tem sempre o mesmo mapa.
-        let choice = MapChoice {
-            map: data.world.sectors[at].map, size: MapSize::Small, seed: 101 * (at as u64 + 1), options: MapOptions::default(),
-        };
-        self.startMatch(choice, &[&camp.playerNation, &rival], camp.battleDifficulty())?;
+        // O mapa junta o setor de onde sai o ataque e o atacado, e cada um começa no seu.
+        let plan = MapPlan { kind: MapKind::Sector, side: globe::FRONT_SIDE, seed: front.seed(), options: MapOptions::default() };
+        let mine = if battle.attacker == camp.playerNation { &from } else { &sector };
+        let theirs = if battle.attacker == camp.playerNation { &sector } else { &from };
+        self.startOn(plan, &[&camp.playerNation, &rival], camp.battleDifficulty(), |sites| {
+            [mine, theirs].into_iter().map(|side| sites[front.seat(side)]).collect()
+        })?;
         let world = self.world()?;
         world.applyCampaignBonuses(PlayerId(0), &camp.bonuses(&data, &camp.playerNation));
         match people {
             Some(sector) => world.assumePeople(PlayerId(1), &sector),
             None => world.applyCampaignBonuses(PlayerId(1), &camp.bonuses(&data, &rival)),
         }
-        Ok(Value::Null)
+        // Se só se chega ao rival pelo mar.
+        let overseas = !world.map.sameLand(world.cities[0].centerTile, world.cities[1].centerTile);
+        Ok(json!({ "from": from, "sector": sector, "overseas": overseas }))
     }
 
     pub fn handle(&mut self, request: &str) -> Result<Value, String> {
@@ -322,8 +343,8 @@ impl Game {
             Request::CampaignView => {
                 self.campaign.as_ref().map_or(Value::Null, |c| view::campaign(c, &GameData::loadDefault()))
             },
-            Request::CampaignInvade { sector } => {
-                self.campaign()?.invade(&GameData::loadDefault(), &sector)?;
+            Request::CampaignInvade { sector, from } => {
+                self.campaign()?.invade(&GameData::loadDefault(), &sector, from.as_deref())?;
                 self.startBattle()?
             }
             Request::CampaignDefend => {
@@ -599,6 +620,67 @@ mod tests {
         }
         let after = ok(&mut game, json!({"op":"checksum"}));
         assert_eq!(ok(&mut other, json!({"op":"checksum"})), after);
+    }
+
+    /// A partida é num mapa que junta os dois setores, o mesmo no ataque e na defesa, e cada um começa no seu.
+    #[test]
+    fn campaignBattlesJoinTheTwoSectors() {
+        let play = |setup: &dyn Fn(&mut Game) -> Value| {
+            let mut game = Game::default();
+            ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
+            let started = setup(&mut game);
+            let world = game.world().unwrap();
+            let homes = [world.cities[0].centerTile, world.cities[1].centerTile];
+            (started, homes, world.map.clone(), view::grid(world, 4, PlayerId(0)))
+        };
+        let (started, invading, map, climates) = play(&|game| ok(game, json!({"op":"campaignInvade","sector":"nubia"})));
+        assert_eq!(started, json!({"from":"egito","sector":"nubia","overseas":false}));
+        assert_eq!((map.plan.unwrap().kind, map.width), (MapKind::Sector, globe::FRONT_SIDE));
+        assert_eq!(climates.len(), 256 * 256);
+        assert!([0, 1, 3].iter().all(|code| climates.contains(code)), "savana, deserto e floresta");
+        // O Egito fica ao norte da Núbia.
+        assert!(invading[0].1 + 40 < invading[1].1, "{invading:?}");
+        let attacked = |from: Option<&str>| {
+            let from = from.map(String::from);
+            play(&|game| {
+                let camp = game.campaign.as_mut().unwrap();
+                camp.threat = Some(roeSim::campaign::Invasion { attacker: "etiopia".into(), sector: "egito".into(), from: from.clone() });
+                ok(game, json!({"op":"campaignDefend"}))
+            })
+        };
+        for from in [Some("nubia"), None] {
+            let (_, defending, same, _) = attacked(from);
+            assert!(map.tiles() == same.tiles());
+            assert_eq!(invading, defending);
+        }
+        // Com mais de um setor ao lado do alvo, o jogador escolhe de onde atacar.
+        let (started, _, other, _) = play(&|game| {
+            let camp = game.campaign.as_mut().unwrap();
+            camp.owners.insert("mesopotamia".into(), "egito".into());
+            let view = ok(game, json!({"op":"campaignView"}));
+            let arabia = view["sectors"].as_array().unwrap().iter().find(|s| s["id"] == "arabia").unwrap();
+            assert_eq!(arabia["origins"], json!(["egito", "mesopotamia"]));
+            assert!(game.handle(r#"{"op":"campaignInvade","sector":"arabia","from":"china"}"#).is_err());
+            ok(game, json!({"op":"campaignInvade","sector":"arabia","from":"mesopotamia"}))
+        });
+        assert_eq!(started["from"], "mesopotamia");
+        assert!(map.tiles() != other.tiles());
+        let (started, ..) = play(&|game| {
+            game.campaign.as_mut().unwrap().owners.insert("australia".into(), "egito".into());
+            ok(game, json!({"op":"campaignInvade","sector":"nova_zelandia"}))
+        });
+        assert_eq!(started["overseas"], true);
+        let mut game = Game::default();
+        assert!(game.handle(r#"{"op":"mapPreview","seed":1,"map":"Sector","size":"Small"}"#).is_err());
+        // Salva e carregada, continua no mesmo lugar e com os mesmos climas.
+        ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
+        ok(&mut game, json!({"op":"campaignInvade","sector":"nubia"}));
+        let ron = ok(&mut game, json!({"op":"save"}));
+        let sum = ok(&mut game, json!({"op":"checksum"}));
+        let mut other = Game::default();
+        ok(&mut other, json!({"op":"load","ron":ron}));
+        assert_eq!(ok(&mut other, json!({"op":"checksum"})), sum);
+        assert_eq!(view::grid(other.world().unwrap(), 4, PlayerId(0)), climates);
     }
 
     #[test]

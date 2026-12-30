@@ -1,5 +1,6 @@
 // Estado do cliente e tudo que mexe na simulação. A tela só lê `snap` e envia comandos por `issue`.
 
+import { ofSector } from "./gazette";
 import type { Attack } from "./attacks";
 import { CHUNK } from "./chunks";
 import { LESSONS, type Before } from "./lessons";
@@ -113,7 +114,7 @@ export interface GameMap {
   /** Alturas nos vértices, `(width + 1) x (height + 1)`. */
   heights: Float32Array;
   tiles: Uint8Array;
-  /** O clima de cada quadrado do globo (`climateAt`); nulo nos mapas de um clima só. */
+  /** O clima de cada quadrado da grade (`climateAt`), no globo e nas partidas do Mapa-múndi; nulo nos mapas de um clima só. */
   climates: Uint8Array | null;
   /** Altura extra das montanhas, só visual (`mountains.ts`). */
   relief: Float32Array;
@@ -1122,11 +1123,12 @@ export class Game {
     this.saveSlot = null;
     this.savedTick = -1;
     const { width, height, seed, climate } = this.snap;
+    const climates = this.sim.grid(4);
     const map = {
       width, height, seed, climate,
       heights: new Float32Array(this.sim.grid(0).buffer as ArrayBuffer),
       tiles: this.sim.grid(1),
-      climates: this.snap.plan?.kind === "World" ? this.sim.grid(4) : null,
+      climates: climates.length ? climates : null,
     };
     this.map = { ...map, relief: buildRelief(map) };
     this.focusCity(true);
@@ -1566,25 +1568,26 @@ export class Game {
     return this.campaign?.sectors.find((s) => s.id === id)?.name ?? id;
   }
 
-  invade(sector: string): void {
+  /** A partida é num mapa que junta `from`, um setor do jogador, e o atacado. */
+  invade(sector: string, from: string): void {
     this.closeNet();
-    this.sim.call("campaignInvade", { sector });
-    this.startBattle(`Invasão: ${this.sectorName(sector)}`);
+    const { overseas } = this.sim.call("campaignInvade", { sector, from });
+    this.startBattle(`Invasão: ${this.sectorName(sector)}, a partir ${ofSector({ id: from, name: this.sectorName(from) })}`, overseas);
   }
 
   /** Vai a campo contra quem ataca um setor do jogador. */
   defend(): void {
     this.closeNet();
-    this.sim.call("campaignDefend");
-    this.startBattle(`Defesa: ${this.sectorName(this.campaign!.threat!.sector)}`);
+    const { from, sector, overseas } = this.sim.call("campaignDefend");
+    this.startBattle(`Defesa: ${this.sectorName(sector)}, contra um ataque que vem ${ofSector({ id: from, name: this.sectorName(from) })}`, overseas);
   }
 
-  private startBattle(title: string): void {
+  private startBattle(title: string, overseas: boolean): void {
     this.refreshCampaign();
     this.worldReplaced();
     this.setMode("playing");
     this.playSound("age");
-    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Tome a capital do rival para derrubá-lo e conquiste as cidades que não se aliarem a você.`);
+    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Tome a capital do rival para derrubá-lo e conquiste as cidades que não se aliarem a você.${overseas ? " Ele está do outro lado do mar: com um Estaleiro, suas tropas embarcam." : ""}`);
   }
 
   trustGarrison(): void {

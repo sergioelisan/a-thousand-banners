@@ -355,7 +355,7 @@ pub fn campaign(c: &CampaignState, data: &GameData) -> Value {
         "lost": c.isLost(),
         "battle": c.battle,
         "threat": c.threat.as_ref().map(|t| json!({
-            "attacker": t.attacker, "sector": t.sector, "holds": 100 - c.odds(data, t),
+            "attacker": t.attacker, "sector": t.sector, "from": t.from, "holds": 100 - c.odds(data, t),
         })),
         "events": c.events,
         "bonuses": {
@@ -371,8 +371,10 @@ pub fn campaign(c: &CampaignState, data: &GameData) -> Value {
             "leader": s.people.as_ref().map(|p| &p.leaders[0]),
             "home": s.home,
             "invadable": c.canInvade(data, &s.id),
+            // De onde o jogador pode atacá-lo.
+            "origins": if c.canInvade(data, &s.id) { c.origins(data, &c.playerNation, &s.id) } else { Vec::new() },
             "bonus": s.bonus.label(),
-            "map": s.map.label(),
+            "map": s.terrain,
             "neighbors": world.sectors.iter().filter(|o| world.areNeighbors(&s.id, &o.id)).map(|o| &o.id).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
@@ -391,10 +393,6 @@ fn terrainCode(tile: TerrainType) -> u8 {
     }
 }
 
-fn isGlobe(map: &MapGrid) -> bool {
-    map.plan.is_some_and(|p| p.kind == MapKind::World)
-}
-
 /// Na ordem de `CLIMATE_CODE`, no cliente.
 fn climateCode(climate: Climate) -> u8 {
     match climate {
@@ -405,6 +403,11 @@ fn climateCode(climate: Climate) -> u8 {
     }
 }
 
+/// O clima de cada lugar, nos mapas em que ele muda de uma região para outra.
+fn climates(map: &MapGrid) -> Option<Vec<u8>> {
+    Some(globe::climates(map.plan.as_ref()?)?.into_iter().map(climateCode).collect())
+}
+
 /// Um dígito por tile, linha a linha, e o lugar das capitais.
 pub fn mapPreview(map: &MapGrid, sites: &[(u32, u32)]) -> Value {
     json!({
@@ -412,8 +415,8 @@ pub fn mapPreview(map: &MapGrid, sites: &[(u32, u32)]) -> Value {
         "height": map.height,
         "tiles": map.tiles().iter().map(|&t| char::from(b'0' + terrainCode(t))).collect::<String>(),
         "capitals": sites,
-        // Um dígito por quadrado do globo; nulo nos mapas de um clima só.
-        "climates": isGlobe(map).then(|| globe::climates().iter().map(|&c| char::from(b'0' + climateCode(c))).collect::<String>()),
+        // Um dígito por quadrado da grade; nulo nos mapas de um clima só.
+        "climates": climates(map).map(|grid| grid.into_iter().map(|code| char::from(b'0' + code)).collect::<String>()),
     })
 }
 
@@ -435,7 +438,7 @@ pub fn grid(w: &SimWorld, kind: u32, player: PlayerId) -> Vec<u8> {
     match kind {
         0 => w.map.heights().iter().flat_map(|h| h.to_num::<f32>().to_le_bytes()).collect(),
         1 => w.map.tiles().iter().map(|&tile| terrainCode(tile)).collect(),
-        4 => if isGlobe(&w.map) { globe::climates().iter().copied().map(climateCode).collect() } else { Vec::new() },
+        4 => climates(&w.map).unwrap_or_default(),
         2 => w.territory.owners().iter().map(|owner| owner.map_or(255, |p| p.0)).collect(),
         _ => w.player(player).map_or(Vec::new(), |p| {
             p.fog

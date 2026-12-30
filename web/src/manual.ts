@@ -463,6 +463,7 @@ export function manual(data: GameData, touch = false): Chapter[] {
         `Uma campanha por turnos. Cada civilização começa com um setor, e os outros não têm dono. Vence quem chegar primeiro a ${data.campaignGoals.join(", ").replace(/, (\d+)$/, " ou $1")} setores, conforme a duração escolhida.`,
         { list: [
           "Na sua vez, invada um setor vizinho, por terra ou pelas rotas marítimas tracejadas. A invasão é uma partida de verdade, e vencer anexa o setor.",
+          "O campo de batalha é o pedaço da Terra que junta o setor de onde sai o ataque e o atacado, com o terreno e o clima do lugar. Cada império começa no próprio setor. Se vários setores seus fazem fronteira com o alvo, escolha de qual atacar. Quando há mar entre os dois, construa um Estaleiro para as tropas embarcarem.",
           "Um setor sem dono é defendido por um povo próprio, um pouco mais fraco que as civilizações nas dificuldades Normal e Difícil.",
           "Depois, as outras civilizações atacam. No máximo uma por turno ataca você: defenda em batalha ou deixe com a guarnição, no dado.",
           "No fim de cada turno sai o jornal, com o que mudou no mapa. A última edição fica dobrada no painel, para reler.",

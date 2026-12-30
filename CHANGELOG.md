@@ -4,6 +4,17 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
+## Próxima publicação
+
+As batalhas do Mapa-múndi no terreno real dos dois setores em guerra
+
+- No Mapa-múndi, cada partida agora é jogada no pedaço da Terra que junta o setor de onde sai o ataque e o atacado, com a fronteira ou o mar entre eles. São 76 mapas, um para cada par de vizinhos, com as costas, serras, rios, clima e vegetação do lugar.
+- Cada império começa no próprio setor. Quem sai do Egito para invadir a Núbia segue o Nilo; quem vai da Gália para a Britânia cruza o Canal da Mancha.
+- Se vários setores seus fazem fronteira com o alvo, você escolhe de qual deles atacar. O aviso de ataque também diz de onde vem o invasor.
+- Nas rotas marítimas os dois lados ficam separados pelo mar: construa um Estaleiro para as tropas embarcarem.
+- Os mapas dessas partidas ficaram maiores, e o cartão de cada setor descreve o terreno dele.
+- Uma batalha do Mapa-múndi que já estava salva continua no mapa em que começou.
+
 ## 29 de dezembro de 2026, 23h18
 
 Tropas articuladas, combates mais longos, tropas que lutam por conta própria e tela de músicas

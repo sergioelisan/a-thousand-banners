@@ -3,7 +3,7 @@
 pub(super) const WIDTH: i32 = 4096;
 pub(super) const HEIGHT: i32 = 2048;
 
-type Point = (i32, i32);
+use super::Point;
 
 pub(super) const LAND: &[&[Point]] = &[
     // Europa, Ásia e África

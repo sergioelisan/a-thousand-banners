@@ -1,4 +1,5 @@
-// Os setores do mapa-múndi da Conquista do Mundo. O desenho de cada um sai de `packaging/worldmap.mjs`, com os mesmos ids.
+// Os setores do mapa-múndi da Conquista do Mundo. O desenho de cada um sai de `packaging/worldmap.mjs`, e a geografia das
+// partidas, de `packaging/sectors.mjs`, com os mesmos ids. `terrain` descreve o lugar para o jogador.
 // `neighbors` só precisa citar cada par uma vez. Os pares que não se tocam em terra são rotas marítimas.
 // `home` é a civilização que começa ali. Os outros setores começam sem dono, e quem os invade enfrenta o povo de `people`,
 // uma civilização provisória: joga como a primeira de `bases` que não for a do jogador, com nome, cidades e líderes próprios.
@@ -7,118 +8,117 @@
     goals: [12, 18, 24],
     sectors: [
         // --- América do Norte ---
-        (id: "alasca", name: "Alasca", map: Tundra, bonus: StartingFood(50), neighbors: ["canada", "siberia_oriental"], people: Some((
+        (id: "alasca", name: "Alasca", terrain: "Cordilheira nevada e o vale do Yukon, com o Pacífico ao sul", bonus: StartingFood(50), neighbors: ["canada", "siberia_oriental"], people: Some((
             name: "Tlingits", bases: ["inuites", "iroqueses"], capital: "Sitka",
             cities: ["Klukwan", "Hoonah", "Angoon", "Kake", "Yakutat", "Wrangell", "Taku", "Auke"],
             leaders: ["Katlian", "Shakes"],
         ))),
-        (id: "canada", name: "Canadá", map: Rivers, bonus: StartingWood(60), neighbors: ["groenlandia", "oeste_americano", "leste_americano"], people: Some((
+        (id: "canada", name: "Canadá", terrain: "Mata boreal e lagos em volta da Baía de Hudson", bonus: StartingWood(60), neighbors: ["groenlandia", "oeste_americano", "leste_americano"], people: Some((
             name: "Cris", bases: ["iroqueses", "inuites"], capital: "Waskaganish",
             cities: ["Mistissini", "Chisasibi", "Nemaska", "Wemindji", "Eastmain", "Waswanipi", "Whapmagoostui"],
             leaders: ["Poundmaker", "Grande Urso", "Piapot"],
         ))),
-        (id: "groenlandia", name: "Groenlândia", map: Tundra, bonus: ExtraInfantry(1), neighbors: ["escandinavia"], home: Some("inuites")),
-        (id: "oeste_americano", name: "Oeste Americano", map: Passes, bonus: StartingMetal(50), neighbors: ["leste_americano", "mexico"], people: Some((
+        (id: "groenlandia", name: "Groenlândia", terrain: "Ilha de gelo: planalto no centro e costa habitável", bonus: ExtraInfantry(1), neighbors: ["escandinavia"], home: Some("inuites")),
+        (id: "oeste_americano", name: "Oeste Americano", terrain: "Montanhas Rochosas, desertos e o rio Colorado", bonus: StartingMetal(50), neighbors: ["leste_americano", "mexico"], people: Some((
             name: "Pueblos", bases: ["astecas", "maias"], capital: "Acoma",
             cities: ["Taos", "Oraibi", "Zuni", "Pecos", "Mesa Verde", "Pueblo Bonito", "Tesuque", "Jemez", "Ohkay Owingeh"],
             leaders: ["Popé", "Luis Tupatú"],
         ))),
-        (id: "leste_americano", name: "Leste Americano", map: Rivers, bonus: StartingFood(60), neighbors: ["mexico"], home: Some("iroqueses")),
-        (id: "mesoamerica", name: "Terra dos Maias", map: Tropical, bonus: StartingFood(60), neighbors: ["colombia"], home: Some("maias")),
+        (id: "leste_americano", name: "Leste Americano", terrain: "Matas entre os Apalaches, o Mississippi e os Grandes Lagos", bonus: StartingFood(60), neighbors: ["mexico"], home: Some("iroqueses")),
+        (id: "mesoamerica", name: "Terra dos Maias", terrain: "Istmo de floresta e vulcões, com o Caribe a leste", bonus: StartingFood(60), neighbors: ["colombia"], home: Some("maias")),
         // --- América do Sul ---
-        (id: "colombia", name: "Colômbia", map: Highlands, bonus: StartingWealth(60), neighbors: ["andes", "brasil"], people: Some((
+        (id: "colombia", name: "Colômbia", terrain: "Andes a oeste, planícies do Orinoco e mata ao sul", bonus: StartingWealth(60), neighbors: ["andes", "brasil"], people: Some((
             name: "Muíscas", bases: ["incas", "maias"], capital: "Bacatá",
             cities: ["Hunza", "Sugamuxi", "Tundama", "Guatavita", "Zipaquirá", "Chía", "Suesca", "Ubaque", "Fusagasugá"],
             leaders: ["Nemequene", "Tisquesusa", "Saguamanchica"],
         ))),
-        (id: "andes", name: "Andes", map: Passes, bonus: StartingMetal(60), neighbors: ["brasil", "patagonia"], home: Some("incas")),
-        (id: "brasil", name: "Brasil", map: Tropical, bonus: StartingWood(80), neighbors: ["patagonia", "africa_ocidental"], home: Some("brasil")),
-        (id: "patagonia", name: "Patagônia", map: Plains, bonus: ExtraCavalry(1), neighbors: [], people: Some((
+        (id: "andes", name: "Andes", terrain: "Cordilheira entre a costa deserta e a floresta", bonus: StartingMetal(60), neighbors: ["brasil", "patagonia"], home: Some("incas")),
+        (id: "brasil", name: "Brasil", terrain: "Floresta amazônica, cerrado e o sertão, cortados por rios", bonus: StartingWood(80), neighbors: ["patagonia", "africa_ocidental"], home: Some("brasil")),
+        (id: "patagonia", name: "Patagônia", terrain: "Pampas e estepe seca, com os Andes a oeste", bonus: ExtraCavalry(1), neighbors: [], people: Some((
             name: "Mapuches", bases: ["incas", "iroqueses"], capital: "Arauco",
             cities: ["Tucapel", "Purén", "Boroa", "Maquehue", "Toltén", "Catiray", "Mariguenu", "Lumaco"],
             leaders: ["Lautaro", "Caupolicán", "Colocolo"],
         ))),
         // --- Europa ---
-        (id: "escandinavia", name: "Escandinávia", map: Coast, bonus: ExtraInfantry(1), neighbors: ["britania", "germania", "russia"], home: Some("vikings")),
-        (id: "britania", name: "Britânia", map: Coast, bonus: StartingWood(50), neighbors: ["galia"], home: Some("inglaterra")),
-        (id: "iberia", name: "Ibéria", map: Highlands, bonus: StartingMetal(50), neighbors: ["galia", "magrebe"], people: Some((
+        (id: "escandinavia", name: "Escandinávia", terrain: "Montanhas e matas em volta do Báltico, com neve ao norte", bonus: ExtraInfantry(1), neighbors: ["britania", "germania", "russia"], home: Some("vikings")),
+        (id: "britania", name: "Britânia", terrain: "Grã-Bretanha e Irlanda, com as montanhas da Escócia ao norte", bonus: StartingWood(50), neighbors: ["galia"], home: Some("inglaterra")),
+        (id: "iberia", name: "Ibéria", terrain: "Península de serras e rios, com os Pireneus ao norte", bonus: StartingMetal(50), neighbors: ["galia", "magrebe"], people: Some((
             name: "Lusitanos", bases: ["cartago", "roma"], capital: "Ébora",
             cities: ["Olisipo", "Scálabis", "Salácia", "Mírtilis", "Ossónoba", "Balsa", "Talábriga", "Lancóbriga", "Egitânia"],
             leaders: ["Viriato", "Púnico", "Táutalo"],
         ))),
-        (id: "galia", name: "Gália", map: Rivers, bonus: StartingFood(60), neighbors: ["germania", "italia"], home: Some("franca")),
-        (id: "germania", name: "Germânia", map: Plains, bonus: ExtraInfantry(1), neighbors: ["italia", "grecia", "russia"], home: Some("germanicos")),
-        (id: "italia", name: "Itália", map: Coast, bonus: StartingWealth(50), neighbors: ["grecia", "magrebe"], home: Some("roma")),
-        (id: "grecia", name: "Grécia e Bálcãs", map: InlandSea, bonus: ExtraInfantry(1), neighbors: ["russia", "anatolia", "egito"], home: Some("grecia")),
-        (id: "russia", name: "Rússia", map: Plains, bonus: StartingWood(60), neighbors: ["anatolia", "asia_central", "siberia_ocidental"], home: Some("russia")),
+        (id: "galia", name: "Gália", terrain: "Campos e matas entre o Atlântico, o Reno e os Alpes", bonus: StartingFood(60), neighbors: ["germania", "italia"], home: Some("franca")),
+        (id: "germania", name: "Germânia", terrain: "Matas entre o Reno e o Vístula, com os Alpes ao sul", bonus: ExtraInfantry(1), neighbors: ["italia", "grecia", "russia"], home: Some("germanicos")),
+        (id: "italia", name: "Itália", terrain: "Península com os Apeninos no meio e os Alpes ao norte", bonus: StartingWealth(50), neighbors: ["grecia", "magrebe"], home: Some("roma")),
+        (id: "grecia", name: "Grécia e Bálcãs", terrain: "Península montanhosa no Egeu, com o Danúbio ao norte", bonus: ExtraInfantry(1), neighbors: ["russia", "anatolia", "egito"], home: Some("grecia")),
+        (id: "russia", name: "Rússia", terrain: "Planície do Volga e do Dniepre, dos mares do sul ao Ártico", bonus: StartingWood(60), neighbors: ["anatolia", "asia_central", "siberia_ocidental"], home: Some("russia")),
         // --- África ---
-        (id: "magrebe", name: "Magrebe", map: Desert, bonus: StartingWealth(60), neighbors: ["africa_ocidental", "egito"], home: Some("cartago")),
-        (id: "egito", name: "Egito", map: Desert, bonus: StartingFood(60), neighbors: ["africa_ocidental", "nubia", "mesopotamia", "arabia"], home: Some("egito")),
-        (id: "africa_ocidental", name: "África Ocidental", map: Plains, bonus: StartingWealth(60), neighbors: ["nubia", "congo"], home: Some("mali")),
-        (id: "nubia", name: "Núbia e Etiópia", map: Rivers, bonus: StartingMetal(60), neighbors: ["congo", "arabia"], home: Some("etiopia")),
-        (id: "congo", name: "Congo", map: Tropical, bonus: StartingWood(70), neighbors: ["africa_austral"], people: Some((
+        (id: "magrebe", name: "Magrebe", terrain: "Costa verde, os montes Atlas e o Saara com seus oásis", bonus: StartingWealth(60), neighbors: ["africa_ocidental", "egito"], home: Some("cartago")),
+        (id: "egito", name: "Egito", terrain: "Deserto cortado pelo Nilo, com o delta e o Mar Vermelho", bonus: StartingFood(60), neighbors: ["africa_ocidental", "nubia", "mesopotamia", "arabia"], home: Some("egito")),
+        (id: "africa_ocidental", name: "África Ocidental", terrain: "Saara, savana e floresta, com a curva do rio Níger", bonus: StartingWealth(60), neighbors: ["nubia", "congo"], home: Some("mali")),
+        (id: "nubia", name: "Núbia e Etiópia", terrain: "Deserto do Nilo e as terras altas da Etiópia", bonus: StartingMetal(60), neighbors: ["congo", "arabia"], home: Some("etiopia")),
+        (id: "congo", name: "Congo", terrain: "Floresta densa em volta do rio Congo, com lagos a leste", bonus: StartingWood(70), neighbors: ["africa_austral"], people: Some((
             name: "Congoleses", bases: ["bantu", "mali"], capital: "Mbanza Kongo",
             cities: ["Mbanza Soyo", "Mbanza Mbata", "Mbanza Nsundi", "Mbanza Mpangu", "Mbanza Mbamba", "Mpinda", "Loango", "Malebo"],
             leaders: ["Nímia Luqueni", "Nzinga Nkuwu", "Mvemba Nzinga"],
         ))),
-        (id: "africa_austral", name: "África Austral", map: Highlands, bonus: StartingMetal(60), neighbors: ["madagascar"], home: Some("bantu")),
-        (id: "madagascar", name: "Madagascar", map: Tropical, bonus: ExtraCitizen(1), neighbors: [], people: Some((
+        (id: "africa_austral", name: "África Austral", terrain: "Savana, os desertos do Kalahari e do Namibe e o Drakensberg", bonus: StartingMetal(60), neighbors: ["madagascar"], home: Some("bantu")),
+        (id: "madagascar", name: "Madagascar", terrain: "Ilha comprida: mata a leste, savana a oeste e seca ao sul", bonus: ExtraCitizen(1), neighbors: [], people: Some((
             name: "Merinas", bases: ["java", "bantu"], capital: "Antananarivo",
             cities: ["Ambohimanga", "Ilafy", "Alasora", "Merimanjaka", "Antsirabe", "Fianarantsoa", "Toamasina", "Mahajanga"],
             leaders: ["Andrianampoinimerina", "Radama", "Ranavalona"],
         ))),
         // --- Ásia ---
-        (id: "anatolia", name: "Anatólia", map: Highlands, bonus: StartingMetal(50), neighbors: ["mesopotamia", "persia"], home: Some("otomanos")),
-        (id: "mesopotamia", name: "Mesopotâmia", map: Rivers, bonus: ExtraCitizen(1), neighbors: ["arabia", "persia"], people: Some((
+        (id: "anatolia", name: "Anatólia", terrain: "Planalto entre o Mar Negro e o Mediterrâneo, com os Montes Tauro", bonus: StartingMetal(50), neighbors: ["mesopotamia", "persia"], home: Some("otomanos")),
+        (id: "mesopotamia", name: "Mesopotâmia", terrain: "Terra verde entre o Tigre e o Eufrates, com deserto em volta", bonus: ExtraCitizen(1), neighbors: ["arabia", "persia"], people: Some((
             name: "Babilônios", bases: ["persia", "arabes"], capital: "Babilônia",
             cities: ["Ur", "Uruk", "Nipur", "Larsa", "Sipar", "Kish", "Borsipa", "Eridu", "Lagash", "Mari"],
             leaders: ["Hamurabi", "Nabucodonosor", "Nabopolassar"],
         ))),
-        (id: "arabia", name: "Arábia", map: Desert, bonus: StartingWealth(60), neighbors: [], home: Some("arabes")),
-        (id: "persia", name: "Pérsia", map: Passes, bonus: ExtraCavalry(1), neighbors: ["asia_central", "india"], home: Some("persia")),
-        (id: "asia_central", name: "Ásia Central", map: Plains, bonus: ExtraCavalry(1), neighbors: ["siberia_ocidental", "mongolia", "tibete", "india"], people: Some((
+        (id: "arabia", name: "Arábia", terrain: "Deserto entre o Mar Vermelho e o Golfo, com o Iêmen verde", bonus: StartingWealth(60), neighbors: [], home: Some("arabes")),
+        (id: "persia", name: "Pérsia", terrain: "Montes Zagros e desertos, do Cáspio ao Golfo", bonus: ExtraCavalry(1), neighbors: ["asia_central", "india"], home: Some("persia")),
+        (id: "asia_central", name: "Ásia Central", terrain: "Estepes e desertos entre o Mar de Aral e as montanhas", bonus: ExtraCavalry(1), neighbors: ["siberia_ocidental", "mongolia", "tibete", "india"], people: Some((
             name: "Timúridas", bases: ["otomanos", "mongolia"], capital: "Samarcanda",
             cities: ["Bucara", "Herat", "Khiva", "Merv", "Tashkent", "Balkh", "Shahrisabz", "Termez", "Kokand", "Urgench"],
             leaders: ["Tamerlão", "Shah Rukh", "Ulugh Beg"],
         ))),
-        (id: "siberia_ocidental", name: "Sibéria Ocidental", map: Tundra, bonus: StartingWood(60), neighbors: ["siberia_oriental", "mongolia"], people: Some((
+        (id: "siberia_ocidental", name: "Sibéria Ocidental", terrain: "Taiga dos rios Ob e Ienissei, com os Urais a oeste e tundra ao norte", bonus: StartingWood(60), neighbors: ["siberia_oriental", "mongolia"], people: Some((
             name: "Siberianos", bases: ["mongolia", "russia"], capital: "Qashliq",
             cities: ["Chimgi-Tura", "Kyzyl-Tura", "Tobol-Tura", "Tara", "Pelym", "Surgut", "Bardak"],
             leaders: ["Kuchum", "Yadegar", "Taibuga"],
         ))),
-        (id: "siberia_oriental", name: "Sibéria Oriental", map: Tundra, bonus: StartingWealth(50), neighbors: ["mongolia", "coreia", "japao"], people: Some((
+        (id: "siberia_oriental", name: "Sibéria Oriental", terrain: "Tundra e taiga do rio Lena, até Kamchatka e o Amur", bonus: StartingWealth(50), neighbors: ["mongolia", "coreia", "japao"], people: Some((
             name: "Iacutos", bases: ["mongolia", "inuites"], capital: "Saisary",
             cities: ["Suntar", "Viliuisk", "Olekminsk", "Oimiakon", "Churapcha", "Namtsy", "Verkhoiansk"],
             leaders: ["Tygyn", "Ellei", "Omogoi"],
         ))),
-        (id: "mongolia", name: "Mongólia", map: Plains, bonus: ExtraCavalry(1), neighbors: ["china", "coreia", "tibete"], home: Some("mongolia")),
-        (id: "coreia", name: "Coreia e Manchúria", map: Passes, bonus: StartingMetal(50), neighbors: ["china", "japao"], people: Some((
+        (id: "mongolia", name: "Mongólia", terrain: "Estepe entre montanhas, com o deserto de Gobi ao sul", bonus: ExtraCavalry(1), neighbors: ["china", "coreia", "tibete"], home: Some("mongolia")),
+        (id: "coreia", name: "Coreia e Manchúria", terrain: "Península montanhosa e as planícies da Manchúria", bonus: StartingMetal(50), neighbors: ["china", "japao"], people: Some((
             name: "Coreanos", bases: ["china", "japao"], capital: "Pyongyang",
             cities: ["Gungnae", "Hwando", "Jolbon", "Hanseong", "Gaegyeong", "Gyeongju", "Sabi", "Ungjin", "Ansi"],
             leaders: ["Gwanggaeto, o Grande", "Jangsu", "Jumong"],
         ))),
-        (id: "japao", name: "Japão", map: Coast, bonus: ExtraInfantry(1), neighbors: [], home: Some("japao")),
-        (id: "china", name: "China", map: Rivers, bonus: ExtraCitizen(1), neighbors: ["tibete", "indochina"], home: Some("china")),
-        (id: "tibete", name: "Tibete", map: Highlands, bonus: StartingMetal(50), neighbors: ["india", "indochina"], people: Some((
+        (id: "japao", name: "Japão", terrain: "Ilhas compridas e montanhosas", bonus: ExtraInfantry(1), neighbors: [], home: Some("japao")),
+        (id: "china", name: "China", terrain: "Vales do rio Amarelo e do Yangtzé, com serras a oeste", bonus: ExtraCitizen(1), neighbors: ["tibete", "indochina"], home: Some("china")),
+        (id: "tibete", name: "Tibete", terrain: "Planalto gelado entre o Himalaia e o Kunlun", bonus: StartingMetal(50), neighbors: ["india", "indochina"], people: Some((
             name: "Tibetanos", bases: ["china", "india"], capital: "Lhasa",
             cities: ["Shigatse", "Gyantse", "Samye", "Tsetang", "Sakya", "Nagchu", "Chamdo", "Yumbulagang"],
             leaders: ["Songtsen Gampo", "Trisong Detsen", "Ralpacan"],
         ))),
-        (id: "india", name: "Índia", map: Plains, bonus: StartingFood(70), neighbors: ["indochina"], home: Some("india")),
-        (id: "indochina", name: "Indochina", map: Tropical, bonus: StartingFood(60), neighbors: ["insulindia"], home: Some("khmer")),
+        (id: "india", name: "Índia", terrain: "Planície do Ganges e o Decã, com o Himalaia ao norte", bonus: StartingFood(70), neighbors: ["indochina"], home: Some("india")),
+        (id: "indochina", name: "Indochina", terrain: "Floresta, serras e os vales do Mekong e do Irauádi", bonus: StartingFood(60), neighbors: ["insulindia"], home: Some("khmer")),
         // --- Oceania ---
-        (id: "insulindia", name: "Insulíndia", map: Coast, bonus: StartingWealth(70), neighbors: ["australia"], home: Some("java")),
-        (id: "australia", name: "Austrália", map: Desert, bonus: StartingMetal(60), neighbors: ["nova_zelandia"], people: Some((
+        (id: "insulindia", name: "Insulíndia", terrain: "Java, Bornéu e as ilhas em volta, cobertas de floresta", bonus: StartingWealth(70), neighbors: ["australia"], home: Some("java")),
+        (id: "australia", name: "Austrália", terrain: "Deserto no centro, com mata no norte e no leste", bonus: StartingMetal(60), neighbors: ["nova_zelandia"], people: Some((
             name: "Eoras", bases: ["mali", "maias"], capital: "Warrane",
             cities: ["Kamay", "Parramatta", "Woolloomooloo", "Cammeray", "Maroubra", "Coogee", "Bondi"],
             leaders: ["Pemulwuy", "Bennelong"],
         ))),
-        (id: "nova_zelandia", name: "Nova Zelândia", map: Coast, bonus: ExtraInfantry(1), neighbors: [], people: Some((
+        (id: "nova_zelandia", name: "Nova Zelândia", terrain: "Duas ilhas, com os Alpes do Sul nevados", bonus: ExtraInfantry(1), neighbors: [], people: Some((
             name: "Maoris", bases: ["java", "japao"], capital: "Ngaruawahia",
             cities: ["Ohinemutu", "Kororareka", "Kaiapoi", "Maketu", "Otaki", "Waitangi", "Rangiriri"],
             leaders: ["Te Rauparaha", "Hongi Hika", "Te Wherowhero"],
         ))),
-        // No fim da lista, porque o lugar de cada setor nela define o mapa dele.
-        (id: "mexico", name: "México", map: Highlands, bonus: StartingFood(60), neighbors: ["mesoamerica"], home: Some("astecas")),
+        (id: "mexico", name: "México", terrain: "Planalto entre as Sierras Madres, com deserto ao norte", bonus: StartingFood(60), neighbors: ["mesoamerica"], home: Some("astecas")),
     ],
 )
