@@ -113,11 +113,11 @@ npm run package:android    # .apk (precisa do Android SDK e de Java)
 npm run package:mac        # .dmg, só num Mac
 ```
 
-Tudo sai em `web/release`. Com a release criada, o workflow `.github/workflows/installers.yml` testa o `.exe` num Windows do GitHub e tenta fazer o `.dmg`, o que ainda não foi concluído nenhuma vez:
+Tudo sai em `web/release`. Com a release criada, o workflow `.github/workflows/installers.yml` testa o `.exe` num Windows do GitHub, por cima da versão anterior. Com `-f macos=true`, tenta também fazer o `.dmg`, o que ainda não foi concluído nenhuma vez:
 
 ```bash
-gh release create v0.4.0 --draft web/release/a-thousand-banners[-_]0.4.0*.{deb,AppImage,exe,apk}
-gh workflow run installers.yml -f tag=v0.4.0
+gh release create v0.5.0 --draft web/release/a-thousand-banners[-_]0.5.0*.{deb,AppImage,exe,apk}
+gh workflow run installers.yml -f tag=v0.5.0
 ```
 
 - **Android:** o projeto em `android/` põe o jogo de `web/dist` num WebView, sem usar a internet. O botão Voltar vale como `Esc`.

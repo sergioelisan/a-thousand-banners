@@ -1,6 +1,6 @@
 # Compila o instalador de macOS, que não sai no Linux, e abre de verdade os de macOS e Windows.
 # Antes, crie a release (pode ser rascunho) com os instaladores de Linux, Windows e Android. Depois:
-#   gh workflow run installers.yml -f tag=v0.4.0
+#   gh workflow run installers.yml -f tag=v0.5.0
 name: Instaladores
 
 on:
@@ -9,6 +9,10 @@ on:
       tag:
         description: Release que recebe os arquivos
         required: true
+      macos:
+        description: Fazer também o .dmg (ainda não concluído nenhuma vez)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -19,6 +23,7 @@ env:
 
 jobs:
   macos:
+    if: inputs.macos
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -60,7 +65,15 @@ jobs:
       - name: Instalar e abrir o jogo
         run: |
           $setup = Get-Item *-setup.exe
+          # Por cima da última versão publicada, como faz quem já joga: ela não pode sobrar instalada ao lado.
+          gh release download --repo ${{ github.repository }} --pattern "*-setup.exe" --dir anterior
+          Start-Process (Get-Item anterior/*.exe) -ArgumentList "/S" -Wait
           Start-Process $setup -ArgumentList "/S" -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter *.exe | ForEach-Object FullName
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$HOME\Desktop" -Recurse -Filter *.lnk | ForEach-Object FullName
+          $entries = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -match "Banners|Empires")
+          $entries | Format-List DisplayName, DisplayVersion, InstallLocation
+          if ($entries.Count -ne 1) { throw "sobrou outra instalação" }
           $game = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "A Thousand Banners.exe" | Select-Object -First 1
           $env:ROE_QUICKSTART = "1"
           $env:ROE_SCREENSHOT = "$PWD\windows.png"
