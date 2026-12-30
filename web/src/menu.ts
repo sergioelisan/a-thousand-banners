@@ -18,6 +18,8 @@ import fleet from "./menu-fleet.webm";
 import march from "./menu-march.webm";
 import { manualPage } from "./manualpage";
 import { media } from "./media";
+import type { Jukebox } from "./music";
+import { createMusicPage } from "./musicpage";
 import { net, quit, windowed } from "./platform";
 import { createSavesPage } from "./savespage";
 import { touchScreen } from "./touch";
@@ -144,7 +146,7 @@ function createBackdrop() {
   };
 }
 
-export function createMenu(game: Game, ui: HTMLElement) {
+export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox) {
   const backdrop = createBackdrop();
   const root = h("div.menu");
   ui.append(backdrop.root, root);
@@ -166,6 +168,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
 
   const campaign = createWorldMap(game, act);
   const saves = createSavesPage(game);
+  const songs = createMusicPage(game, jukebox, () => volume("Volume", "music"));
   game.closeQuestion = () => {
     if (!saves.reset()) return false;
     game.uiVersion++;
@@ -687,6 +690,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
       fullscreen.available && fullscreenSwitch(),
       act(`Som: ${game.muted ? "desligado" : "ligado"}`, () => game.toggleMute(), { hotkey: "M", note: "Efeitos e música" }),
       musicSwitch(),
+      act("Músicas", () => game.openPage("music"), { note: "Ouvir as músicas do jogo" }),
       h("h2", {}, "Volume"),
       volume("Música", "music"),
       volume("Construções", "buildings"),
@@ -795,6 +799,7 @@ export function createMenu(game: Game, ui: HTMLElement) {
 
   return {
     update(): void {
+      songs.update();
       const newKey = `${game.mode}:${game.uiVersion}`;
       if (newKey === key) return;
       key = newKey;
@@ -803,8 +808,8 @@ export function createMenu(game: Game, ui: HTMLElement) {
       backdrop.show(overVideo, game.reading);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
-      const pages = { main: mainMenu, saves: saves.render, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, install: installSteps, about, changelog, credits, manual: manualScreen };
-      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "manual" ? manualScreen : game.menuPage === "saves" ? saves.render : pause, campaign };
+      const pages = { main: mainMenu, saves: saves.render, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, music: songs.render, install: installSteps, about, changelog, credits, manual: manualScreen };
+      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "music" ? songs.render : game.menuPage === "manual" ? manualScreen : game.menuPage === "saves" ? saves.render : pause, campaign };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");
       const focused = [...controls()].indexOf(document.activeElement as HTMLElement);

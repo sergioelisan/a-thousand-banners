@@ -131,10 +131,10 @@ function onEscape(game: Game): boolean {
   else if (game.menuPage === "saves" && game.closeQuestion()) return true;
   else if (game.mode === "menu") {
     if (game.menuPage === "main") return false;
-    game.openPage(game.menuPage === "changelog" ? "about" : "main");
+    game.openPage(game.menuPage === "changelog" ? "about" : game.menuPage === "music" ? "options" : "main");
   } else if (game.mode === "lobby") game.cancelLobby();
   else if (game.mode === "campaign") game.setMode("menu");
-  else if (game.mode === "paused" && game.menuPage !== "main") game.openPage("main");
+  else if (game.mode === "paused" && game.menuPage !== "main") game.openPage(game.menuPage === "music" ? "options" : "main");
   else if (game.mode === "paused") game.setMode("playing");
   else if (game.placing || game.commandMode !== "default") {
     game.placing = null;

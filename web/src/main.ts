@@ -112,7 +112,7 @@ function mount(game: Game): () => void {
   const touchBar = createTouchBar(game, ui, input);
   const tutor = createTutor(game, scene, ui);
   const watcher = createWatcher(game, ui);
-  const menu = createMenu(game, ui);
+  const menu = createMenu(game, ui, music.jukebox);
 
   /** Pixels desenhados por ponto da tela. No celular, cai se a placa de vídeo não der conta. */
   let sharpness = 2;

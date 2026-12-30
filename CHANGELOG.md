@@ -4,6 +4,12 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
+## Próxima publicação
+
+Tela de músicas
+
+- Opções ganhou a tela Músicas, com todas as músicas do jogo separadas pelo momento em que tocam. Escolha uma para ouvir, pause, avance ou pule para outra; ao terminar, vem a seguinte da lista. Ao sair da tela, volta a música do jogo.
+
 ## 29 de dezembro de 2026, 20h56
 
 O jogo agora se chama A Thousand Banners

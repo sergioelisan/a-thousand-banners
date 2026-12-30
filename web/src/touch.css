@@ -47,6 +47,7 @@
   .card { width: min(470px, 100% - 24px - var(--left) - var(--right)); }
   .playbill { width: min(1160px, 100% - 24px - var(--left) - var(--right)); }
   .saves { width: min(860px, 100% - 24px - var(--left) - var(--right)); }
+  .music { width: min(720px, 100% - 24px - var(--left) - var(--right)); }
   .tutorial { width: min(960px, 100% - 24px - var(--left) - var(--right)); }
   .card ol { margin: 0; padding-left: 1.3em; display: grid; gap: 7px; font-size: 16px; }
   .card button, .stepper button { min-height: 44px; }

@@ -876,6 +876,31 @@ input {
 .report footer div { display: flex; justify-content: space-between; }
 .report footer strong { color: var(--oxblood); }
 
+/* --- Músicas --- */
+
+.music { width: min(720px, 94vw); padding-bottom: 6px; }
+.music .scenes { columns: 2 260px; column-gap: 12px; }
+.music .panel { gap: 5px; break-inside: avoid; }
+.music .panel + .panel { margin-top: 8px; }
+.music .panel button { justify-content: flex-start; gap: 10px; }
+/* Triângulo de tocar ou as duas barras da pausa */
+.music .sign { flex: none; width: 13px; height: 14px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.music .sign.pause { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 65% 100%, 35% 100%, 0 100%); }
+.music footer { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 8px; padding: 8px 0 6px; background: var(--paper); border-top: 3px double var(--ink); }
+.music .now { display: grid; grid-template-columns: 44px minmax(0, 220px) 44px minmax(0, 1fr); gap: 6px; align-items: center; }
+.music .now button { gap: 10px; }
+.music .now .volume { grid-template-columns: minmax(0, 1fr) auto; margin-left: 6px; }
+.music .now output { min-width: 84px; font-size: 15px; }
+/* Em pé no celular, o andamento desce para a própria linha; deitado, tudo cabe numa só. */
+@media (max-width: 600px) {
+  .music .now { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .music .now .volume { grid-column: 1 / -1; margin: 0; }
+}
+@media (max-height: 540px) and (min-width: 601px) {
+  .music footer:has(.now) { grid-template-columns: minmax(0, 1fr) auto; }
+  .music .now { grid-template-columns: 44px minmax(0, 190px) 44px minmax(0, 1fr); }
+}
+
 /* --- Sobre --- */
 
 .about img { display: block; width: min(330px, 100%); height: auto; margin: 2px auto 6px; }

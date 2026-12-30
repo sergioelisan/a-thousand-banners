@@ -33,8 +33,8 @@ export const LIBRARY = "archive";
 export const opensOnMenu = ((env) => !env.ROE_CAMPAIGN &&
   Boolean(env.ROE_MENU || !(env.ROE_QUICKSTART || env.ROE_NATION || env.ROE_DEMO_P10)))(platform.env);
 
-/** Telas do menu principal, com `mode` em `menu`. `options`, `manual` e `saves` também abrem na pausa. */
-export type MenuPage = "main" | "saves" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "install" | "about" | "changelog" | "credits" | "manual";
+/** Telas do menu principal, com `mode` em `menu`. `options`, `music`, `manual` e `saves` também abrem na pausa. */
+export type MenuPage = "main" | "saves" | "tutorial" | "match" | "conquest" | "worldmap" | "grand" | "net" | "options" | "music" | "install" | "about" | "changelog" | "credits" | "manual";
 export type Mode = "menu" | "campaign" | "lobby" | "playing" | "paused";
 export type CommandMode = "default" | "move" | "attack" | "repair";
 export type Sfx = "click" | "order" | "build" | "complete" | "combat" | "alarm" | "age" | "victory";
