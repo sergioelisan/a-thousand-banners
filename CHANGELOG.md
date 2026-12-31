@@ -4,7 +4,7 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
-## Próxima publicação
+## 30 de dezembro de 2026, 21h07
 
 As batalhas do Mapa-múndi no terreno real dos dois setores em guerra
 
