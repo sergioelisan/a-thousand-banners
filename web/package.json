@@ -1,7 +1,7 @@
 {
   "name": "rise-of-empires",
   "productName": "A Thousand Banners",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "RTS histórico: simulação determinística em Rust (WebAssembly) com apresentação em Three.js",
   "author": "Sergio Lisan <sergiolisan@gmail.com>",
   "license": "MIT",

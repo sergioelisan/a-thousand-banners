@@ -4,7 +4,7 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
-## Próxima publicação
+## 31 de dezembro de 2026, 0h13
 
 Mapa-múndi em tabuleiro 3D com peças, construções refeitas e cercos mais longos
 
