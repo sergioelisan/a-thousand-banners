@@ -510,7 +510,7 @@ impl SimWorld {
             Some(target) => Command::AttackUnit { owner, units: escort, target },
             None => {
                 let target = site.center() + Vec2Fx::fromInts(0, 3);
-                Command::MoveUnits { owner, units: escort, target, formation: FormationKind::Box }
+                Command::MoveUnits { owner, units: escort, target, formation: FormationKind::Box, facing: None }
             }
         });
     }

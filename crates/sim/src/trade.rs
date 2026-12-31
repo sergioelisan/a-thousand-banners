@@ -537,7 +537,7 @@ mod tests {
         world.step(&[Command::AttackUnit { owner: ME, units: vec![id], target: foe }]);
         assert!(world.isTrading(world.unit(id).unwrap()));
         let away = world.building(ids[2]).unwrap().centerPos();
-        world.step(&[Command::MoveUnits { owner: ME, units: vec![id], target: away, formation: Default::default() }]);
+        world.step(&[Command::MoveUnits { owner: ME, units: vec![id], target: away, formation: Default::default(), facing: None }]);
         run(&mut world, 700);
         assert_eq!(world.unit(id).unwrap().order, UnitOrder::Idle);
         assert_eq!(world.marketTrade(ids[0]).unwrap().income, 0);

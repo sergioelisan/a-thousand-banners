@@ -1,6 +1,7 @@
 // Roma: concreto, tijolo e mármore; arcos, cúpulas, telhas de terracota e pórticos sobre pódio.
 
 import { tint, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { banner, beast, brazier, BRONZE, cannon, crown, cypress, DARK, figure, GOLD, merlons, spearRack, WATER, WOOD, type Ctx, type Style } from "./kit";
 
 const GLASS: Rgb = [0.1, 0.12, 0.16];
@@ -38,7 +39,7 @@ function arcade({ b, m }: Ctx, y: number, w: number, d: number, size: number, pi
   });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   b.masonry(0, 0, 0, w + 0.05, h * 0.12, d + 0.05, m.stone);
   b.masonry(0, h * 0.12, 0, w, h * 0.88, d, m.wall, { vary: 0.18 });
@@ -63,6 +64,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     b.box(w * 0.22, h + 0.42, -d * 0.12, 0.17, 0.035, 0.17, m.trim);
   }
 }
+
+const house = dressed("roma", bareHouse);
 
 function wall({ b, m }: Ctx, length: number, h: number): void {
   b.masonry(0, 0, 0, length, h, 0.1, m.wall, { course: 0.07, block: 0.13 });

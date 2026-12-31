@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { barrel, beast, brazier, bush, crown, DARK, GOLD, roundTree, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -49,7 +50,7 @@ function chimney({ b }: Ctx, x: number, y: number, z: number, h: number): void {
   for (const s of [-1, 1]) b.cylinder(x + s * 0.03, y + h, z, 0.022, 0.09, tint(BRICK, 1.2), 6);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const door = (y = 0) => b.at(0, y, d / 2, 0, () => {
     b.opening(0, 0, 0, 0.13, h * 0.32, tint(WOOD, 1.2), OAK);
@@ -81,6 +82,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   });
   along(b, w, d, (long) => chimney(c, -long * 0.32, h * 0.8, -0.04, roofH + 0.12));
 }
+
+const house = dressed("inglaterra", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

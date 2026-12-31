@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { brazier, bush, DARK, GOLD, log, sack, SOIL, WOOD, type Ctx, type Style } from "./kit";
 import { along, around, corners, ridge, standard } from "./parts";
 import { civic } from "./plans";
@@ -48,7 +49,10 @@ function barkhouse(c: Ctx, w: number, d: number, h: number, vents: number): void
       const tone = tint(m.roof, 0.86 + 0.24 * ((k * 7) % 4) / 3);
       for (let i = 0; i < arc; i++) {
         const [[y0, z0], [y1, z1]] = [at(i), at(i + 1)];
-        b.quad(v3(x0, y0, z0), v3(x1, y0, z0), v3(x1, y1, z1), v3(x0, y1, z1), tint(tone, i % 2 ? 0.94 : 1.06));
+        // Cada placa cobre a borda da vizinha
+        const lift = b.fine ? 0.016 : 0;
+        b.quad(v3(x0, y0 + lift, z0 * (1 + lift)), v3(x1, y0, z0), v3(x1, y1, z1), v3(x0, y1 + lift, z1 * (1 + lift)), tint(tone, i % 2 ? 0.94 : 1.06));
+        if (lift) b.quad(v3(x0, y0, z0), v3(x0, y0 + lift, z0 * (1 + lift)), v3(x0, y1 + lift, z1 * (1 + lift)), v3(x0, y1, z1), tint(tone, 0.55));
       }
       b.box((x0 + x1) / 2, wallH * 0.08, short / 2 + 0.004, (x1 - x0) * 0.94, wallH * 0.84, 0.014, tint(m.wall, k % 2 ? 1.14 : 0.94));
     }
@@ -106,10 +110,12 @@ function cabin(c: Ctx, w: number, d: number, h: number): void {
   b.at(w / 2 + 0.08, 0, 0, QUARTER, () => clan(b, 0, h * 0.8, 0.01, Math.min(w, d) * 0.12, primary));
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   if (c.age >= 3 && Math.max(w, d) < 1.4) cabin(c, w, d, h);
   else barkhouse(c, w, d, h * 0.86, Math.max(1, Math.round(Math.max(w, d) / 0.6)));
 }
+
+const house = dressed("iroqueses", bareHouse);
 
 function turret({ b, m, primary }: Ctx, h: number, r: number): void {
   // Plataforma de vigia sobre postes, com parapeito de casca
@@ -208,6 +214,7 @@ function hall(c: Ctx, w: number, d: number, h: number): void {
 }
 
 export const iroqueses: Style = civic({
+  stilted: true,
   palettes: [
     { wall: [0.33, 0.23, 0.14], stone: [0.33, 0.28, 0.21], trim: POLE, column: [0.34, 0.22, 0.12], roof: [0.38, 0.28, 0.18], paint: [0.5, 0.12, 0.06] },
     { wall: [0.38, 0.27, 0.17], stone: [0.36, 0.31, 0.24], trim: [0.58, 0.42, 0.24], column: [0.38, 0.25, 0.14], roof: [0.42, 0.32, 0.21], paint: [0.54, 0.12, 0.06] },

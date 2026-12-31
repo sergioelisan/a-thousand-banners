@@ -88,6 +88,10 @@ fn two() -> usize {
     2
 }
 
+fn one() -> u32 {
+    1
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
@@ -149,18 +153,27 @@ enum Request {
     CampaignNew { nation: String, ai: AiDifficulty, goal: usize, seed: u64 },
     CampaignLoad { ron: String },
     CampaignSave,
+    /// A campanha como fica com a batalha em andamento já ganha, sem encerrá-la; nulo se ela não está ganha.
+    CampaignSettled,
     CampaignView,
     CampaignInvade {
         sector: String,
         /// De qual setor do jogador o ataque sai; sem ele, do primeiro que alcança o alvo.
         #[serde(default)]
         from: Option<String>,
+        /// Quantas peças atacam.
+        #[serde(default = "one")]
+        pieces: u32,
     },
+    /// Põe num setor do jogador uma peça da reserva dele.
+    CampaignPlace { sector: String },
+    /// Leva peças de um setor do jogador a outro, vizinho.
+    CampaignMarch { from: String, to: String, pieces: u32 },
     /// Vai a campo contra quem ataca um setor do jogador.
     CampaignDefend,
     /// Deixa essa defesa com a guarnição; devolve se ela resistiu.
     CampaignGarrison,
-    /// Passa a vez sem invadir.
+    /// Encerra a vez do jogador.
     CampaignPass,
     /// Sai da batalha sem consequências (voltar ao menu, iniciar partida avulsa).
     CampaignAbandon,
@@ -183,6 +196,17 @@ impl Game {
 
     fn campaign(&mut self) -> Result<&mut CampaignState, String> {
         self.campaign.as_mut().ok_or_else(|| "nenhuma campanha aberta".into())
+    }
+
+    /// Derrubado o rival, a batalha é do jogador, mesmo com cidades independentes ainda de pé.
+    fn battleWon(&mut self) -> Result<bool, String> {
+        let world = self.world()?;
+        Ok(world.winner == Some(PlayerId(0)) || world.players.iter().all(|p| p.defeatedBy.is_some() != (p.id == PlayerId(0))))
+    }
+
+    fn saveCampaign(campaign: &CampaignState) -> Result<Value, String> {
+        let text = ron::ser::to_string_pretty(campaign, ron::ser::PrettyConfig::default());
+        Ok(json!(text.map_err(|e| format!("serializar campanha: {e}"))?))
     }
 
     /// O mapa e os lugares das capitais nele.
@@ -243,11 +267,16 @@ impl Game {
         self.startOn(plan, &[&camp.playerNation, &rival], camp.battleDifficulty(), |sites| {
             [mine, theirs].into_iter().map(|side| sites[front.seat(side)]).collect()
         })?;
+        // As peças além da primeira viram tropas no começo da partida.
+        let (mut ours, mut others) = (camp.bonuses(&data, &camp.playerNation), camp.bonuses(&data, &rival));
+        let (more, against) = camp.supports();
+        ours.infantry += more;
+        others.infantry += against;
         let world = self.world()?;
-        world.applyCampaignBonuses(PlayerId(0), &camp.bonuses(&data, &camp.playerNation));
+        world.applyCampaignBonuses(PlayerId(0), &ours);
         match people {
             Some(sector) => world.assumePeople(PlayerId(1), &sector),
-            None => world.applyCampaignBonuses(PlayerId(1), &camp.bonuses(&data, &rival)),
+            None => world.applyCampaignBonuses(PlayerId(1), &others),
         }
         // Se só se chega ao rival pelo mar.
         let overseas = !world.map.sameLand(world.cities[0].centerTile, world.cities[1].centerTile);
@@ -333,19 +362,29 @@ impl Game {
                 self.campaign = Some(CampaignState::parse(&ron, &GameData::loadDefault())?);
                 Value::Null
             }
-            Request::CampaignSave => {
-                let config = ron::ser::PrettyConfig::default();
-                json!(
-                    ron::ser::to_string_pretty(self.campaign()?, config)
-                        .map_err(|e| format!("serializar campanha: {e}"))?
-                )
+            Request::CampaignSave => Self::saveCampaign(self.campaign()?)?,
+            Request::CampaignSettled => {
+                if !self.battleWon()? {
+                    return Ok(Value::Null);
+                }
+                let mut camp = self.campaign()?.clone();
+                camp.finishBattle(&GameData::loadDefault(), true);
+                Self::saveCampaign(&camp)?
             }
             Request::CampaignView => {
                 self.campaign.as_ref().map_or(Value::Null, |c| view::campaign(c, &GameData::loadDefault()))
             },
-            Request::CampaignInvade { sector, from } => {
-                self.campaign()?.invade(&GameData::loadDefault(), &sector, from.as_deref())?;
+            Request::CampaignInvade { sector, from, pieces } => {
+                self.campaign()?.invade(&GameData::loadDefault(), &sector, from.as_deref(), pieces)?;
                 self.startBattle()?
+            }
+            Request::CampaignPlace { sector } => {
+                self.campaign()?.place(&sector)?;
+                Value::Null
+            }
+            Request::CampaignMarch { from, to, pieces } => {
+                self.campaign()?.march(&GameData::loadDefault(), &from, &to, pieces)?;
+                Value::Null
             }
             Request::CampaignDefend => {
                 self.campaign()?.defend()?;
@@ -363,7 +402,7 @@ impl Game {
                 Value::Null
             }
             Request::CampaignFinish => {
-                let won = self.world()?.winner == Some(PlayerId(0));
+                let won = self.battleWon()?;
                 match self.campaign()?.finishBattle(&GameData::loadDefault(), won) {
                     Some((sector, won)) => json!({ "won": won, "sector": sector }),
                     None => Value::Null,
@@ -644,7 +683,7 @@ mod tests {
             let from = from.map(String::from);
             play(&|game| {
                 let camp = game.campaign.as_mut().unwrap();
-                camp.threat = Some(roeSim::campaign::Invasion { attacker: "etiopia".into(), sector: "egito".into(), from: from.clone() });
+                camp.threat = Some(roeSim::campaign::Invasion { attacker: "etiopia".into(), sector: "egito".into(), from: from.clone(), pieces: 1 });
                 ok(game, json!({"op":"campaignDefend"}))
             })
         };
@@ -657,6 +696,7 @@ mod tests {
         let (started, _, other, _) = play(&|game| {
             let camp = game.campaign.as_mut().unwrap();
             camp.owners.insert("mesopotamia".into(), "egito".into());
+            camp.pieces.insert("mesopotamia".into(), 2);
             let view = ok(game, json!({"op":"campaignView"}));
             let arabia = view["sectors"].as_array().unwrap().iter().find(|s| s["id"] == "arabia").unwrap();
             assert_eq!(arabia["origins"], json!(["egito", "mesopotamia"]));
@@ -666,7 +706,9 @@ mod tests {
         assert_eq!(started["from"], "mesopotamia");
         assert!(map.tiles() != other.tiles());
         let (started, ..) = play(&|game| {
-            game.campaign.as_mut().unwrap().owners.insert("australia".into(), "egito".into());
+            let camp = game.campaign.as_mut().unwrap();
+            camp.owners.insert("australia".into(), "egito".into());
+            camp.pieces.insert("australia".into(), 2);
             ok(game, json!({"op":"campaignInvade","sector":"nova_zelandia"}))
         });
         assert_eq!(started["overseas"], true);
@@ -684,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn campaignInvasionAppliesBonusesAndRetreatAdvancesTurn() {
+    fn campaignInvasionAppliesBonusesAndRetreatCostsAPiece() {
         let mut game = Game::default();
         ok(&mut game, json!({"op":"campaignNew","nation":"egito","ai":"Normal","goal":18,"seed":5}));
         assert!(game.handle(r#"{"op":"campaignInvade","sector":"japao"}"#).is_err());
@@ -692,8 +734,35 @@ mod tests {
         assert_eq!(game.world().unwrap().player(PlayerId(0)).unwrap().resources.food, 400 + 60);
         assert_eq!(ok(&mut game, json!({"op":"campaignFinish"}))["won"], false);
         let view = ok(&mut game, json!({"op":"campaignView"}));
-        assert_eq!(view["turn"], 2);
+        assert_eq!((&view["turn"], &view["pieces"]), (&json!(1), &json!(2)));
+        ok(&mut game, json!({"op":"campaignPass"}));
+        let view = ok(&mut game, json!({"op":"campaignView"}));
+        assert_eq!((&view["turn"], &view["reserve"]), (&json!(2), &json!(1)));
         assert_eq!(view["sectors"].as_array().unwrap().iter().filter(|s| s["owner"] == "egito").count(), 1);
+    }
+
+    /// Com o rival derrubado, sair da batalha anexa o setor, mesmo que restem cidades independentes por conquistar.
+    #[test]
+    fn aFallenRivalGivesTheSectorEvenWithIndependentCitiesLeft() {
+        for (fallen, won) in [(1, true), (0, false)] {
+            let mut game = Game::default();
+            ok(&mut game, json!({"op":"campaignNew","nation":"brasil","ai":"Normal","goal":18,"seed":5}));
+            ok(&mut game, json!({"op":"campaignInvade","sector":"africa_ocidental","pieces":2}));
+            let world = game.world().unwrap();
+            world.playerMut(PlayerId(fallen)).unwrap().defeatedBy = Some(PlayerId(1 - fallen));
+            assert_eq!(world.winner, None);
+            // Quem sai sem anexar o setor também fica com ele: é esta a campanha que se guarda.
+            let settled = ok(&mut game, json!({"op":"campaignSettled"}));
+            assert!(game.campaign.as_ref().unwrap().battle.is_some());
+            assert_eq!(settled.as_str().map(|ron| {
+                let camp = CampaignState::parse(ron, &GameData::loadDefault()).unwrap();
+                (camp.battle.is_none(), camp.owner("africa_ocidental").map(String::from), camp.have("africa_ocidental"))
+            }), won.then(|| (true, Some("brasil".into()), 2)));
+            assert_eq!(ok(&mut game, json!({"op":"campaignFinish"}))["won"], won);
+            let camp = game.campaign.as_ref().unwrap();
+            let expected = if won { ("brasil", 2, 1) } else { ("mali", 3, 2) };
+            assert_eq!((camp.owner("africa_ocidental").unwrap(), camp.have("africa_ocidental"), camp.have("brasil")), expected);
+        }
     }
 
     /// Olhar um save não mexe na partida, e um que não abre deixa tudo como estava.

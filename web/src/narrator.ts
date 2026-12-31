@@ -206,7 +206,7 @@ export function createNarrator(data: GameData) {
       if (returned || both.some((x) => x.decadence?.capital === city.id || x.decadence?.choices.some((c) => c.city === city.id && c.side === "Invader"))) continue;
       out.push({
         tick: snap.tick, owner: p.id, spot: city.tile, weight: 3, title: `${nameOf(p)}: ${city.name} conquistada`,
-        text: once("capture") ? "Com o Centro Urbano no chão, soldados a pé ou a cavalo o ocuparam. Navios, aeronaves e máquinas de cerco não ocupam cidades: leve infantaria." : versus,
+        text: once("capture") ? "Com o Centro Urbano no chão, soldados a pé ou a cavalo o ocuparam. Navios, aeronaves e máquinas de cerco não ocupam cidades: leve infantaria. A cidade fica parada 2 minutos, em assimilação." : versus,
       });
     }
     for (const site of snap.sites) {

@@ -183,6 +183,7 @@ const PLAYS = {
     (p) => p.train("siege_workshop", "supply_wagon"),
     (p) => p.train("siege_workshop", "siege"),
     (p) => p.march(p.army(), p.spots.flag),
+    often((p) => p.hunt("garrison")),
     often((p) => p.besiege(p.game.snap.cities.find((c) => c.tile.join() === p.spots.town.join()))),
     often((p) => p.besiege(p.game.snap.cities.find((c) => c.tile.join() === p.spots.town.join()))),
   ],

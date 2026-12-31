@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { beast, brazier, bush, crown, cypress, DARK, GOLD, roundTree, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -27,7 +28,7 @@ function block(c: Ctx, w: number, d: number, h: number, pitch = 0.27): void {
   b.paving(0, h + 0.034, 0, w, d, tint(m.wall, 0.9), 0.17);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const door = () => b.at(0, 0, d / 2, 0, () => lancet(b, 0, 0, 0.004, 0.15, h * 0.52, DARK, m.trim, 0.03));
   if (age === 0) {
@@ -50,6 +51,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   });
   if (Math.min(w, d) > 0.5) corners(w - 0.12, d - 0.12, (x, z) => chhatri(b, x, top, z, 0.5, m.trim, domeColor(c)));
 }
+
+const house = dressed("india", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

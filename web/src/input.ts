@@ -1,7 +1,7 @@
 // Mouse e teclado: seleção, ordens contextuais, posicionamento de construções e atalhos.
 
 import * as THREE from "three";
-import { isMilitary, TERRAIN, type Game } from "./game";
+import { isHalted, isMilitary, TERRAIN, type Game } from "./game";
 import { h, setText } from "./dom";
 import { fullscreen } from "./fullscreen";
 import { bindGestures, hint, touchScreen, type Point } from "./touch";
@@ -16,6 +16,10 @@ export interface Keys {
   /** Posição do mouse na janela, ou `null` fora dela. */
   pointer: { x: number; y: number } | null;
 }
+
+/** Quanto o mouse anda, em pixels, e por quanto tempo o botão direito fica apertado para o arrasto indicar uma direção. */
+const AIM_PIXELS = 24;
+const AIM_MS = 120;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -134,6 +138,8 @@ function onEscape(game: Game): boolean {
     game.openPage(game.menuPage === "changelog" ? "about" : game.menuPage === "music" ? "options" : "main");
   } else if (game.mode === "lobby") game.cancelLobby();
   else if (game.mode === "campaign" && game.newspaper) game.readNewspaper(false);
+  else if (game.mode === "campaign" && game.empires) game.showEmpires(false);
+  else if (game.mode === "campaign" && game.sector) game.chooseSector(game.boardOrder ? game.sector : null);
   else if (game.mode === "campaign") game.setMode("menu");
   else if (game.mode === "paused" && game.menuPage !== "main") game.openPage(game.menuPage === "music" ? "options" : "main");
   else if (game.mode === "paused") game.setMode("playing");
@@ -171,6 +177,20 @@ export function createInput(
   const attackMarker = flat("#f53d33", 0.88);
   const markers: { mesh: THREE.Mesh; age: number }[] = [];
 
+  /** Seta no chão, do destino para onde as unidades vão ficar viradas. Aponta para +x e tem comprimento 1. */
+  const arrow = new THREE.Group();
+  const arrowPaint = flat("#ffe14d", 0.95);
+  arrowPaint.toneMapped = false; // como o amarelo de cima
+  arrowPaint.depthTest = false; // senão some atrás de um morro
+  arrowPaint.side = THREE.DoubleSide;
+  const shaft = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2).rotateX(-Math.PI / 2).translate(0.5, 0, 0), arrowPaint);
+  const tip = new THREE.Mesh(new THREE.CircleGeometry(0.5, 3).rotateX(-Math.PI / 2), arrowPaint);
+  const base = new THREE.Mesh(markerShape, arrowPaint);
+  for (const part of [shaft, tip, base]) part.renderOrder = 5;
+  arrow.add(shaft, tip, base);
+  arrow.visible = false;
+  scene.add(arrow);
+
   const box = document.createElement("div");
   box.className = "selection-box";
   box.hidden = true;
@@ -185,6 +205,8 @@ export function createInput(
 
   let cursor: THREE.Vector2 | null = null;
   let dragStart: THREE.Vector2 | null = null;
+  /** Onde se apertou o botão direito, enquanto ele não é solto. A ordem só sai ao soltar. */
+  let aim: { ground: THREE.Vector3; since: number } | null = null;
   let ghostKey = "";
 
   // --- Tela <-> mundo ---
@@ -339,6 +361,13 @@ export function createInput(
       clamp(tx - half, 0, game.map.width - footprint), clamp(ty - half, 0, game.map.height - footprint),
     ];
     return { origin, footprint };
+  }
+
+  /** Se o lugar é da área de uma cidade do jogador que ainda está em assimilação. */
+  function isAssimilating([x, z]: Tile, footprint: number): boolean {
+    const far = (tile: Tile) => Math.hypot(tile[0] - x - footprint / 2, tile[1] - z - footprint / 2);
+    const [city] = game.snap.cities.filter((c) => c.owner === game.localPlayer).sort((a, b) => far(a.tile) - far(b.tile));
+    return city !== undefined && far(city.tile) <= city.range && Boolean(game.building(city.building)?.assimilation);
   }
 
   /** Com `Shift`, a obra entra na fila dos construtores e o modo de construção continua. */
@@ -528,7 +557,7 @@ export function createInput(
   const hasCitizen = () => game.selectedUnits.some((id) => game.unit(id)?.class === "Citizen");
   /** Se um cidadão tem o que fazer na construção: obra, reforma ou coleta. */
   const employs = (b: Building) =>
-    needsWork(b) || (!b.disabled && Boolean(game.data.buildings.find((d) => d.id === b.kind)?.producesResource));
+    needsWork(b) || (!isHalted(b) && Boolean(game.data.buildings.find((d) => d.id === b.kind)?.producesResource));
 
   // --- Botão direito: ordem conforme o que está sob o cursor ---
 
@@ -584,13 +613,68 @@ export function createInput(
     mark(ground.x, ground.z);
   }
 
+  /** Para onde o arrasto com o botão direito aponta, ou `null` se ele ainda é um clique. */
+  function aimed(): THREE.Vector3 | null {
+    if (!aim || !cursor || performance.now() - aim.since < AIM_MS) return null;
+    // A câmera pode ter andado: conta do lugar no mapa, e não do ponto da tela.
+    if (toScreen(aim.ground.x, aim.ground.y, aim.ground.z).distanceTo(cursor) < AIM_PIXELS) return null;
+    const way = groundAt(cursor).sub(aim.ground).setY(0);
+    return way.length() > 0.05 ? way : null;
+  }
+
+  function releaseAim(queued: boolean): void {
+    if (!aim) return;
+    const { ground } = aim;
+    const way = aimed();
+    aim = null;
+    if (game.mode !== "playing" || !game.selectedUnits.length) return;
+    if (!way) return contextOrder(toScreen(ground.x, ground.y, ground.z), queued);
+    way.normalize();
+    game.moveSelected(ground.x, ground.z, queued, [way.x, way.z]);
+    game.playSound("order");
+    mark(ground.x, ground.z);
+  }
+
+  function updateArrow(): void {
+    if (game.mode !== "playing" || !game.selectedUnits.length) aim = null;
+    const way = aimed();
+    arrow.visible = way !== null;
+    if (!aim || !way) return;
+    // Vista de longe ela cresce, para continuar visível.
+    const size = Math.max(1, game.camera.viewHeight / 16);
+    const length = Math.max(1.3 * size, way.length());
+    way.normalize();
+    const end = aim.ground.clone().addScaledVector(way, length);
+    const lift = (x: number, z: number) => Math.max(game.heightAt(x, z), 0.02) + 0.12;
+    arrow.position.set(aim.ground.x, lift(aim.ground.x, aim.ground.z), aim.ground.z);
+    end.y = lift(end.x, end.z);
+    const along = end.sub(arrow.position).normalize();
+    const side = new THREE.Vector3(-way.z, 0, way.x);
+    arrow.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, side.clone().cross(along), side));
+    shaft.position.x = 0.36;
+    shaft.scale.x = length / size - 0.36 - 0.75;
+    tip.position.x = length / size - 0.5;
+    arrow.scale.setScalar(size);
+  }
+
+  // Esc desiste da direção, sem desfazer a seleção.
+  addEventListener("keydown", (e) => {
+    if (!aim || e.code !== "Escape") return;
+    aim = null;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { signal, capture: true });
+
   // --- Eventos ---
 
   const position = (e: MouseEvent) => new THREE.Vector2(e.offsetX, e.offsetY);
   canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
   canvas.addEventListener("pointerleave", () => (cursor = null), { signal });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "touch") cursor = position(e);
+    if (e.pointerType === "touch") return;
+    cursor = position(e);
+    // Com outro botão também apertado, soltar o direito chega como movimento.
+    if (aim && !(e.buttons & 2)) releaseAim(e.shiftKey);
   }, { signal });
   let touched = false;
   canvas.addEventListener("pointerdown", (e) => {
@@ -598,7 +682,13 @@ export function createInput(
     if (touched || game.mode !== "playing") return;
     const point = (cursor = position(e));
     game.hoveredTile = tileUnder(point);
-    if (e.button === 2) contextOrder(point, e.shiftKey);
+    if (e.button === 2) {
+      // Só quem marcha pode ficar virado para um lado; o resto é resolvido na hora.
+      const marches = game.selectedUnits.length && !game.watching && !game.trading && !game.placing && game.commandMode === "default";
+      if (!marches) return contextOrder(point, e.shiftKey);
+      aim = { ground: groundAt(point), since: performance.now() };
+      canvas.setPointerCapture(e.pointerId);
+    }
     if (e.button !== 0) return;
     if (game.commandMode !== "default" && game.selectedUnits.length) runCommandMode(groundAt(point), point, e.shiftKey);
     else if (game.placing) construct(e.shiftKey);
@@ -608,6 +698,10 @@ export function createInput(
     }
   }, { signal });
   canvas.addEventListener("pointerup", (e) => {
+    if (aim && e.pointerType !== "touch") {
+      cursor = position(e);
+      releaseAim(e.shiftKey);
+    }
     if (e.button !== 0 || !dragStart) return;
     const [start, end] = [dragStart, position(e)];
     dragStart = null;
@@ -618,7 +712,7 @@ export function createInput(
   canvas.addEventListener("dblclick", (e) => {
     if (!touched && game.mode === "playing" && !game.placing && game.commandMode === "default") selectSimilar(position(e), e.shiftKey);
   }, { signal });
-  canvas.addEventListener("pointercancel", () => (dragStart = null), { signal });
+  canvas.addEventListener("pointercancel", () => (dragStart = aim = null), { signal });
 
   // --- Toque ---
 
@@ -748,6 +842,7 @@ export function createInput(
       const area = placement();
       if (!area || !game.placing) return;
       if (game.placementAt(game.placing.kind, area.origin, game.placing.wonder).state !== "blocked") construct(game.queueing);
+      else if (isAssimilating(area.origin, area.footprint)) game.showToast("Esta cidade ainda está em assimilação: por ora, nada de novo se constrói nela.");
       else game.showToast("Aí não dá: leve a marca até um lugar em que ela fique verde.");
     },
     update(dt: number): void {
@@ -757,6 +852,7 @@ export function createInput(
       else if (touchScreen) spotTile ??= tileUnder(new THREE.Vector2(canvas.clientWidth / 2, canvas.clientHeight * 0.4));
       game.hoveredTile = cursor ? tileUnder(cursor) : spotTile;
       updateGhost();
+      updateArrow();
       updateWarning();
       box.hidden = !(dragStart && cursor && dragStart.distanceTo(cursor) > 6);
       if (!box.hidden) {

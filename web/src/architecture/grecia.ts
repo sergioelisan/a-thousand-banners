@@ -1,6 +1,7 @@
 // Grécia: mármore branco, ordens dórica e jônica, frontões, acrotérios e azul egeu.
 
 import { tint, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { beast, brazier, BRONZE, bush, cannon, crown, DARK, figure, GOLD, merlons, roundShield, roundTree, spearRack, WOOD, type Ctx, type Style } from "./kit";
 
 const OLIVE: Rgb = [0.12, 0.18, 0.06];
@@ -56,7 +57,7 @@ function stylobate({ b, m }: Ctx, w: number, d: number, h: number): void {
   }
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   b.masonry(0, 0, 0, w + 0.06, h * 0.1, d + 0.06, m.stone);
   b.masonry(0, h * 0.1, 0, w, h * 0.9, d, m.wall, { vary: age === 1 ? 0.07 : 0.1 });
@@ -87,6 +88,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     acroteria(c, d + 0.1, 0.02, d * 0.24, w / 2 + 0.05, 0.1);
   });
 }
+
+const house = dressed("grecia", bareHouse);
 
 /** Pórtico coberto ao longo de X, aberto para +Z. */
 function stoa(c: Ctx, w: number, d: number, h: number, columns: number): void {

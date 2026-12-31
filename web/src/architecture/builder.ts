@@ -13,13 +13,15 @@ const TAU = Math.PI * 2;
 export const QUARTER = Math.PI / 2;
 
 /** Ruído estável por posição: a mesma parede sai igual em toda reconstrução. */
-function speckle(a: number, b: number, c: number): number {
+export function speckle(a: number, b: number, c: number): number {
   const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
   return s - Math.floor(s);
 }
 
 export class Builder extends LowPoly {
   protected matrix = new THREE.Matrix4();
+  /** Se as peças saem com relevo e miudezas; ver `Model`. */
+  readonly fine: boolean = false;
 
   override tri(a: V3, b: V3, c: V3, color: Rgb): void {
     const place = (p: V3) => p.clone().applyMatrix4(this.matrix);
@@ -43,6 +45,11 @@ export class Builder extends LowPoly {
   }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: Rgb): void {
+    this.addBox(v3(x, y + h / 2, z), v3(w, h, d), color);
+  }
+
+  /** Caixa sem o acabamento que `Model` dá às outras. */
+  plain(x: number, y: number, z: number, w: number, h: number, d: number, color: Rgb): void {
     this.addBox(v3(x, y + h / 2, z), v3(w, h, d), color);
   }
 
@@ -209,6 +216,11 @@ export class Builder extends LowPoly {
     }
   }
 
+  /** Fileira que cobre uma cumeeira ou um espigão. */
+  ridgeCap(from: [number, number, number], to: [number, number, number], thick: number, color: Rgb): void {
+    this.beam(from, to, thick, color);
+  }
+
   /** Telhado de duas águas com o frontão voltado para +Z. */
   gable(
     x: number, y: number, z: number, w: number, d: number, h: number, roof: Rgb,
@@ -224,7 +236,7 @@ export class Builder extends LowPoly {
     for (const s of [-1, 1]) {
       this.beam([x + (s * w) / 2, y + rim / 2, inner + 0.03], [x, y + h + rim / 4, inner + 0.03], rim, trim);
     }
-    this.beam([x, y + h + 0.012, z - d / 2], [x, y + h + 0.012, z + d / 2], 0.045, tint(roof, 0.82));
+    this.ridgeCap([x, y + h + 0.012, z - d / 2], [x, y + h + 0.012, z + d / 2], 0.045, tint(roof, 0.82));
   }
 
   /** Telhado de quatro águas; a cumeeira segue o lado maior. */
@@ -238,13 +250,29 @@ export class Builder extends LowPoly {
     const [left, right] = [v3(x - ridge, y + h, z), v3(x + ridge, y + h, z)];
     this.slope(p(-1, 1), p(1, 1), right, left, roof, spacing);
     this.slope(p(1, 1), p(1, -1), right, right, tint(roof, 0.96), spacing);
-    this.quad(p(1, -1), p(-1, -1), left, right, tint(roof, 0.9));
-    this.tri(p(-1, -1), p(-1, 1), left, tint(roof, 0.86));
+    // As águas de trás aparecem de raspão nos telhados baixos
+    this.slope(p(1, -1), p(-1, -1), left, right, tint(roof, 0.9), this.fine ? spacing : 0);
+    this.slope(p(-1, -1), p(-1, 1), left, left, tint(roof, 0.86), this.fine ? spacing : 0);
     const edge = tint(roof, 0.8);
     for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1]]) {
-      this.beam([x + (sx * w) / 2, y + 0.01, z + (sz * d) / 2], [x + sx * ridge, y + h + 0.01, z], 0.04, edge);
+      this.ridgeCap([x + (sx * w) / 2, y + 0.01, z + (sz * d) / 2], [x + sx * ridge, y + h + 0.01, z], 0.04, edge);
     }
-    if (ridge > 0.01) this.beam([x - ridge, y + h + 0.01, z], [x + ridge, y + h + 0.01, z], 0.045, edge);
+    if (ridge > 0.01) this.ridgeCap([x - ridge, y + h + 0.01, z], [x + ridge, y + h + 0.01, z], 0.045, edge);
+  }
+
+  /** Superfície do telhado curvo: `drop` desce o ponto. */
+  protected curve(
+    x: number, y: number, z: number, w: number, d: number, h: number, ridge: number, lift: number,
+  ): (side: number, s: number, t: number, drop?: number) => V3 {
+    // `s` de -1 a 1 ao longo do beiral, `t` de 0 (beiral) a 1 (cumeeira).
+    return (side: number, s: number, t: number, drop = 0): V3 => {
+      const [sin, cos] = [Math.round(Math.sin(side * QUARTER)), Math.round(Math.cos(side * QUARTER))];
+      const flare = 1 + 0.05 * s ** 4 * (1 - t);
+      const eave = side % 2 ? v3(sin * w / 2, 0, -s * sin * d / 2) : v3(s * cos * w / 2, 0, cos * d / 2);
+      const top = side % 2 ? v3(sin * ridge, 0, 0) : v3(s * cos * ridge, 0, 0);
+      const flat = eave.multiplyScalar(flare).lerp(top, t);
+      return v3(x + flat.x, y + h * t ** 1.55 + lift * s ** 4 * (1 - t) ** 2 - drop, z + flat.z);
+    };
   }
 
   /** Telhado chinês: águas côncavas, cantos erguidos, espigões e cumeeira ornamentada. */
@@ -253,15 +281,7 @@ export class Builder extends LowPoly {
     lift = 0.13,
   ): void {
     const levels = 4;
-    // `s` de -1 a 1 ao longo do beiral, `t` de 0 (beiral) a 1 (cumeeira).
-    const point = (side: number, s: number, t: number, drop = 0): V3 => {
-      const [sin, cos] = [Math.round(Math.sin(side * QUARTER)), Math.round(Math.cos(side * QUARTER))];
-      const flare = 1 + 0.05 * s ** 4 * (1 - t);
-      const eave = side % 2 ? v3(sin * w / 2, 0, -s * sin * d / 2) : v3(s * cos * w / 2, 0, cos * d / 2);
-      const top = side % 2 ? v3(sin * ridge, 0, 0) : v3(s * cos * ridge, 0, 0);
-      const flat = eave.multiplyScalar(flare).lerp(top, t);
-      return v3(x + flat.x, y + h * t ** 1.55 + lift * s ** 4 * (1 - t) ** 2 - drop, z + flat.z);
-    };
+    const point = this.curve(x, y, z, w, d, h, ridge, lift);
     for (let side = 0; side < 4; side++) {
       const strips = Math.max(6, Math.round((side % 2 ? d : w) / 0.085));
       for (let i = 0; i < strips; i++) {
@@ -323,6 +343,42 @@ export class Builder extends LowPoly {
       }
       const top = sections[last];
       this.tri(v3(top[3] ?? 0, top[0], 0), p(top, k + 1), p(top, k), paint(last - 1, k));
+    }
+  }
+
+  /** Membro roliço por uma linha de pontos, cada um com o seu raio: pescoços, pernas, braços, troncos. */
+  limb(points: [number, number, number, number][], color: Rgb, sides = 6): void {
+    this.shell(this.rings(points, sides), color);
+  }
+
+  protected rings(points: [number, number, number, number][], sides: number): V3[][] {
+    const centers = points.map(([x, y, z]) => v3(x, y, z));
+    return points.map(([, , , r], i) => {
+      const dir = centers[Math.min(i + 1, centers.length - 1)].clone().sub(centers[Math.max(0, i - 1)]).normalize();
+      const side = Math.abs(dir.z) > 0.9 ? v3(1, 0, 0) : v3(0, 0, 1);
+      side.addScaledVector(dir, -side.dot(dir)).normalize();
+      const up = dir.clone().cross(side);
+      return Array.from({ length: sides }, (_, k) => {
+        const angle = (TAU * k) / sides;
+        return centers[i].clone().addScaledVector(up, Math.cos(angle) * r).addScaledVector(side, -Math.sin(angle) * r);
+      });
+    });
+  }
+
+  /** Superfície entre anéis de pontos, com as duas pontas fechadas. */
+  protected shell(rings: V3[][], color: Paint): void {
+    const sides = rings[0].length;
+    const paint = (row: number, side: number) => (typeof color === "function" ? color(row, side) : color);
+    for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < sides; k++) {
+      const l = (k + 1) % sides;
+      this.quad(rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k], paint(i, k));
+    }
+    for (const [ring, flip] of [[rings[0], true], [rings[rings.length - 1], false]] as const) {
+      const center = ring.reduce((sum, p) => sum.add(p), v3(0, 0, 0)).multiplyScalar(1 / sides);
+      for (let k = 0; k < sides; k++) {
+        const [p, q] = [ring[k], ring[(k + 1) % sides]];
+        this.tri(center, flip ? q : p, flip ? p : q, paint(flip ? 0 : rings.length - 2, k));
+      }
     }
   }
 

@@ -8,6 +8,7 @@ import { parseCredits } from "./credits";
 import { button, h } from "./dom";
 import { fullscreen } from "./fullscreen";
 import { mapKey, NET_PORT, type Game, type MapTab, type SavedMap, type VolumeChannel } from "./game";
+import type { Keys } from "./input";
 import { install } from "./install";
 import { LESSON_GROUPS } from "./lessons";
 import logo from "./logo.png";
@@ -147,7 +148,7 @@ function createBackdrop() {
   };
 }
 
-export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox) {
+export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox, keys: Keys) {
   const backdrop = createBackdrop();
   const root = h("div.menu");
   ui.append(backdrop.root, root);
@@ -167,7 +168,7 @@ export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox) {
     game.uiVersion++;
   };
 
-  const campaign = createWorldMap(game, act);
+  const campaign = createWorldMap(game, act, keys);
   const saves = createSavesPage(game);
   const songs = createMusicPage(game, jukebox, () => volume("Volume", "music"));
   game.closeQuestion = () => {
@@ -576,7 +577,7 @@ export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox) {
     const lengths = ["Curta", "Média", "Longa"];
     return h("div.card.paper", {},
       h("h1", {}, "Mapa-múndi"),
-      h("p", {}, "Um mapa dividido em setores, e cada civilização começa com um. A cada turno, invada um setor vizinho."),
+      h("p", {}, "Um mapa dividido em setores, e cada civilização começa com um. Mova suas peças no tabuleiro para guarnecer setores e invadir os vizinhos. Conquistar rende peças novas."),
       c && !c.lost && act("Continuar campanha", () => game.openCampaign(), {
         primary: true,
         note: `${game.nation(c.nation)?.name}, turno ${c.turn}, ${c.owned} de ${c.goal} setores`,
@@ -791,26 +792,28 @@ export function createMenu(game: Game, ui: HTMLElement, jukebox: Jukebox) {
       }),
       act("Opções", () => game.openPage("options")),
       act("Manual", () => game.openManual(), touchScreen ? {} : { hotkey: "F1" }),
-      game.campaign?.battle && act("Recuar para o mapa-múndi", () => game.finishBattle(), {
-        note: game.campaign.battle.attacker === game.campaign.nation ? "Desiste da invasão e encerra a sua vez" : "Entrega o setor ao invasor",
+      game.campaign?.battle && act(game.battleWon ? "Voltar ao mapa-múndi" : "Recuar para o mapa-múndi", () => game.finishBattle(), {
+        note: game.battleWon ? "A batalha está ganha, e o setor é seu" : game.campaign.battle.attacker === game.campaign.nation ? "Desiste da invasão e perde uma peça" : "Entrega o setor ao invasor",
       }),
       act(game.lesson || game.watching ? "Voltar às lições" : "Voltar ao menu principal", () => game.returnToMenu()),
       quit && act("Sair do jogo", quit),
     );
 
   return {
-    update(): void {
+    update(dt: number, now: number): void {
       songs.update();
+      campaign.update(dt, now);
       const newKey = `${game.mode}:${game.uiVersion}`;
       if (newKey === key) return;
       key = newKey;
       root.hidden = game.mode === "playing";
+      if (game.mode !== "campaign") campaign.close();
       const overVideo = game.mode === "menu" || game.mode === "lobby";
       backdrop.show(overVideo, game.reading);
       root.classList.toggle("over-video", overVideo);
       if (root.hidden) return void root.replaceChildren();
       const pages = { main: mainMenu, saves: saves.render, tutorial, match: newMatch, conquest, worldmap: worldMap, grand, net: network, options, music: songs.render, install: installSteps, about, changelog, credits, manual: manualScreen };
-      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "music" ? songs.render : game.menuPage === "manual" ? manualScreen : game.menuPage === "saves" ? saves.render : pause, campaign };
+      const screens = { menu: pages[game.menuPage], lobby, paused: game.menuPage === "options" ? options : game.menuPage === "music" ? songs.render : game.menuPage === "manual" ? manualScreen : game.menuPage === "saves" ? saves.render : pause, campaign: campaign.render };
       // Redesenhar não pode tirar o foco de quem navega pelo teclado; numa tela nova, ele vai ao primeiro botão.
       const controls = () => root.querySelectorAll<HTMLElement>("button, select, input");
       const focused = [...controls()].indexOf(document.activeElement as HTMLElement);

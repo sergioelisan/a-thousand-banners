@@ -62,16 +62,38 @@
   .title nav button { min-height: 46px; }
   /* Ocupa a margem de baixo, para o menu não passar a rolar nas telas baixas. */
   .title .edition { margin-block: -6px -10px; }
-  .campaign { padding: calc(6px + var(--top)) calc(6px + var(--right)) calc(6px + var(--bottom)) calc(6px + var(--left)); gap: 6px; }
-  .campaign .chart, .campaign aside { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  /* O mapa não encolhe além do que o dedo acerta: rola dentro da moldura. */
-  .campaign svg { width: max(100%, 1080px); }
+  .war-hud {
+    height: calc(150px + var(--bottom)); padding: 6px calc(8px + var(--right)) calc(6px + var(--bottom)) calc(8px + var(--left)); gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) 176px;
+  }
+  .war-hud.with-news { grid-template-columns: auto minmax(0, 1fr) 96px 176px; }
+  .atlas-frame { display: none; }
+  .realm { min-width: 0; max-width: 150px; font-size: 14px; }
+  .realm h1 { font-size: 20px; }
+  .briefing { padding: 7px 11px; -webkit-overflow-scrolling: touch; }
+  .campaign h2 { font-size: 18px; }
+  /* Os botões vêm antes do texto, para não ficarem abaixo da dobra. */
+  .briefing section > :is(h2, .heading) { order: -2; }
+  .briefing .row { order: -1; }
+  .briefing .row button, .campaign .targets button, .commands button { min-height: 44px; }
+  .campaign > aside { right: calc(8px + var(--right)); bottom: calc(158px + var(--bottom)); max-height: calc(100% - 166px - var(--top) - var(--bottom)); }
+  /* O jornal dobrado mostra só o nome. */
+  .campaign .gazette { padding: 6px; }
+  .campaign .gazette :is(.text, small) { display: none; }
+  .campaign .gazette .masthead { padding: 0; border: 0; font-size: 14px; }
   .reading-desk { padding: calc(6px + var(--top)) calc(6px + var(--right)) calc(6px + var(--bottom)) calc(6px + var(--left)); gap: 6px; }
   .newspaper { -webkit-overflow-scrolling: touch; }
-  .campaign aside button { min-height: 44px; }
-  /* Em pé, o mapa fica em cima e as ordens embaixo. */
   @media (orientation: portrait) {
-    .campaign { grid-template: auto minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr); }
+    .war-hud {
+      height: calc(300px + var(--bottom)); grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    }
+    .war-hud.with-news { grid-template-columns: minmax(0, 1fr) 100px; }
+    .with-news > :is(.briefing, .commands) { grid-column: 1 / -1; }
+    .with-news > section:has(.gazette) { grid-area: 1 / 2; }
+    .realm { max-width: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+    .realm h1 { width: 100%; }
+    .commands { grid-template-columns: 1fr 1fr; align-content: stretch; }
+    .campaign > aside { left: calc(8px + var(--left)); width: auto; bottom: calc(304px + var(--bottom)); max-height: calc(100% - 312px - var(--top) - var(--bottom)); }
   }
   .fatal { user-select: text; -webkit-user-select: text; }
 }
@@ -130,6 +152,11 @@
   .orders.mixed .label { display: grid; }
   .orders.cards div { grid-template-rows: 87px; }
   .actions button:has(small) { width: 84px; height: 100%; font-size: 12px; gap: 2px; }
+  .biography { width: min(256px, 100vw - 112px); padding: 4px 10px; }
+  .biography small { font-size: 10.5px; }
+  .biography strong { font-size: 14.5px; }
+  .biography strong::after { height: 5px; margin: 2px auto; }
+  .biography p { font-size: 12.5px; line-height: 1.1; }
   .actions button:has(small) > img { width: 28px; height: 28px; }
   .orders.exchange button { width: 88px; height: 42px; padding: 1px 3px; gap: 3px; font-size: 11px; }
   .orders.exchange button > img { width: 22px; height: 22px; }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::TICKS_PER_SECOND;
 use crate::ai::{AiDifficulty, decideAiCommands};
 use crate::combat::{Stance, 
-    CombatEvent, buildingCounterMultiplierPct, canCaptureCities, computeDamage, counterMultiplierPct,
+    CombatEvent, buildingCounterMultiplierPct, buildingPacePct, canCaptureCities, computeDamage, counterMultiplierPct,
     Reaction, ReactionKind, TOWER_PACE_PCT, paced, reactionTo, unitPacePct,
 };
 use crate::command::{BuildingId, CityId, Command, PlayerId, SiteId, UnitId};
@@ -115,6 +115,10 @@ pub struct Unit {
     /// A marcha atual saiu da fila.
     #[serde(default)]
     pub waypointQueued: bool,
+    /// Para onde o jogador mandou ficar virada ao chegar. Vale até a próxima ordem: quem volta ao posto
+    /// depois de uma luta se vira de novo para lá.
+    #[serde(default)]
+    pub heading: Option<Vec2Fx>,
     /// Velocidade do grupo que recebeu a ordem atual, a do mais lento, em centésimos de tile por segundo;
     /// 0 é a da própria unidade.
     #[serde(default)]
@@ -238,6 +242,9 @@ const TASK_LIMIT: usize = 20;
 /// Quanto dura uma coleta com outra tarefa atrás dela.
 const TASK_GATHER_TICKS: u32 = 30 * TICKS_PER_SECOND;
 
+/// De quantos em quantos ticks um cidadão repara um ponto de vida de uma construção que está sendo atacada.
+const SIEGE_REPAIR_TICKS: u64 = 8;
+
 /// Unidades que uma construção aceita na fila de treino, contando a atual.
 const TRAIN_QUEUE_LIMIT: usize = 10;
 
@@ -294,6 +301,12 @@ pub struct Building {
     /// Quem ergueu a construção, se ela foi conquistada: a arquitetura continua a do povo de origem.
     #[serde(default)]
     pub founder: Option<PlayerId>,
+    /// Ticks que faltam para uma construção tomada à força funcionar para o novo dono (ver `assimilation.rs`).
+    #[serde(default)]
+    pub assimilation: u32,
+    /// Dano que ainda não chegou a um ponto de vida, em centésimos.
+    #[serde(default)]
+    pub wear: i32,
 }
 
 impl Building {
@@ -303,6 +316,11 @@ impl Building {
 
     /// Pronta, de pé e em funcionamento.
     pub fn isActive(&self) -> bool {
+        self.isStanding() && self.assimilation == 0
+    }
+
+    /// Pronta e de pé, mesmo que ainda esteja sendo assimilada: já conta para o tamanho da cidade.
+    pub fn isStanding(&self) -> bool {
         self.isComplete() && self.hp > 0 && !self.disabled
     }
 
@@ -919,7 +937,7 @@ impl SimWorld {
     /// Quantas unidades deste tipo o jogador pode ter, pelas construções prontas que as treinam.
     pub fn unitLimitFor(&self, owner: PlayerId, kind: &str) -> Option<u32> {
         let def = self.data.unit(kind).filter(|d| d.maxPerTrainer > 0)?;
-        let trainers = self.buildings.iter().filter(|b| b.owner == owner && b.kind == def.trainedAt && b.isComplete() && !b.disabled);
+        let trainers = self.buildings.iter().filter(|b| b.owner == owner && b.kind == def.trainedAt && b.isComplete() && !b.disabled && b.assimilation == 0);
         Some(def.maxPerTrainer * trainers.count() as u32)
     }
 
@@ -1188,6 +1206,10 @@ impl SimWorld {
 
         let centerTile = (tile.0 + def.footprint / 2, tile.1 + def.footprint / 2);
         let tileOwner = self.territory.ownerAtTile(centerTile.0, centerTile.1);
+        // Numa cidade em assimilação nada de novo se ergue.
+        if self.cityInReach(owner, centerTile).is_some_and(|c| self.isAssimilating(c)) {
+            return false;
+        }
         if counting && self.quotaAt(owner, kind, centerTile).is_some_and(|(_, quota)| !quota.hasRoom()) {
             return false;
         }
@@ -1565,6 +1587,7 @@ impl SimWorld {
         self.stepCombatAndCapture();
         self.stepAttrition();
         self.stepDecadence();
+        self.stepAssimilation();
         self.stepTasks();
         self.stepExploration();
 
@@ -1608,6 +1631,9 @@ impl SimWorld {
             if let Some(reaction) = unit.reaction.filter(|r| r.left > 0) {
                 reaction.hash(&mut hasher);
             }
+            if let Some(heading) = unit.heading {
+                heading.hash(&mut hasher);
+            }
             if let Some(general) = unit.commander {
                 general.hash(&mut hasher);
             }
@@ -1634,6 +1660,12 @@ impl SimWorld {
             }
             if b.disabled {
                 b.disabled.hash(&mut hasher);
+            }
+            if b.assimilation > 0 {
+                b.assimilation.hash(&mut hasher);
+            }
+            if b.wear > 0 {
+                b.wear.hash(&mut hasher);
             }
             for r in &b.researchQueue {
                 r.id.hash(&mut hasher);
@@ -1684,7 +1716,7 @@ impl SimWorld {
                     u.order = UnitOrder::Move { target };
                 }
             }
-            Command::MoveUnits { owner, units, target, formation } => {
+            Command::MoveUnits { owner, units, target, formation, facing } => {
                 self.clearTasks(*owner, units);
                 let validIds: Vec<UnitId> = units
                     .iter()
@@ -1694,8 +1726,9 @@ impl SimWorld {
                 if validIds.is_empty() {
                     return;
                 }
+                let facing = facing.map(Vec2Fx::normalizeOrZero).filter(|f| *f != Vec2Fx::ZERO);
                 let paces = self.groupPaces(*owner, &validIds);
-                for (id, slot) in self.marchPlan(&validIds, *target, *formation, None) {
+                for (id, slot) in self.marchPlan(&validIds, *target, *formation, None, facing) {
                     let pace = paces.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
                     // As carruagens de comércio só andam, e só param, nas ruas e estradas.
                     let wagon = self.unit(id).filter(|u| u.class == UnitClass::Trade).map(|u| u.pos);
@@ -1705,6 +1738,7 @@ impl SimWorld {
                         u.target = Some(slot);
                         u.order = UnitOrder::Move { target: slot };
                         u.waypoint = Some(*target);
+                        u.heading = facing;
                         u.pace = pace;
                     }
                 }
@@ -1793,7 +1827,7 @@ impl SimWorld {
                             return;
                         }
                         if let Some(res) =
-                            self.data.building(&b.kind).filter(|_| !b.disabled).and_then(|d| d.producesResource)
+                            self.data.building(&b.kind).filter(|_| !b.disabled && b.assimilation == 0).and_then(|d| d.producesResource)
                         {
                             let mut claimed = self.claimedHarvestTiles(*owner);
                             for &id in units {
@@ -1928,7 +1962,7 @@ impl SimWorld {
                 if b.owner != *owner || !b.isComplete() || b.hp <= 0 || b.trainQueue.len() >= TRAIN_QUEUE_LIMIT {
                     return;
                 }
-                if b.demolition.is_some() {
+                if b.demolition.is_some() || b.assimilation > 0 {
                     return;
                 }
                 let Some(uDef) = self.data.unit(unitKind).cloned() else { return };
@@ -2110,6 +2144,8 @@ impl SimWorld {
             autoRally: None,
             founder: None,
             disabled: false,
+            assimilation: 0,
+            wear: 0,
             researchQueue: Vec::new(),
             demolition: None,
             attackCooldown: 0,
@@ -2132,6 +2168,7 @@ impl SimWorld {
                 u.taskGather = None;
                 u.waypoint = None;
                 u.waypointQueued = false;
+                u.heading = None;
                 u.pace = 0;
                 u.exploring = false;
                 u.post = None;
@@ -2234,11 +2271,11 @@ impl SimWorld {
                 let mut task = tasks.remove(0);
                 let pace = self.taskPace(owner, id, &task);
                 let mut clicked = None;
-                if let Command::MoveUnits { units, target, formation, .. } = &mut task {
+                if let Command::MoveUnits { units, target, formation, facing, .. } = &mut task {
                     clicked = Some(*target);
                     if units.iter().filter_map(|&id| self.unit(id)).any(|u| self.isGeneral(u)) {
                         let from = self.unit(id).and_then(|u| u.waypoint);
-                        let plan = self.marchPlan(units, *target, *formation, from);
+                        let plan = self.marchPlan(units, *target, *formation, from, *facing);
                         if let Some((_, slot)) = plan.into_iter().find(|(member, _)| *member == id) {
                             *target = slot;
                         }
@@ -2431,7 +2468,7 @@ impl SimWorld {
     fn stepResearch(&mut self) {
         let mut finished: Vec<(PlayerId, String)> = Vec::new();
         for b in &mut self.buildings {
-            if !b.isComplete() || b.hp <= 0 || b.demolition.is_some() {
+            if !b.isActive() || b.demolition.is_some() {
                 continue;
             }
             let Some(current) = b.researchQueue.first_mut() else { continue };
@@ -2459,7 +2496,7 @@ impl SimWorld {
     fn stepProduction(&mut self) {
         let mut spawned: Vec<(PlayerId, String, Vec2Fx, BuildingId)> = Vec::new();
         for b in &mut self.buildings {
-            if !b.isComplete() || b.hp <= 0 || b.demolition.is_some() || b.trainQueue.is_empty() {
+            if !b.isActive() || b.demolition.is_some() || b.trainQueue.is_empty() {
                 continue;
             }
             if b.trainQueue[0].remainingTicks > 0 {
@@ -2553,6 +2590,7 @@ impl SimWorld {
             units: vec![id],
             target: slot,
             formation: FormationKind::Box,
+            facing: None,
         });
     }
 
@@ -2592,6 +2630,18 @@ impl SimWorld {
         // 1. Construção e Reforma/Reparo por cidadãos adjacentes.
         let mut buildWork: Vec<(BuildingId, u32)> = Vec::new();
         let mut repairWork: Vec<(BuildingId, i32)> = Vec::new();
+        // Sob ataque o reparo quase para: no ritmo comum, um só cidadão anularia um exército.
+        let besieged: BTreeSet<BuildingId> = self
+            .units
+            .iter()
+            .filter_map(|u| match u.order {
+                UnitOrder::AttackBuilding(id) => Some((u, self.building(id)?)),
+                _ => None,
+            })
+            .filter(|(u, b)| b.owner != u.owner && b.edgeDistance(u.pos) <= u.range + fxFromHundredths(BUILDING_REACH))
+            .map(|(_, b)| b.id)
+            .collect();
+        let isHurried = self.tick % SIEGE_REPAIR_TICKS == 0;
         for i in 0..self.units.len() {
             match self.units[i].order {
                 UnitOrder::Build(bid) => {
@@ -2614,7 +2664,7 @@ impl SimWorld {
                         .map(|b| (b.edgeDistance(self.units[i].pos), b.centerPos()));
                     if let Some((edgeDist, bCenter)) = targetInfo {
                         if edgeDist <= Fx::from_num(2) {
-                            repairWork.push((bid, 4));
+                            repairWork.push((bid, if !besieged.contains(&bid) { 4 } else { i32::from(isHurried) }));
                             self.units[i].workAnim = WorkAnim::Building;
                             self.units[i].facing = (bCenter - self.units[i].pos).normalizeOrZero();
                         }
@@ -2626,6 +2676,10 @@ impl SimWorld {
             }
         }
         for (bid, heal) in repairWork {
+            // Caído o centro, não se conserta nada com o inimigo à porta: a cidade nunca seria tomada.
+            if self.building(bid).is_some_and(|b| b.hp <= 0 && self.isOverrun(b)) {
+                continue;
+            }
             if let Ok(idx) = self.buildings.binary_search_by_key(&bid, |x| x.id) {
                 let b = &mut self.buildings[idx];
                 b.hp = (b.hp + heal).min(b.maxHp);
@@ -2697,7 +2751,7 @@ impl SimWorld {
                     }
                     Some(b) if b.isComplete() => {
                         if let Some(res) =
-                            self.data.building(&b.kind).filter(|_| !b.disabled).and_then(|d| d.producesResource)
+                            self.data.building(&b.kind).filter(|_| !b.disabled && b.assimilation == 0).and_then(|d| d.producesResource)
                         {
                             let uid = self.units[i].id;
                             let hasSlot = self.buildingAssignedWorkers(b.id) < b.workerSlots;
@@ -2831,7 +2885,7 @@ impl SimWorld {
         let playerIds: Vec<PlayerId> = self.players.iter().map(|p| p.id).collect();
         for pid in playerIds {
             let Some(player) = self.player(pid) else { continue };
-            let cap = player.effectiveCommerceCap(&self.data, self.cityCount(pid));
+            let cap = player.effectiveCommerceCap(&self.data, self.workingCityCount(pid));
             let taxPct = player.taxPct(&self.data);
             let sources = self.productionSources(pid);
             let (mut caps, mut finalRates) = (ResourceBundle::ZERO, ResourceBundle::ZERO);
@@ -2934,8 +2988,7 @@ impl SimWorld {
                         if isWalkableHere(self, target) {
                             self.units[i].pos = target;
                         }
-                        self.units[i].target = None;
-                        self.units[i].order = UnitOrder::Idle;
+                        self.arrive(i);
                         continue;
                     }
                 } else {
@@ -3015,8 +3068,7 @@ impl SimWorld {
                 self.units[i].pos = nextPos;
                 self.units[i].facing = combinedDir;
                 if arriving.is_some() && nextPos == goalPos {
-                    self.units[i].target = None;
-                    self.units[i].order = UnitOrder::Idle;
+                    self.arrive(i);
                 }
             } else {
                 let slideX = self.map.clampPoint(Vec2Fx::new(nextPos.x, unitPos.y));
@@ -3028,10 +3080,19 @@ impl SimWorld {
                     self.units[i].pos = slideY;
                     self.units[i].facing = (slideY - unitPos).normalizeOrZero();
                 } else if matches!(self.units[i].order, UnitOrder::Move { .. }) {
-                    self.units[i].target = None;
-                    self.units[i].order = UnitOrder::Idle;
+                    self.arrive(i);
                 }
             }
+        }
+    }
+
+    /// Acaba a marcha: a unidade para e, se não tem mais aonde ir, se vira para a direção que lhe indicaram.
+    fn arrive(&mut self, i: usize) {
+        let u = &mut self.units[i];
+        u.target = None;
+        u.order = UnitOrder::Idle;
+        if u.tasks.is_empty() {
+            u.facing = u.heading.unwrap_or(u.facing);
         }
     }
 
@@ -3333,7 +3394,12 @@ impl SimWorld {
     fn returnToPost(&mut self, i: usize) {
         let u = &self.units[i];
         let Some(post) = u.post.filter(|post| u.stance == Stance::Defend && *post != u.pos) else {
-            self.units[i].post = None;
+            let u = &mut self.units[i];
+            u.post = None;
+            // Sem ter saído do lugar, volta a olhar para onde a mandaram.
+            if u.stance != Stance::Attack {
+                u.facing = u.heading.unwrap_or(u.facing);
+            }
             return;
         };
         // Uma construção pode ter sido erguida ali nesse meio-tempo.
@@ -3551,7 +3617,7 @@ impl SimWorld {
                         if edgeDist <= attacker.range + fxFromHundredths(BUILDING_REACH) {
                             let mult = buildingCounterMultiplierPct(attacker.class);
                             let dmg = computeDamage(attacker.attack, mult, tArmor);
-                            bldDmg.push((bid, dmg));
+                            bldDmg.push((bid, dmg * buildingPacePct(attacker.class)));
                             self.units[i].attackCooldown = attacker.attackCooldownMax;
                             self.units[i].facing = (tCenter - attacker.pos).normalizeOrZero();
                             self.combatEvents.push(CombatEvent {
@@ -3634,12 +3700,15 @@ impl SimWorld {
 
         // Aplica danos às construções; Centros Urbanos chegam a 0 HP e ficam capturáveis!
         let mut destroyedBuildings: Vec<BuildingId> = Vec::new();
+        // Em centésimos de ponto de vida.
         for (bid, dmg) in bldDmg {
             let protection = self.building(bid).map_or(0, |b| self.protectionPct(b));
-            let dmg = (dmg * (100 - protection) / 100).max(1);
             if let Ok(idx) = self.buildings.binary_search_by_key(&bid, |b| b.id) {
                 let isCity = self.buildings[idx].cityId.is_some();
-                self.buildings[idx].hp = (self.buildings[idx].hp - dmg).max(0);
+                let b = &mut self.buildings[idx];
+                b.wear += dmg * (100 - protection) / 100;
+                b.hp = (b.hp - b.wear / 100).max(0);
+                b.wear %= 100;
                 if !isCity && self.buildings[idx].hp == 0 {
                     destroyedBuildings.push(bid);
                 }
@@ -3706,6 +3775,14 @@ impl SimWorld {
         }
     }
 
+    /// Se há por perto tropas de outro império que possam conquistar a cidade desta construção.
+    fn isOverrun(&self, b: &Building) -> bool {
+        let at = b.centerPos();
+        self.units.iter().any(|u| {
+            u.owner != b.owner && u.owner != PlayerId::NATIVE && canCaptureCities(u.class) && u.pos.distance(at) <= Fx::from_num(AGGRO_RADIUS)
+        })
+    }
+
     pub(crate) fn removeBuildings(&mut self, ids: &[BuildingId]) {
         for id in ids {
             if let Some(b) = self.building(*id).cloned() {
@@ -3724,6 +3801,7 @@ impl SimWorld {
         let centerTile = self.cities[cIdx].centerTile;
         let radius = self.cityRadius(&self.cities[cIdx]) as i32;
         let cityBid = self.cities[cIdx].buildingId;
+        let assimilation = if stormed { self.assimilationFor(&self.cities[cIdx], newOwner) } else { 0 };
         // As construções principais seguem a cidade a que pertencem, mesmo as que ficam na borda dela.
         let principals: Vec<BuildingId> = self
             .buildings
@@ -3750,6 +3828,7 @@ impl SimWorld {
                 b.autoRally = None;
                 b.researchQueue.clear();
                 b.demolition = None;
+                b.assimilation = assimilation;
             } else if b.owner == oldOwner && b.cityId.is_none() && (newOwner != PlayerId::NATIVE || b.kind != TRADING_POST) {
                 let isPrincipal = self.data.building(&b.kind).is_some_and(|d| d.isPrincipal);
                 let (bx, by) = b.centerTile();
@@ -3757,6 +3836,7 @@ impl SimWorld {
                 let dy = by as i32 - centerTile.1 as i32;
                 if if isPrincipal { principals.contains(&b.id) } else { dx * dx + dy * dy <= radius * radius } {
                     b.disabled = isPrincipal;
+                    b.assimilation = assimilation;
                     b.founder = b.founder.or(Some(oldOwner));
                     b.owner = newOwner;
                     b.trainQueue.clear();
@@ -3876,13 +3956,14 @@ impl SimWorld {
     }
 
     /// Onde cada unidade do grupo para. Com um General entre elas, em ordem de batalha; sem ele, soltas.
-    /// `from` é de onde o grupo vem, se não for de onde está.
+    /// `from` é de onde o grupo vem, se não for de onde está; `facing`, para onde fica virado, se não for para onde anda.
     fn marchPlan(
         &self,
         ids: &[UnitId],
         target: Vec2Fx,
         formation: FormationKind,
         from: Option<Vec2Fx>,
+        facing: Option<Vec2Fx>,
     ) -> Vec<(UnitId, Vec2Fx)> {
         let units: Vec<&Unit> = ids.iter().filter_map(|&id| self.unit(id)).collect();
         let general = units.iter().find(|u| self.isGeneral(u));
@@ -3897,7 +3978,7 @@ impl SimWorld {
             let size = Fx::from_num(group.len() as i32);
             let center = Vec2Fx::new(sum.x / size, sum.y / size);
             let offsets = if let Some(general) = general {
-                let mut forward = (target - from.unwrap_or(center)).normalizeOrZero();
+                let mut forward = facing.unwrap_or(target - from.unwrap_or(center)).normalizeOrZero();
                 if forward == Vec2Fx::ZERO {
                     forward = general.facing.normalizeOrZero();
                 }
@@ -3931,6 +4012,7 @@ impl SimWorld {
         let Some(general) = ids.iter().filter_map(|&id| self.unit(id)).find(|u| self.isGeneral(u)) else { return };
         let marching = matches!(general.order, UnitOrder::Move { .. });
         let heading = general.waypoint.filter(|_| marching);
+        let facing = general.heading;
         let free: Vec<UnitId> = ids
             .iter()
             .copied()
@@ -3948,12 +4030,13 @@ impl SimWorld {
         }
         let from = if heading.is_none() { Some(target) } else { None };
         let paces = self.groupPaces(owner, &free);
-        for (id, slot) in self.marchPlan(&free, target, formation, from) {
+        for (id, slot) in self.marchPlan(&free, target, formation, from, facing) {
             let pace = paces.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
             if let Some(u) = self.unitMut(id) {
                 u.target = Some(slot);
                 u.order = UnitOrder::Move { target: slot };
                 u.waypoint = heading;
+                u.heading = facing;
                 u.pace = pace;
                 u.post = None;
             }
@@ -4101,6 +4184,7 @@ impl SimWorld {
             taskGather: None,
             waypoint: None,
             waypointQueued: false,
+            heading: None,
             pace: 0,
             exploring: false,
             raiding: false,
@@ -4152,6 +4236,8 @@ impl SimWorld {
             autoRally: None,
             founder: None,
             disabled: false,
+            assimilation: 0,
+            wear: 0,
             researchQueue: Vec::new(),
             demolition: None,
             attackCooldown: 0,
@@ -4355,7 +4441,7 @@ impl SimWorld {
             sources.push((city.owner, city.centerTile, self.cityRange(city) * EMPIRE_REACH_PCT / 100));
         }
         for b in &self.buildings {
-            if !b.isComplete() || b.disabled || b.cityId.is_some() || b.owner == PlayerId::NATIVE {
+            if !b.isComplete() || b.disabled || b.assimilation > 0 || b.cityId.is_some() || b.owner == PlayerId::NATIVE {
                 continue;
             }
             if let Some(def) = self.data.building(&b.kind) {
@@ -4543,7 +4629,7 @@ impl SimWorld {
         let maxSq = maxRadius * maxRadius;
         let mut best: Option<(i32, BuildingId)> = None;
         for b in &self.buildings {
-            if b.owner != owner || b.kind != kind || !b.isComplete() {
+            if b.owner != owner || b.kind != kind || !b.isActive() {
                 continue;
             }
             let (bx, by) = b.centerTile();
@@ -5062,7 +5148,7 @@ mod tests {
         busy.step(&[]);
         assert_eq!(order(&busy, soldier), UnitOrder::AttackUnit(enemy));
         let mut queued = world.clone();
-        let walk = Command::MoveUnits { owner: me, units: vec![soldier], target: at(30, 49), formation: FormationKind::Box };
+        let walk = Command::MoveUnits { owner: me, units: vec![soldier], target: at(30, 49), formation: FormationKind::Box, facing: None };
         queued.step(&[Command::Queue { command: Box::new(walk) }]);
         assert!(matches!(order(&queued, soldier), UnitOrder::Move { .. }));
 
@@ -5116,6 +5202,7 @@ mod tests {
             world.units[1].hp = 100_000;
             let flee = Command::MoveUnits {
                 owner: foe, units: vec![bait], target: Vec2Fx::tileCenter(80, 48), formation: FormationKind::Box,
+                facing: None,
             };
             for _ in 0..4 {
                 world.step(&[]);
@@ -5164,6 +5251,11 @@ mod tests {
         let soldier = world.spawnUnitInternal(foe, "infantry", Vec2Fx::tileCenter(46, 45));
         run(&mut world, 12);
         assert_eq!(world.unit(id).unwrap().order, UnitOrder::AttackUnit(soldier));
+        // Sozinho, um soldado leva minutos para derrubar uma torre.
+        for id in [tower, farm] {
+            let at = world.buildings.iter().position(|b| b.id == id).unwrap();
+            world.buildings[at].hp /= 8;
+        }
         run(&mut world, 6000);
         assert!(world.unit(soldier).is_none() && world.unit(citizen).is_none());
         assert!(world.building(tower).is_none() && world.building(farm).is_none(), "não deixa nada de pé");
@@ -5314,7 +5406,7 @@ mod tests {
 
         // Uma marcha muda o posto.
         let target = Vec2Fx::tileCenter(40, 48);
-        world.step(&[Command::MoveUnits { owner: me, units: vec![id], target, formation: FormationKind::Box }]);
+        world.step(&[Command::MoveUnits { owner: me, units: vec![id], target, formation: FormationKind::Box, facing: None }]);
         for _ in 0..300 {
             world.step(&[]);
         }
@@ -5730,7 +5822,7 @@ mod tests {
                 builders: vec![builder],
                 wonderId: None,
             },
-            Command::MoveUnits { owner: me, units: vec![walker], target: far, formation: FormationKind::Box },
+            Command::MoveUnits { owner: me, units: vec![walker], target: far, formation: FormationKind::Box, facing: None },
             Command::Explore { owner: me, units: vec![explorer], start: true },
         ]);
         let temple = world.buildingAtTile(site.0, site.1).expect("templo fundado").id;
@@ -5786,6 +5878,7 @@ mod tests {
             units: vec![inside, trained],
             target: far,
             formation: FormationKind::Box,
+            facing: None,
         }]);
         for _ in 0..400 {
             world.step(&[]);
@@ -5982,6 +6075,7 @@ mod tests {
             units: vec![airId],
             target: Vec2Fx::fromInts(50, 50),
             formation: FormationKind::Box,
+            facing: None,
         }]);
         for _ in 0..300 {
             world.step(&[]);
@@ -6190,6 +6284,7 @@ mod tests {
         };
         let walk = |tile: (u32, u32)| Command::MoveUnits {
             owner: me, units: vec![id], target: Vec2Fx::tileCenter(tile.0, tile.1), formation: FormationKind::Box,
+            facing: None,
         };
         let (farm, mine, goal) = ((x + 4, y - 8), (x - 6, y - 8), (x, y - 10));
         world.map.setTile(mine.0 - 2, mine.1, TerrainType::Mountain);
@@ -6254,7 +6349,7 @@ mod tests {
         let points = [(x + 8, y - 6), (x + 8, y - 12), (x, y - 12)].map(|(x, y)| Vec2Fx::tileCenter(x, y));
         // Um inimigo perto do primeiro ponto não desvia quem ainda tem para onde ir.
         let enemy = world.spawnUnitInternal(PlayerId(1), "citizen", Vec2Fx::tileCenter(x + 13, y - 6));
-        let walk = |target| Command::MoveUnits { owner: me, units: ids.clone(), target, formation: FormationKind::Box };
+        let walk = |target| Command::MoveUnits { owner: me, units: ids.clone(), target, formation: FormationKind::Box, facing: None };
         let queue = |command| Command::Queue { command: Box::new(command) };
         world.step(&points.map(|p| queue(walk(p))));
         let mut seen = vec![Vec::new(); ids.len()];
@@ -6286,6 +6381,90 @@ mod tests {
             let u = world.unit(id).unwrap();
             assert!(u.tasks.is_empty() && !u.waypointQueued);
         }
+    }
+
+    #[test]
+    fn troopsFaceWhereTheyWereTold() {
+        let me = PlayerId(0);
+        let mut world = SimWorld::newMatch(MapGrid::new(96, 96), GameData::loadDefault(), "grecia", "roma");
+        world.units.clear();
+        let (x, y) = world.cities[0].centerTile;
+        let at = |dx: i32, dy: i32| Vec2Fx::tileCenter((x as i32 + dx) as u32, (y as i32 + dy) as u32);
+        let mut ids: Vec<UnitId> = (0..4).map(|i| world.spawnUnitInternal(me, "infantry", at(i, -8))).collect();
+        let walk = |units: &[UnitId], target, facing| Command::MoveUnits {
+            owner: me,
+            units: units.to_vec(),
+            target,
+            formation: FormationKind::Line,
+            facing,
+        };
+        let queue = |command| Command::Queue { command: Box::new(command) };
+        let settle = |world: &mut SimWorld| {
+            for _ in 0..500 {
+                world.step(&[]);
+            }
+            assert!(world.units.iter().all(|u| u.order == UnitOrder::Idle));
+        };
+        let (north, west) = (Vec2Fx::fromInts(0, -1), Vec2Fx::fromInts(-1, 0));
+        let faces = |world: &SimWorld, way| world.units.iter().all(|u| u.facing == way);
+
+        // Marcham para leste e, ao chegar, viram para o norte; o tamanho do vetor não importa.
+        world.step(&[walk(&ids, at(10, -8), Some(Vec2Fx::fromInts(0, -3)))]);
+        settle(&mut world);
+        assert!(faces(&world, north));
+
+        // Na fila, só o último ponto conta, e o save guarda a direção.
+        world.step(&[queue(walk(&ids, at(10, -14), None)), queue(walk(&ids, at(4, -14), Some(north)))]);
+        let text = crate::save::serializeWorld(&world).unwrap();
+        world = crate::save::deserializeWorld(&text, GameData::loadDefault()).unwrap();
+        settle(&mut world);
+        assert!(faces(&world, north));
+
+        // Um clique simples esquece a direção: ficam virados para onde andaram.
+        world.step(&[walk(&ids, at(10, -14), None)]);
+        settle(&mut world);
+        assert!(world.units.iter().all(|u| u.heading.is_none()) && !faces(&world, north));
+
+        // Com um General, a linha se forma de frente para a direção, e não para o caminho; trocar a formação a mantém.
+        ids.push(world.spawnUnitInternal(me, "general", at(12, -12)));
+        let ahead = |world: &SimWorld| {
+            let general = world.unit(ids[4]).unwrap().pos;
+            ids[..4].iter().all(|&id| world.unit(id).unwrap().pos.x < general.x)
+        };
+        world.step(&[walk(&ids, at(10, -8), Some(west))]);
+        settle(&mut world);
+        assert!(faces(&world, west) && ahead(&world));
+        world.step(&[Command::SetFormation { owner: me, units: ids.clone(), formation: FormationKind::Box }]);
+        settle(&mut world);
+        world.step(&[Command::SetFormation { owner: me, units: ids.clone(), formation: FormationKind::Line }]);
+        settle(&mut world);
+        assert!(faces(&world, west) && ahead(&world));
+
+        // Na defesa, quem saiu para lutar volta ao posto e à direção.
+        world.step(&[Command::SetStance { owner: me, units: ids.clone(), stance: Stance::Defend }]);
+        let foe = world.spawnUnitInternal(PlayerId(1), "citizen", at(15, -8));
+        for _ in 0..600 {
+            world.step(&[]);
+        }
+        assert!(world.unit(foe).is_none());
+        settle(&mut world);
+        assert!(faces(&world, west) && ahead(&world));
+    }
+
+    /// Um save de antes de haver direção continua abrindo, com a fila de ordens dele.
+    #[test]
+    fn savesWithoutFacingStillOpen() {
+        let me = PlayerId(0);
+        let mut world = SimWorld::newMatch(MapGrid::new(96, 96), GameData::loadDefault(), "grecia", "roma");
+        let id = world.units.iter().find(|u| u.owner == me).unwrap().id;
+        let target = world.unit(id).unwrap().pos;
+        let walk = Command::MoveUnits { owner: me, units: vec![id], target, formation: FormationKind::Box, facing: None };
+        world.unitMut(id).unwrap().tasks = vec![walk.clone()];
+        let text = crate::save::serializeWorld(&world).unwrap();
+        let old: String = text.split_inclusive('\n').filter(|l| !["facing: None,", "heading: None,"].contains(&l.trim())).collect();
+        assert!(old.len() < text.len() && !old.contains("heading"));
+        let world = crate::save::deserializeWorld(&old, GameData::loadDefault()).unwrap();
+        assert_eq!(world.unit(id).unwrap().tasks, [walk]);
     }
 
     #[test]
@@ -6324,7 +6503,7 @@ mod tests {
         let there = Vec2Fx::tileCenter(9, 9);
         world.step(&[
             explore(&ids[..1], false),
-            Command::MoveUnits { owner: me, units: vec![ids[1]], target: there, formation: FormationKind::Box },
+            Command::MoveUnits { owner: me, units: vec![ids[1]], target: there, formation: FormationKind::Box, facing: None },
         ]);
         assert_eq!(world.unit(ids[0]).unwrap().order, UnitOrder::Idle);
         assert!(!world.unit(ids[0]).unwrap().exploring && !world.unit(ids[1]).unwrap().exploring);
@@ -6780,6 +6959,7 @@ mod tests {
             .collect();
         let go = |units: &[UnitId], target| Command::MoveUnits {
             owner: me, units: units.to_vec(), target, formation: FormationKind::Box,
+            facing: None,
         };
         let far = start + Vec2Fx::fromInts(0, 40);
         // Tiles andados por segundo, em centésimos, por cada unidade.
@@ -6855,6 +7035,7 @@ mod tests {
         let (first, second) = (start + Vec2Fx::fromInts(0, 14), start + Vec2Fx::fromInts(14, 14));
         let go = |units: &[UnitId], target| Command::MoveUnits {
             owner: me, units: units.to_vec(), target, formation: FormationKind::Line,
+            facing: None,
         };
         let at = |w: &SimWorld, i: usize| w.unit(ids[i]).unwrap().pos;
 

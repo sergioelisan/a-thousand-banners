@@ -3,7 +3,6 @@
 
 import type * as THREE from "three";
 import { tint, type Rgb } from "../lowpoly";
-import { Builder } from "./builder";
 import { arabes } from "./arabes";
 import { astecas } from "./astecas";
 import { bantu } from "./bantu";
@@ -12,6 +11,7 @@ import { cartago } from "./cartago";
 import { cityCenter } from "./centers";
 import { china } from "./china";
 import { buildSite, university, WORK_PLANS } from "./common";
+import { guardPost } from "./dressing";
 import { egito } from "./egito";
 import { etiopia } from "./etiopia";
 import { franca } from "./franca";
@@ -30,6 +30,7 @@ import { archive } from "./libraries";
 import { maias } from "./maias";
 import { mali } from "./mali";
 import { mesopotamia } from "./mesopotamia";
+import { Model } from "./model";
 import { mongolia } from "./mongolia";
 import { otomanos } from "./otomanos";
 import { academy, forum, grandLibrary, parliament, supremeTemple } from "./principals";
@@ -58,9 +59,9 @@ export interface BuildingLook {
   accent: Rgb;
 }
 
-export function buildBuildingMesh(look: BuildingLook): THREE.BufferGeometry {
+export function buildBuildingMesh(look: BuildingLook, fine = true): THREE.BufferGeometry {
   const { kind, footprint, primary, accent } = look;
-  const b = new Builder();
+  const b = new Model(fine);
   const style = STYLES[look.nation] ?? roma;
   const age = Math.min(3, Math.max(0, look.age));
   const c: Ctx = { b, m: style.palettes[age], age, primary, accent };
@@ -76,7 +77,7 @@ export function buildBuildingMesh(look: BuildingLook): THREE.BufferGeometry {
       case "library": b.at(0, 0, 0, 0, () => university(c, style), footprint / 3); break;
       case "archive": archive(c, style, look.nation); break;
       case "barracks": style.barracks(c); break;
-      case "tower": style.tower(c); break;
+      case "tower": style.tower(c); guardPost(c); break;
       case "castle": style.castle(c); break;
       case "palace": style.palace(c); break;
       case "forum": forum(c, style, look.nation); break;

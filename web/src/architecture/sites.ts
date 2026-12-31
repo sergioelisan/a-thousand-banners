@@ -2,8 +2,11 @@
 
 import type * as THREE from "three";
 import { tint, v2, v3, type Rgb } from "../lowpoly";
-import { Builder } from "./builder";
+import type { Builder } from "./builder";
 import { amphora, beast, bush, cart, crate, DARK, GOLD, LEAF, log, palm, roundTree, sack, SOIL, stall, STRAW, WATER, WOOD, type Ctx, type Style } from "./kit";
+
+import { Model } from "./model";
+import { edging, firewood, hen, ladder, laundry, pot, stores } from "./props";
 
 type Spot = [number, number];
 /** Põe algo no chão, na altura do terreno daquele ponto. */
@@ -103,7 +106,7 @@ const RESOURCES: Record<string, (b: Builder, place: Place, spots: Spot[]) => voi
 
 /** Recurso exclusivo, em volta do centro do tile dele. */
 export function buildResource(id: string, exploited: boolean, heightAt: (x: number, z: number) => number): THREE.BufferGeometry {
-  const b = new Builder();
+  const b = new Model();
   const place: Place = (x, z, yaw, draw, scale = 1) => b.at(x, heightAt(x, z), z, yaw, draw, scale);
   (RESOURCES[id] ?? RESOURCES.ruins)(b, place, exploited ? AROUND : [...AROUND, ...INSIDE]);
   return b.build();
@@ -115,19 +118,43 @@ function hut(b: Builder, i: number): void {
   b.lathe(0, 0.36, 0, [[0.92, 0], [0.7, 0.34], [0.36, 0.72], [0, 0.98]], tint(THATCH, 0.9 + 0.1 * (i % 2)), 12, 0.86);
   b.at(0, 0, 0.7, 0, () => b.arch(0, 0, 0.02, 0.26, 0.36, DARK, WOOD, 0.04));
   amphora(b, 0.72, 0, 0.62, 0.22);
+  // Faixa pintada, esteios do beiral e o que se guarda em volta
+  if (b.fine) for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    b.at(0, 0, 0, a, () => {
+      b.beam([0, 0, 0.8], [0, 0.42, 0.84], 0.035, tint(WOOD, 1.2));
+      b.plate([[-0.07, 0], [0.07, 0], [0, 0.1]], 0, 0.22, 0.72, 0.02, k % 2 ? [0.55, 0.16, 0.07] : [0.8, 0.7, 0.5]);
+    });
+  }
+  b.lathe(0, 1.28, 0, [[0.09, 0], [0.05, 0.08], [0, 0.18]], tint(WOOD, 1.3), 7);
+  if (i % 2) firewood(b, -0.74, 0, 0.56, 0.6);
+  else laundry(b, 0.86, 0, -0.1, 1.5, 0.6, [[0.7, 0.2, 0.1], [0.84, 0.76, 0.56], [0.16, 0.36, 0.42]]);
+  hen(b, 0.5, 0, 0.94, i);
 }
 
 /** Casa grande dos povos originários, comprida e coberta de palha. */
 function longhouse(b: Builder): void {
   b.box(0, -0.3, 0, 2.7, 0.36, 2.3, SOIL);
   b.box(0, 0.06, 0, 2.3, 0.6, 1.3, ADOBE);
-  b.addGabledRoof(v2(0, 0), 0.62, v2(2.7, 1.9), 1.05, THATCH);
+  b.at(0, 0.62, 0, Math.PI / 2, () => b.gable(0, 0, 0, 1.9, 2.7, 1.05, THATCH, { spacing: 0.09, front: ADOBE, trim: WOOD }));
   b.beam([-1.38, 1.66, 0], [1.38, 1.66, 0], 0.09, tint(THATCH, 0.7));
   b.spread(6, 2.2, (x) => {
     b.beam([x, 0.06, 0.86], [x, 0.7, 0.86], 0.07, WOOD);
     b.beam([x, 0.06, -0.86], [x, 0.7, -0.86], 0.07, WOOD);
   });
   b.at(0, 0.06, 0.66, 0, () => b.arch(0, 0, 0.02, 0.4, 0.46, DARK, WOOD, 0.05));
+  // Paredes de esteiras entre esteios, travessas do telhado e fumeiros
+  if (b.fine) {
+    b.spread(12, 2.2, (x, i) => {
+      if (Math.abs(x) < 0.32) return;
+      b.box(x, 0.1, 0.655, 0.03, 0.54, 0.03, WOOD);
+      for (const y of [0.18, 0.36, 0.54]) b.box(x, y, 0.652, 0.17, 0.03, 0.014, tint(THATCH, i % 2 ? 1.3 : 0.9));
+    });
+    for (const [t, y] of [[0.78, 0.84], [0.46, 1.18], [0.14, 1.52]]) for (const s of [-1, 1]) b.beam([-1.36, y, s * t], [1.36, y, s * t], 0.032, tint(WOOD, 1.5));
+    for (const x of [-0.7, 0.7]) b.at(x, 1.6, 0, 0, () => b.gable(0, 0, 0, 0.3, 0.3, 0.16, THATCH, { spacing: 0.08, rim: 0.02 }));
+  }
+  firewood(b, -0.95, 0.06, 0.98, 0, 0.5);
+  stores(b, 1.0, 0.06, 0.96, 0.2);
   // Postes esculpidos
   for (const s of [-1, 1]) {
     b.box(s * 0.55, 0.06, 1.05, 0.15, 0.95, 0.15, tint(WOOD, 1.6));
@@ -149,6 +176,21 @@ function adobeHouse(b: Builder, i: number): void {
   }
   b.spread(4, 1.1, (x) => b.beam([x, 0.58, 0.68], [x, 0.58, 0.82], 0.05, WOOD));
   b.at(0.2, 0, 0.7, 0, () => b.arch(0, 0, 0.01, 0.28, 0.42, DARK, tint(wall, 1.2), 0.04));
+  // Janelas de treliça, tijolos à mostra onde o reboco caiu, terraço em uso
+  b.at(-0.36, 0, 0.7, 0, () => b.opening(0, 0.26, 0, 0.2, 0.24, DARK, tint(WOOD, 1.4)));
+  b.at(0.75, 0, 0, Math.PI / 2, () => b.spread(2, 0.7, (x) => b.arch(x, 0.24, 0, 0.18, 0.28, DARK, tint(wall, 1.2), 0.03)));
+  if (b.fine) {
+    for (const [x, y, z, turn] of [[-0.6, 0.06, 0.701, 0], [0.56, 0.46, 0.701, 0], [0.751, 0.05, -0.5, 1], [0.751, 0.48, 0.42, 1]]) b.at(x, y, z, turn * Math.PI / 2, () => {
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3 - (r % 2); k++) b.box((k - 1 + (r % 2) / 2) * 0.075, r * 0.04, 0, 0.068, 0.034, 0.014, [0.5, 0.27, 0.15]);
+    });
+    b.spread(5, 1.1, (z) => b.beam([0.7, 0.58, z], [0.84, 0.58, z], 0.05, WOOD));
+  }
+  ladder(b, 0.92, 0, 0.3, Math.PI / 2, 0.86, 0.16);
+  if (i % 2) laundry(b, 0.3, 0.7, 0.2, 0.5, 0.7, [[0.76, 0.24, 0.1], [0.86, 0.8, 0.66], [0.2, 0.4, 0.5]]);
+  else for (const [x, z] of [[-0.4, -0.3], [0.1, 0.2]]) b.at(x, 0.7, z, 0.3, () => b.box(0, 0, 0, 0.5, 0.02, 0.34, x < 0 ? [0.62, 0.16, 0.08] : [0.2, 0.36, 0.46]));
+  pot(b, 0.52, 0, 0.84, 0.24, [0.85, 0.2, 0.15]);
+  amphora(b, -0.62, 0, 0.84, 0.26);
+  amphora(b, -0.48, 0, 0.9, 0.22);
 }
 
 /** Sede da cidade independente do Velho Mundo: pórtico e cúpula. */
@@ -161,14 +203,27 @@ function domedHall(b: Builder): void {
   b.dome(0, 1.39, -0.2, 0.7, 0.66, [0.2, 0.42, 0.42], 14);
   b.spread(5, 1.9, (x) => b.cylinder(x, 0.12, 0.9, 0.085, 0.8, MARBLE, 9));
   b.box(0, 0.92, 0.9, 2.2, 0.13, 0.3, tint(MARBLE, 1.05));
-  b.at(0, 0.12, 0.65, 0, () => b.arch(0, 0, 0.02, 0.42, 0.6, DARK, tint(wall, 1.2), 0.05));
+  b.at(0, 0.12, 0.65, 0, () => {
+    b.arch(0, 0, 0.02, 0.42, 0.6, DARK, tint(wall, 1.2), 0.05);
+    for (const x of [-0.78, 0.78]) b.arch(x, 0.24, 0, 0.24, 0.42, DARK, tint(wall, 1.2), 0.04);
+  });
+  b.at(1.1, 0.12, -0.2, Math.PI / 2, () => b.spread(4, 1.26, (x) => b.arch(x, 0.24, 0, 0.22, 0.42, DARK, tint(wall, 1.2), 0.035)));
+  // Tambor com janelas, remate da cúpula, escada e cobertura do pórtico
+  for (let i = 0; i < 14; i++) b.at(0, 1.2, -0.2, (i / 14) * Math.PI * 2, () => b.at(0, 0, 0.71, 0, () => b.arch(0, 0, 0, 0.13, 0.17, DARK, tint(wall, 1.2), 0.02)));
+  b.lathe(0, 2.03, -0.2, [[0.1, 0], [0.05, 0.08], [0.09, 0.14], [0, 0.34]], GOLD, 8);
+  b.at(0, 1.05, 0.88, Math.PI / 2, () => b.gable(0, 0, 0, 0.42, 2.3, 0.16, [0.42, 0.13, 0.05], { spacing: 0.09, front: wall, trim: MARBLE }));
+  b.steps(0, -0.02, 1.28, 1.3, 0.14, 0.16, 3, MARBLE);
+  for (const s of [-1, 1]) {
+    pot(b, s * 0.5, 0.12, 1.12, 0.3, [0.85, 0.2, 0.15]);
+    b.lathe(s * 1.0, 1.17, 0.52, [[0.08, 0], [0.12, 0.1], [0.05, 0.16], [0, 0.26]], MARBLE, 8);
+  }
 }
 
 /** Cidade independente, em volta do centro. `houses` são os cantos e os lados das casas em relação a ele. */
 export function buildFreeCity(
   native: boolean, houses: { x: number; z: number; footprint: number }[], heightAt: (x: number, z: number) => number,
 ): THREE.BufferGeometry {
-  const b = new Builder();
+  const b = new Model();
   houses.forEach(({ x, z, footprint }, i) => {
     const [cx, cz] = [x + footprint / 2, z + footprint / 2];
     b.at(cx, heightAt(cx, cz), cz, 0, () => {
@@ -201,6 +256,15 @@ export function tradingPost(c: Ctx, s: Style): void {
   b.at(-0.36, 0, -0.38, 0, () => {
     b.box(0, 0, 0, 0.84, 0.42, 0.72, [0.82, 0.74, 0.56]);
     b.addGabledRoof(v2(0, 0), 0.4, v2(1.02, 0.92), 0.46, primary);
+    if (b.fine) {
+      // Listras, estais e estacas da tenda
+      for (let i = 0; i < 5; i++) b.at(-0.408 + i * 0.204, 0, 0, 0, () => {
+        const at = (z: number, y: number): [number, number, number] => [0, y, z];
+        for (const s of [-1, 1]) b.beam(at(s * 0.46, 0.405), at(0, 0.865), 0.022, i % 2 ? accent : [0.88, 0.82, 0.68]);
+      });
+      for (const x of [-0.5, 0, 0.5]) b.beam([x, 0.4, 0.45], [x * 1.1, 0.01, 0.66], 0.008, [0.8, 0.72, 0.5]);
+      b.spread(8, 0.96, (x, i) => b.plate([[-0.055, 0], [0, -0.07], [0.055, 0]], x, 0.41, 0.47, 0.012, i % 2 ? accent : primary));
+    }
     b.beam([-0.55, 0.86, 0], [0.55, 0.86, 0], 0.05, accent);
     b.at(0, 0, 0.36, 0, () => b.arch(0, 0, 0.01, 0.26, 0.34, DARK, accent, 0.04));
   });
@@ -215,4 +279,11 @@ export function tradingPost(c: Ctx, s: Style): void {
   for (const [x, z, h] of [[-0.16, 0.6, 0.24], [-0.05, 0.7, 0.2]]) amphora(b, x, 0.012, z, h);
   b.box(-0.7, 0.012, 0.78, 0.3, 0.1, 0.16, WATER);
   s.flag(c, 0.82, 0.82, 1.3);
+  if (b.fine) {
+    // Tapetes enrolados, fogareiro e o camelo de carga do Mercador
+    for (const [i, color] of [primary, accent, [0.14, 0.34, 0.42] as Rgb].entries()) b.beam([-0.84, 0.05 + (i === 2 ? 0.07 : 0), 0.08 + i * 0.09 - (i === 2 ? 0.13 : 0)], [-0.6, 0.05 + (i === 2 ? 0.07 : 0), 0.08 + i * 0.09 - (i === 2 ? 0.13 : 0)], 0.075, color);
+  }
+  beast(b, 0.1, 0, 0.18, 0.62, [0.58, 0.4, 0.2], { yaw: 0.9 });
+  stores(b, 0.8, 0.012, -0.12, 0.6);
+  edging(b, 0.89);
 }

@@ -77,14 +77,18 @@ pub fn computeDamage(rawAttack: i32, multiplierPct: i32, targetArmor: i32) -> i3
     (scaled - targetArmor).max(1)
 }
 
-/// Quanto do dano calculado chega de fato às unidades, em %: é o que dá tempo à luta. O das torres e
-/// cidades não cai, para um cerco não ficar mais fácil só porque as tropas resistem mais. As construções sofrem o dano
-/// inteiro.
+/// Quanto do dano calculado chega de fato às unidades, em %: é o que dá tempo à luta. Também o das torres e
+/// cidades cai (`TOWER_PACE_PCT`): num cerco longo, o dano inteiro acabaria com qualquer exército antes da cidade.
 const UNIT_PACE_PCT: i32 = 65;
 /// Quem atira a pé ou a cavalo perde mais com a luta longa: os tiros que dá enquanto o inimigo chega passam a valer
 /// uma parte menor da vida dele. Isto o compensa.
 const SHOOTER_PACE_PCT: i32 = 77;
-pub const TOWER_PACE_PCT: i32 = 100;
+pub const TOWER_PACE_PCT: i32 = 55;
+/// Quanto do dano chega às construções e aos centros das cidades, em %. Pouco, para um cerco pedir tempo, máquinas e
+/// tropas que aguentem o fogo das defesas. As máquinas perdem menos: sem elas, o cerco se arrasta.
+pub(crate) fn buildingPacePct(attacker: UnitClass) -> i32 {
+    if attacker == UnitClass::Siege { 20 } else { 12 }
+}
 
 pub(crate) fn unitPacePct(isShooter: bool) -> i32 {
     if isShooter { SHOOTER_PACE_PCT } else { UNIT_PACE_PCT }

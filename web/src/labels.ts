@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { h, setText } from "./dom";
 import { FOG, NATIVE, type Game } from "./game";
+import { clock } from "./hud";
 import { unitHeights } from "./units";
 
 export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -94,7 +95,8 @@ export function createLabels(game: Game, camera: THREE.Camera, canvas: HTMLCanva
         }
         label.hidden = !b || (city.owner !== game.localPlayer && game.fogAt(city.tile) === FOG.unexplored);
         if (!b || label.hidden) continue;
-        setText(label, city.name);
+        setText(label, b.assimilation ? `${city.name} · ${clock(b.assimilation)}` : city.name);
+        label.classList.toggle("waiting", b.assimilation > 0);
         label.classList.toggle("capital", city.capital);
         label.classList.toggle("lost", lost.has(city.id));
         label.classList.toggle("free", city.owner === NATIVE);

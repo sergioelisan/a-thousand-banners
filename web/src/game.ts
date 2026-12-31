@@ -2,6 +2,7 @@
 
 import { ofSector } from "./gazette";
 import type { Attack } from "./attacks";
+import type { March } from "./board";
 import { CHUNK } from "./chunks";
 import { LESSONS, type Before } from "./lessons";
 import type { Comment } from "./narrator";
@@ -44,6 +45,8 @@ type Sim = Awaited<ReturnType<typeof loadWasm>>;
 export const FOG = { unexplored: 0, explored: 1, visible: 2 } as const;
 export const TERRAIN = { water: 0, sand: 1, grass: 2, forest: 3, hill: 4, mountain: 5, river: 6 } as const;
 export const NO_OWNER = 255;
+/** Se a construção não faz nada por ora: foi conquistada e ainda é assimilada, ou espera ser reativada. */
+export const isHalted = (b: Building) => b.disabled || b.assimilation > 0;
 /** Dono da guarda das cidades independentes e das que se separaram de um império, como `PlayerId::NATIVE` no Rust. */
 export const NATIVE = 255;
 /** Até onde, em tiles, um clique em volta do centro conta como na cidade independente. */
@@ -157,6 +160,14 @@ export class Game {
   campaign: Campaign | null = null;
   /** Setor escolhido no mapa-múndi. */
   sector: string | null = null;
+  /** A ordem que o jogador está montando no tabuleiro: um ataque ou uma marcha. */
+  boardOrder: { from: string; to: string; pieces: number } | null = null;
+  /** A campanha com a batalha em andamento já ganha, pronta para guardar; nulo enquanto não há vitória. */
+  settled: string | null = null;
+  /** As últimas peças que andaram, para o tabuleiro mostrar a marcha. */
+  marched: March | null = null;
+  /** Se a lista de impérios está aberta sobre o tabuleiro. */
+  empires = false;
   /** Se o jornal com as notícias do último turno está aberto sobre o mapa-múndi. */
   newspaper = false;
   /** Dificuldade e setores da vitória da próxima campanha. */
@@ -428,6 +439,12 @@ export class Game {
     return !this.watching && this.me.defeatedBy != null;
   }
 
+  /** Se a batalha da campanha já está ganha: basta o rival cair, mesmo com cidades independentes ainda de pé. */
+  get battleWon(): boolean {
+    return this.campaign?.battle != null && !this.fallen
+      && (this.snap.winner === this.localPlayer || this.rivals.every((p) => p.defeatedBy != null));
+  }
+
   /** Se o jogador pode selecionar o que é de `owner`: o que é dele ou, assistindo, o de qualquer império. */
   selects(owner: number): boolean {
     return this.watching ? owner !== NATIVE : owner === this.localPlayer;
@@ -642,12 +659,12 @@ export class Game {
   /** A construção de pesquisa selecionada (Biblioteca, Moinho, Quartel, Castelo...), se estiver pronta. */
   get researchBuilding(): Building | null {
     const b = this.selectedBuilding === null ? undefined : this.building(this.selectedBuilding);
-    return b?.complete && !b.disabled && this.data.buildings.some((d) => d.id === b.kind && d.researches) ? b : null;
+    return b?.complete && !isHalted(b) && this.data.buildings.some((d) => d.id === b.kind && d.researches) ? b : null;
   }
 
   /** Seleciona a próxima Biblioteca do jogador, a Grande Biblioteca inclusive, e leva a câmera até ela. */
   openLibrary(): void {
-    const own = this.snap.buildings.filter((b) => b.owner === this.localPlayer && !b.disabled && this.isLibrary(b.kind));
+    const own = this.snap.buildings.filter((b) => b.owner === this.localPlayer && !isHalted(b) && this.isLibrary(b.kind));
     const ready = own.filter((b) => b.complete);
     if (!ready.length) {
       if (this.watching) this.showToast(`${this.empireName(this.me)} está sem Biblioteca pronta.`);
@@ -660,7 +677,7 @@ export class Game {
   /** Vai à próxima construção do jogador com uma pesquisa ou era que já pode ser iniciada. */
   selectResearch(): void {
     const ready = this.snap.buildings.filter((b) => {
-      if (b.owner !== this.localPlayer || !b.complete || b.disabled || b.demolition) return false;
+      if (b.owner !== this.localPlayer || !b.complete || isHalted(b) || b.demolition) return false;
       if (!this.data.buildings.some((d) => d.id === b.kind && d.researches)) return false;
       const { canAdvance, techs } = this.hudInfo(b.id);
       return canAdvance || Object.values(techs).some((t) => t.can);
@@ -797,7 +814,7 @@ export class Game {
   get trainingBuilding(): Building | null {
     const b = this.selectedBuilding === null ? undefined : this.building(this.selectedBuilding);
     // As carruagens de comércio saem direto para a rota delas: o mercado não tem ponto de encontro.
-    return b && this.data.units.some((d) => d.trainedAt === b.kind && d.class !== "Trade") ? b : null;
+    return b && !isHalted(b) && this.data.units.some((d) => d.trainedAt === b.kind && d.class !== "Trade") ? b : null;
   }
 
   /** Ponto de encontro das unidades treinadas; clicar na própria construção o remove. */
@@ -858,7 +875,7 @@ export class Game {
 
   /** Se a construção é um mercado em funcionamento do jogador; o Fórum também é. */
   isOwnMarket(b: Building | undefined): boolean {
-    return b !== undefined && b.owner === this.localPlayer && b.complete && !b.disabled &&
+    return b !== undefined && b.owner === this.localPlayer && b.complete && !isHalted(b) &&
       (this.buildingDef(b.kind)?.worksAs ?? b.kind) === "market";
   }
 
@@ -958,18 +975,21 @@ export class Game {
     if (units.length === generals.length) this.showToast("Selecione tropas junto com o General para formar o grupo dele.");
   }
 
-  moveSelected(x: number, z: number, queued = false): void {
+  /** Com `facing`, um vetor de comprimento 1, as unidades ficam viradas para lá ao chegar. */
+  moveSelected(x: number, z: number, queued = false, facing: Tile | null = null): void {
     this.order({
       MoveUnits: {
         owner: this.localPlayer,
         units: [...this.selectedUnits],
         target: [fixed(x), fixed(z)],
         formation: this.formation,
+        facing: facing && [fixed(facing[0]), fixed(facing[1])],
       },
     }, queued);
   }
 
   advance(dt: number): void {
+    if (this.mode === "playing") this.settleBattle();
     this.toast.seconds = Math.max(0, this.toast.seconds - dt);
     if (this.mode !== "playing") {
       this.queue.length = 0;
@@ -1209,7 +1229,7 @@ export class Game {
 
   startMatch(): void {
     this.drawNations();
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
     this.newMatch();
     this.setMode("playing");
@@ -1227,7 +1247,7 @@ export class Game {
   startGrandMatch(): void {
     // Só o jogador se sorteia: as outras jogam todas, e a lista de rivais de Nova Partida fica como estava.
     if (this.drawn.player) this.setup.player = Math.floor(Math.random() * this.data.nations.length);
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
     this.newMatch(false, this.grandMap(), [...this.data.nations.keys()].filter((i) => i !== this.setup.player));
     this.setMode("playing");
@@ -1238,7 +1258,7 @@ export class Game {
   /** Abre a partida preparada de uma lição do tutorial, do começo. */
   startLesson(id: string): void {
     this.closeNet();
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
     const { spots, squads } = this.sim.call("tutorial", { lesson: id });
     this.worldReplaced();
@@ -1251,7 +1271,7 @@ export class Game {
   /** Uma partida em que a IA Difícil joga pelos dois lados, com civilizações e mapa sorteados. */
   startWatching(): void {
     this.closeNet();
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
     const pick = <T>(list: T[]): T => list.splice(Math.floor(Math.random() * list.length), 1)[0];
     const nations = this.data.nations.map((n) => n.id);
@@ -1383,6 +1403,8 @@ export class Game {
       if (c && !c.lost && (c.turn !== campaign.turn || c.nation !== campaign.nation)) {
         risks.push(`Esta batalha é de uma campanha no turno ${campaign.turn} (${this.nation(campaign.nation)?.name}). ` +
           `Ao terminar, ela toma o lugar da campanha atual, que está no turno ${c.turn} (${this.nation(c.nation)?.name}).`);
+      } else if (c && c.fought.length > (campaign.fought ?? 0)) {
+        risks.push("Esta batalha é de antes das últimas invasões do turno. Ao terminar, a campanha volta para ela, e o que veio depois se perde.");
       }
     }
     return risks.length ? risks.join(" ") : null;
@@ -1442,7 +1464,8 @@ export class Game {
   private openSaved({ ron, campaign }: SavedText): void {
     this.sim.call("load", { ron, campaign });
     this.closeNet();
-    if (!campaign) this.sim.call("campaignAbandon");
+    if (campaign) this.settled = null;
+    else this.abandonBattle();
     this.refreshCampaign();
     this.worldReplaced();
     this.setMode("playing");
@@ -1483,15 +1506,35 @@ export class Game {
   }
 
   returnToMenu(): void {
-    this.autosave();
+    const sector = this.settled && this.campaign?.battle?.sector;
+    if (sector) {
+      // A batalha acabou: não há o que continuar.
+      if (touchScreen) platform.saves.forget("autosave");
+      this.hasAutosave = false;
+    } else this.autosave();
     this.closeNet();
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
+    if (sector) this.showToast(`${this.sectorName(sector)}: a vitória está guardada na campanha.`);
     this.setMode("menu");
     if (this.lesson || this.watching) this.openPage("tutorial");
   }
 
   // --- Campanha ---
+
+  /** Sai da batalha da campanha. Se ela já estava ganha, a vitória vale do mesmo jeito. */
+  private abandonBattle(): void {
+    if (this.settled) this.sim.call("campaignLoad", { ron: this.settled });
+    else this.sim.call("campaignAbandon");
+    this.settled = null;
+  }
+
+  /** Vencida a batalha, guarda logo a campanha com o resultado, para ele valer por onde quer que se saia, até fechando o jogo. */
+  private settleBattle(): void {
+    if (this.settled || !this.battleWon) return;
+    this.settled = this.sim.call("campaignSettled");
+    if (this.settled) void this.saveCampaign(this.settled);
+  }
 
   private refreshCampaign(): void {
     this.campaign = this.sim.call("campaignView");
@@ -1537,16 +1580,17 @@ export class Game {
     const { ai, goal } = this.conquest;
     const seed = Math.floor(Math.random() * 2 ** 32);
     this.sim.call("campaignNew", { nation: this.data.nations[this.setup.player].id, ai, goal, seed });
-    this.sector = null;
+    this.sector = this.boardOrder = this.marched = null;
+    this.empires = false;
     this.newspaper = false;
     this.refreshCampaign();
     this.setMode("campaign");
   }
 
   /** Guarda a campanha sem avisar, a cada passo dela. */
-  private async saveCampaign(): Promise<void> {
+  private async saveCampaign(ron: string = this.sim.call("campaignSave")): Promise<void> {
     try {
-      await platform.saves.write("campaign", this.sim.call("campaignSave"));
+      await platform.saves.write("campaign", ron);
     } catch (error) {
       this.showToast(`Erro ao salvar campanha: ${message(error)}`);
     }
@@ -1554,7 +1598,50 @@ export class Game {
 
   chooseSector(id: string | null): void {
     this.sector = id;
+    this.boardOrder = null;
     this.uiVersion++;
+  }
+
+  showEmpires(open: boolean): void {
+    this.empires = open;
+    this.uiVersion++;
+  }
+
+  /** Monta a ordem de levar peças de um setor a um vizinho, com quantas puderem ir. */
+  planOrder(from: string, to: string): void {
+    this.sector = from;
+    this.boardOrder = { from, to, pieces: 1 };
+    this.resizeOrder(Infinity);
+  }
+
+  resizeOrder(pieces: number): void {
+    const { boardOrder: order, campaign: c } = this;
+    if (!order || !c) return;
+    const { ready } = c.sectors.find((s) => s.id === order.from)!;
+    const attack = c.sectors.find((s) => s.id === order.to)!.owner !== c.nation;
+    order.pieces = Math.max(1, Math.min(pieces, ready, attack ? c.maxAttack : ready));
+    this.uiVersion++;
+  }
+
+  marchPieces(): void {
+    const { boardOrder: order } = this;
+    if (!order) return;
+    this.sim.call("campaignMarch", order);
+    this.marched = { ...order, at: performance.now() };
+    this.playSound("click");
+    this.piecesChanged(order.to);
+  }
+
+  placePiece(sector: string): void {
+    this.sim.call("campaignPlace", { sector });
+    this.playSound("complete");
+    this.piecesChanged(sector);
+  }
+
+  private piecesChanged(sector: string | null): void {
+    this.chooseSector(sector);
+    this.refreshCampaign();
+    void this.saveCampaign();
   }
 
   readNewspaper(open: boolean): void {
@@ -1569,9 +1656,9 @@ export class Game {
   }
 
   /** A partida é num mapa que junta `from`, um setor do jogador, e o atacado. */
-  invade(sector: string, from: string): void {
+  invade(sector: string, from: string, pieces: number): void {
     this.closeNet();
-    const { overseas } = this.sim.call("campaignInvade", { sector, from });
+    const { overseas } = this.sim.call("campaignInvade", { sector, from, pieces });
     this.startBattle(`Invasão: ${this.sectorName(sector)}, a partir ${ofSector({ id: from, name: this.sectorName(from) })}`, overseas);
   }
 
@@ -1587,7 +1674,7 @@ export class Game {
     this.worldReplaced();
     this.setMode("playing");
     this.playSound("age");
-    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Tome a capital do rival para derrubá-lo e conquiste as cidades que não se aliarem a você.${overseas ? " Ele está do outro lado do mar: com um Estaleiro, suas tropas embarcam." : ""}`);
+    this.showToast(`${title}. Contra ${this.empireName(this.rivals[0])}. Tome a capital do rival e derrube o império dele para vencer.${overseas ? " Ele está do outro lado do mar: com um Estaleiro, suas tropas embarcam." : ""}`);
   }
 
   trustGarrison(): void {
@@ -1599,13 +1686,14 @@ export class Game {
 
   passTurn(): void {
     this.sim.call("campaignPass");
-    this.turnEnded("Você passou a vez.");
+    this.turnEnded("Turno encerrado.");
   }
 
   /** Um passo da campanha terminou: guarda-o e abre o jornal, que só sai com o turno completo. */
   private turnEnded(text: string): void {
     const before = this.campaign?.winner ?? null;
-    this.sector = null;
+    this.chooseSector(null);
+    this.empires = false;
     this.refreshCampaign();
     this.newspaper = !this.campaign!.threat;
     void this.saveCampaign();
@@ -1621,11 +1709,18 @@ export class Game {
     if (touchScreen) platform.saves.forget("autosave");
     this.hasAutosave = false;
     const defending = this.campaign?.battle?.attacker !== this.campaign?.nation;
+    const { from = null, pieces = 1 } = this.campaign?.battle ?? {};
     const result = this.sim.call("campaignFinish");
+    this.settled = null;
     if (result?.won) this.playSound("victory");
     const name = this.sectorName(result?.sector ?? "");
-    this.turnEnded(result?.won ? (defending ? `${name}: território defendido!` : `${name}: setor conquistado!`)
-      : defending ? `${name}: setor perdido.` : `${name}: a invasão falhou.`);
+    if (defending) this.turnEnded(result?.won ? `${name}: território defendido!` : `${name}: setor perdido.`);
+    else {
+      // A vez continua: as outras peças ainda podem agir, e o jornal só sai quando o jogador encerrar o turno.
+      if (result?.won && from) this.marched = { from, to: result.sector, pieces, at: performance.now() };
+      this.piecesChanged(result?.won ? result.sector : from);
+      this.showToast(result?.won ? `${name}: setor conquistado! Uma peça nova chega no próximo turno.` : `${name}: a invasão falhou e custou uma peça.`);
+    }
     this.setMode("campaign");
   }
 
@@ -1693,7 +1788,7 @@ export class Game {
     platform.net!.send(start.send);
     this.net!.active = true;
     this.localPlayer = start.player;
-    this.sim.call("campaignAbandon");
+    this.abandonBattle();
     this.refreshCampaign();
     this.worldReplaced();
     this.setMode("playing");

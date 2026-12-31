@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { buildBuildingMesh } from "./architecture";
+import { buildBuildingMesh, type BuildingLook } from "./architecture";
 import { Builder } from "./architecture/builder";
 import { GOLD, WOOD } from "./architecture/kit";
-import { FOG, type Game } from "./game";
+import { FOG, isHalted, type Game } from "./game";
+import { modelMaterial } from "./architecture/model";
 import { lowPolyMaterial, type Rgb } from "./lowpoly";
 import { playerColors } from "./terrain";
+import { touchScreen } from "./touch";
 import type { Building } from "./types";
 
 /** Bandeira do ponto de encontro, na origem e com o pano para +X. */
@@ -18,17 +20,26 @@ export function buildFlag(primary: Rgb, accent: Rgb): THREE.BufferGeometry {
   return b.build();
 }
 
-interface View { meshKey: string; group: THREE.Group; body: THREE.Mesh; ring: THREE.Mesh; barBack: THREE.Mesh; bar: THREE.Mesh }
+/** A partir desta altura de visão, os modelos simples: o relevo dos detalhados já não aparece. */
+const FAR_VIEW = touchScreen ? 15 : 30;
+/** Quanto de um quadro pode ir para montar modelos, em milissegundos. */
+const BUDGET = 6;
+/** Um modelo que ninguém usa há este tempo sai da memória, em segundos. */
+const KEEP = 45;
+
+interface Model { look: BuildingLook; near?: THREE.BufferGeometry; far?: THREE.BufferGeometry; nearUsed: number; used: number }
+interface View { meshKey: string; model: Model | null; shownKey: string; shown: THREE.BufferGeometry | null; group: THREE.Group; body: THREE.Mesh; ring: THREE.Mesh; barBack: THREE.Mesh; bar: THREE.Mesh }
 
 export function createBuildings(game: Game, scene: THREE.Scene) {
   const views = new Map<number, View>();
-  const meshes = new Map<string, THREE.BufferGeometry>();
+  const models = new Map<string, Model>();
+  let swept = 0;
   let worldId = -1;
   let lastTick = -1;
 
-  const material = lowPolyMaterial(0.88);
+  const material = modelMaterial();
   // Construção principal desativada: as mesmas cores, apagadas.
-  const dimMaterial = lowPolyMaterial(1);
+  const dimMaterial = modelMaterial();
   dimMaterial.color.set("#6f7075");
   const ringShape = new THREE.RingGeometry(0.88, 1.04, 56).rotateX(-Math.PI / 2);
   const ringMaterial = new THREE.MeshBasicMaterial({
@@ -39,7 +50,7 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
   const barMaterial = new THREE.MeshBasicMaterial({ color: "#f2c72e" });
 
   // Ponto de encontro da construção selecionada: bandeira e traços no chão até ela
-  const flag = new THREE.Mesh<THREE.BufferGeometry>(undefined, material);
+  const flag = new THREE.Mesh<THREE.BufferGeometry>(undefined, lowPolyMaterial(0.88));
   flag.castShadow = true;
   flag.rotation.y = Math.PI / 4;
   const trail = new THREE.InstancedMesh(
@@ -87,18 +98,63 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
     trail.instanceMatrix.needsUpdate = true;
   }
 
-  function geometryFor(b: Building, age: number, size: number, key: string): THREE.BufferGeometry {
-    let geometry = meshes.get(key);
-    if (!geometry) {
+  function modelFor(b: Building, age: number, size: number, key: string): Model {
+    let model = models.get(key);
+    if (!model) {
       const [primary, accent] = playerColors(game, b.owner);
       const { kind, wonder, footprint, complete } = b;
       // Construção conquistada: a arquitetura é de quem a ergueu, as cores são do dono atual.
       const nation = game.player(b.founder)?.nation ?? "";
-      geometry = buildBuildingMesh({ kind, wonder, nation, footprint, age, size, complete, primary, accent });
-      geometry.computeBoundingBox();
-      meshes.set(key, geometry);
+      model = { look: { kind, wonder, nation, footprint, age, size, complete, primary, accent }, nearUsed: 0, used: 0 };
+      models.set(key, model);
     }
-    return geometry;
+    return model;
+  }
+
+  const point = new THREE.Vector3();
+  /**
+   * Escolhe entre o modelo detalhado e o simples. Os que faltam são montados aos poucos, e enquanto isso a construção
+   * segue com o que tinha; só a que está na tela sem modelo nenhum não espera, e recebe logo o simples.
+   */
+  function chooseModels(camera: THREE.Camera): void {
+    const now = performance.now() / 1000;
+    const { viewHeight } = game.camera;
+    const slack = 1 + 7 / viewHeight;
+    const spent = () => performance.now() / 1000 - now > BUDGET / 1000;
+    for (const view of views.values()) {
+      const { model } = view;
+      if (!model) continue;
+      model.used = now;
+      const inView = view.group.visible && point.copy(view.group.position).project(camera) && Math.abs(point.x) < slack && Math.abs(point.y) < slack;
+      const near = inView && viewHeight <= FAR_VIEW;
+      if (near) model.nearUsed = now;
+      const urgent = inView && !view.shown && !model.near && !model.far;
+      const wanted = near && !urgent ? "near" : "far";
+      if (!model[wanted] && (urgent || !spent())) {
+        model[wanted] = buildBuildingMesh(model.look, wanted === "near");
+        model[wanted].computeBoundingBox();
+      }
+      const geometry = model[wanted] ?? (view.meshKey === view.shownKey ? view.shown : model.far ?? model.near);
+      if (!geometry || geometry === view.shown) continue;
+      view.shown = view.body.geometry = geometry;
+      view.shownKey = view.meshKey;
+      // A barra de vida flutua logo acima do ponto mais alto do modelo.
+      view.barBack.position.y = geometry.boundingBox!.max.y + 0.25;
+      view.bar.position.y = view.barBack.position.y + 0.03;
+    }
+    if (now - swept < 5) return;
+    swept = now;
+    const inUse = new Set([...views.values()].map((view) => view.shown));
+    for (const [key, model] of models) {
+      if (now - model.nearUsed > KEEP && model.near && !inUse.has(model.near)) {
+        model.near.dispose();
+        model.near = undefined;
+      }
+      if (now - model.used < KEEP || inUse.has(model.near ?? null) || inUse.has(model.far ?? null)) continue;
+      model.near?.dispose();
+      model.far?.dispose();
+      models.delete(key);
+    }
   }
 
   function createView(b: Building): View {
@@ -117,7 +173,7 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
     barBack.rotation.y = bar.rotation.y = Math.PI / 4;
     group.add(body, ring, barBack, bar);
     scene.add(group);
-    return { meshKey: "", group, body, ring, barBack, bar };
+    return { meshKey: "", model: null, shownKey: "", shown: null, group, body, ring, barBack, bar };
   }
 
   function sync(): void {
@@ -125,8 +181,11 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
       worldId = game.worldId;
       for (const view of views.values()) view.group.removeFromParent();
       views.clear();
-      for (const geometry of meshes.values()) geometry.dispose();
-      meshes.clear();
+      for (const { near, far } of models.values()) {
+        near?.dispose();
+        far?.dispose();
+      }
+      models.clear();
     }
     for (const b of game.snap.buildings) {
       // As das cidades que se separaram continuam como o império as deixou.
@@ -137,10 +196,7 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
       if (!view) views.set(b.id, (view = createView(b)));
       if (view.meshKey !== key) {
         view.meshKey = key;
-        view.body.geometry = geometryFor(b, age, size, key);
-        // A barra de vida flutua logo acima do ponto mais alto do modelo.
-        view.barBack.position.y = view.body.geometry.boundingBox!.max.y + 0.25;
-        view.bar.position.y = view.barBack.position.y + 0.03;
+        view.model = modelFor(b, age, size, key);
       }
     }
     for (const [id, view] of views) {
@@ -153,11 +209,11 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
   return {
     /** Construção cujo modelo o raio atinge primeiro, telhado e paredes inclusive. */
     pick(ray: THREE.Raycaster): number | undefined {
-      const bodies = new Map([...views].filter(([, v]) => v.group.visible).map(([id, v]) => [v.body as THREE.Object3D, id]));
+      const bodies = new Map([...views].filter(([, v]) => v.group.visible && v.shown).map(([id, v]) => [v.body as THREE.Object3D, id]));
       const [hit] = ray.intersectObjects([...bodies.keys()], false);
       return hit && bodies.get(hit.object);
     },
-    update(): void {
+    update(camera: THREE.Camera): void {
       updateRally();
       if (lastTick !== game.snap.tick || worldId !== game.worldId) {
         lastTick = game.snap.tick;
@@ -170,11 +226,12 @@ export function createBuildings(game: Game, scene: THREE.Scene) {
         view.group.visible =
           b.owner === game.localPlayer || game.fogAt([b.tile[0] + half, b.tile[1] + half]) !== FOG.unexplored;
         view.ring.visible = selected;
-        view.body.material = b.disabled ? dimMaterial : material;
+        view.body.material = isHalted(b) ? dimMaterial : material;
         view.bar.visible = view.barBack.visible = selected || !b.complete || b.hp < b.maxHp;
         const ratio = b.complete ? b.hp / Math.max(1, b.maxHp) : b.progress / Math.max(1, b.required);
         view.bar.scale.set(Math.min(1, Math.max(0.03, ratio)), 1.05, 1.05);
       }
+      chooseModels(camera);
     },
   };
 }

@@ -4,7 +4,8 @@ import { tint, v2, v3, type Rgb } from "../lowpoly";
 import { china } from "./china";
 import { egito } from "./egito";
 import { grecia } from "./grecia";
-import { beast, brazier, BRONZE, DARK, figure, GOLD, palm, roundShield, roundTree, WATER, type Ctx, type Style } from "./kit";
+import { beast, brazier, BRONZE, DARK, figure, GOLD, palm, roundShield, roundTree, stall, WATER, WOOD, type Ctx, type Style } from "./kit";
+import { dummy, edging, ladder, lamp, pot, rope, stores } from "./props";
 import { roma } from "./roma";
 
 const LIMESTONE: Rgb = [0.66, 0.46, 0.22];
@@ -58,6 +59,25 @@ function pyramids(c: Ctx): void {
     palm(b, 1.2, 1.2, 0.66, -0.1);
     palm(b, -1.26, 0.74, 0.7);
     egito.flag(c, 0.22, 1.24, 1.0);
+    // Mastabas dos nobres, barca solar na fossa, blocos caídos do revestimento e a caravana
+    for (const [x, z] of [[1.24, 0.28], [-1.22, 0.36]]) {
+      b.masonry(x, 0, z, 0.24, 0.13, 0.34, LIMESTONE, { inset: 0.025, course: 0.05, block: 0.09 });
+      b.box(x, 0.13, z, 0.2, 0.015, 0.3, tint(LIMESTONE, 1.2));
+    }
+    b.at(-0.34, 0, 1.28, 0.05, () => {
+      b.box(0, 0, 0, 0.66, 0.02, 0.2, tint(LIMESTONE, 0.6));
+      b.loftX([[-0.3, 0.13, 0.015, 0.012], [-0.2, 0.05, 0.035, 0.05], [0, 0.03, 0.035, 0.07], [0.2, 0.05, 0.035, 0.05], [0.3, 0.14, 0.015, 0.012]], [0.42, 0.24, 0.1], 8);
+      b.box(-0.02, 0.06, 0, 0.13, 0.07, 0.08, GOLD);
+      b.box(-0.02, 0.13, 0, 0.16, 0.012, 0.1, c.primary);
+    });
+    for (const [x, z, yaw, k] of [[-1.3, 1.2, 0.4, 1], [-1.2, 1.32, 1, 0.7], [0.36, 0.42, 0.7, 0.8], [0.88, 0.3, 0.2, 0.9], [0.78, 1.32, 0.5, 0.7]]) b.at(x, 0, z, yaw, () => b.box(0, 0, 0, 0.12 * k, 0.08 * k, 0.09 * k, tint(LIMESTONE, 1.2)));
+    b.at(0.98, 0, 1.0, 0.6, () => {
+      beast(b, 0, 0, 0, 0.42, [0.56, 0.38, 0.18]);
+      b.addFacetedCrown(v3(0, 0.25, -0.03), 0.06, 0.06, 1, [0.5, 0.32, 0.14]);
+      b.box(0, 0.2, -0.03, 0.13, 0.05, 0.09, c.primary);
+    });
+    for (const [x, z] of [[-0.12, 0.98], [-0.52, 1.06], [0.16, 1.02]]) figure(b, x, 0, z, 0.2, [0.86, 0.8, 0.64]);
+    edging(b, 1.38);
   });
 }
 
@@ -76,31 +96,36 @@ function colossus(c: Ctx): void {
   }
   const bronze: Rgb = [0.4, 0.21, 0.06];
   b.at(0, 0.66, 0, 0, () => {
+    const muscle = tint(bronze, 1.12);
     for (const s of [-1, 1]) {
-      // Pés, panturrilhas, coxas
-      b.box(s * 0.44, 0, 0.06, 0.18, 0.09, 0.32, bronze);
-      b.beam([s * 0.44, 0.05, 0], [s * 0.32, 0.5, 0.03], 0.14, bronze);
-      b.beam([s * 0.33, 0.48, 0.03], [s * 0.14, 0.95, 0], 0.18, tint(bronze, 1.08));
-      b.box(s * 0.33, 0.45, 0.1, 0.17, 0.12, 0.08, tint(bronze, 1.2));
+      // Pés com sandálias, panturrilhas, joelhos e coxas
+      b.limb([[s * 0.44, 0.045, -0.09, 0.05], [s * 0.445, 0.055, 0.05, 0.072], [s * 0.46, 0.035, 0.22, 0.05]], bronze, 9);
+      b.limb([[s * 0.44, 0.06, -0.01, 0.055], [s * 0.41, 0.22, -0.015, 0.088], [s * 0.36, 0.42, 0.02, 0.066], [s * 0.335, 0.5, 0.035, 0.076]], bronze, 10);
+      b.limb([[s * 0.335, 0.49, 0.035, 0.074], [s * 0.25, 0.7, 0.03, 0.115], [s * 0.15, 0.96, 0, 0.13]], tint(bronze, 1.06), 10);
+      b.addFacetedCrown(v3(s * 0.34, 0.5, 0.09), 0.06, 0.05, 0, muscle);
+      for (const t of [0.12, 0.2, 0.28]) b.cylinder(s * (0.455 - t * 0.17), t, -0.01, 0.082, 0.02, GOLD, 9);
     }
-    // Saiote com pregas e cinto
+    // Saiote com pregas, franja e cinto
     b.lathe(0, 0.66, 0, [[0.38, 0], [0.33, 0.12], [0.21, 0.38]], tint(bronze, 1.1), 20, 0.6);
     b.lathe(0, 0.655, 0, [[0.385, 0], [0.37, 0.04]], GOLD, 20);
     b.lathe(0, 1.02, 0, [[0.225, 0], [0.225, 0.06]], GOLD, 12);
-    // Tronco em V, peitoral e ombros
-    b.lathe(0, 1.06, 0, [[0.18, 0], [0.24, 0.24], [0.28, 0.42], [0.2, 0.5], [0.08, 0.54]], bronze, 10, 0.92);
+    b.at(0, 1.02, 0.22, 0, () => b.lathe(0, 0, 0, [[0.03, 0], [0.05, 0.03], [0.03, 0.07]], GOLD, 8));
+    // Tronco em V, ventre, peitoral e ombros
+    b.loftY([[1.06, 0.19, 0.14], [1.2, 0.2, 0.145], [1.36, 0.27, 0.165], [1.48, 0.29, 0.15], [1.56, 0.17, 0.1], [1.62, 0.075, 0.07]], bronze, 14);
     for (const s of [-1, 1]) {
-      b.box(s * 0.1, 1.36, 0.18, 0.17, 0.13, 0.08, tint(bronze, 1.18));
-      b.addFacetedCrown(v3(s * 0.3, 1.5, 0), 0.12, 0.11, 0, tint(bronze, 1.1));
-      for (let i = 0; i < 2; i++) b.box(s * 0.055, 1.14 + i * 0.1, 0.17, 0.09, 0.08, 0.05, tint(bronze, 1.12));
+      b.limb([[s * 0.03, 1.41, 0.135, 0.06], [s * 0.12, 1.42, 0.13, 0.075], [s * 0.22, 1.45, 0.07, 0.055]], muscle, 8);
+      b.limb([[s * 0.2, 1.52, 0, 0.09], [s * 0.3, 1.5, 0, 0.1], [s * 0.35, 1.45, 0, 0.07]], muscle, 9);
+      for (let i = 0; i < 3; i++) b.addFacetedCrown(v3(s * 0.052, 1.13 + i * 0.075, 0.137), 0.048, 0.036, 0, muscle);
     }
     // Braço com a tocha e braço com o manto
-    b.beam([0.3, 1.5, 0], [0.5, 1.78, 0.03], 0.13, bronze);
-    b.beam([0.5, 1.76, 0.03], [0.46, 2.14, 0.05], 0.11, tint(bronze, 1.08));
-    brazier(b, 0.46, 2.12, 0.05, 0.34);
-    b.beam([-0.3, 1.5, 0], [-0.45, 1.16, 0.04], 0.13, bronze);
-    b.beam([-0.45, 1.18, 0.04], [-0.36, 0.86, 0.14], 0.1, tint(bronze, 1.08));
-    for (let i = 0; i < 4; i++) b.box(-0.43 + i * 0.035, 0.34 + i * 0.05, 0.05 - i * 0.02, 0.05, 0.82, 0.13, tint(primary, i % 2 ? 0.85 : 1.1));
+    b.limb([[0.3, 1.5, 0, 0.08], [0.41, 1.66, 0.02, 0.085], [0.5, 1.79, 0.03, 0.06]], bronze, 9);
+    b.limb([[0.5, 1.78, 0.03, 0.062], [0.49, 1.94, 0.04, 0.066], [0.46, 2.1, 0.05, 0.042], [0.46, 2.17, 0.05, 0.05]], tint(bronze, 1.08), 9);
+    b.limb([[0.46, 2.08, 0.05, 0.022], [0.46, 2.26, 0.05, 0.036]], GOLD, 7);
+    brazier(b, 0.46, 2.18, 0.05, 0.3);
+    b.limb([[-0.31, 1.5, 0, 0.08], [-0.4, 1.32, 0.02, 0.085], [-0.45, 1.17, 0.04, 0.06]], bronze, 9);
+    b.limb([[-0.45, 1.18, 0.04, 0.062], [-0.42, 1.0, 0.1, 0.062], [-0.37, 0.87, 0.15, 0.04]], tint(bronze, 1.08), 9);
+    // Manto em pregas, do ombro ao chão
+    for (let i = 0; i < 6; i++) b.limb([[-0.27 - i * 0.012, 1.5, -0.1 - i * 0.006, 0.05], [-0.36 - i * 0.022, 1.02, -0.09 + i * 0.03, 0.055], [-0.4 - i * 0.02, 0.45 + i * 0.03, -0.1 + i * 0.045, 0.05]], tint(primary, i % 2 ? 0.8 : 1.12), 6);
     // Cabeça e coroa solar
     b.lathe(0, 1.58, 0, [[0.07, 0], [0.075, 0.08], [0.125, 0.13], [0.12, 0.28], [0.05, 0.35]], tint(bronze, 1.15), 10);
     b.box(0, 1.72, 0.11, 0.035, 0.07, 0.05, tint(bronze, 1.3));
@@ -128,6 +153,19 @@ function colossus(c: Ctx): void {
     }
     b.at(0.98, 0, -0.7, 0, () => grecia.house(g, 0.52, 0.62, 0.42));
     grecia.flag(c, -0.98, 0.5, 1.1);
+    // O porto aos pés da estátua: cabeços, cordas, cargas e a gente que chega
+    for (const s of [-1, 1]) for (const z of [-0.8, -0.2, 0.4, 1.1]) b.cylinder(s * 0.36, 0, z, 0.035, 0.09, MARBLE, 8, 0.045);
+    stores(b, -1.12, 0, -0.74, 0.3);
+    stores(b, 0.6, 0, 0.62, 1.2);
+    rope(b, -0.5, 0, 0.62);
+    rope(b, 0.48, 0, -0.5);
+    lamp(b, -0.46, 0, 0.24, 0.56);
+    for (const [x, z] of [[-0.7, 0.72], [0.8, 0.36], [1.12, 0.5]]) figure(b, x, 0, z, 0.24, [0.7, 0.5, 0.32]);
+    // Medalhões e inscrições nos pedestais
+    for (const s of [-1, 1]) b.at(s * 1.08, -0.04, 0.315, 0, () => {
+      b.box(0, 0.1, 0, 0.34, 0.16, 0.02, tint(MARBLE, 0.86));
+      for (let i = 0; i < 3; i++) b.plain(0, 0.13 + i * 0.04, 0.012, 0.26 - i * 0.04, 0.014, 0.006, DARK);
+    });
   });
 }
 
@@ -204,6 +242,14 @@ function greatLibrary(c: Ctx): void {
       });
     });
     grecia.flag(c, 0.52, 1.22, 1.05);
+    for (const s of [-1, 1]) {
+      pot(b, s * 0.84, 0, 0.72, 0.22, s > 0 ? c.accent : primary);
+      lamp(b, s * 0.62, 0, 1.3, 0.56);
+      brazier(b, s * 0.66, 0.2, 0.42, 0.24);
+    }
+    for (const [x, z, color] of [[-0.3, 1.02, [0.86, 0.8, 0.66]], [0.26, 1.0, primary], [-0.62, 1.12, [0.3, 0.4, 0.5]]] as [number, number, Rgb][]) figure(b, x, 0, z, 0.22, color);
+    // Janelas do farol e frisos nas alas
+    b.at(-1.12, 0, -1.12, 0, () => b.faces(0.36, 0.36, () => { for (const y of [0.36, 0.7, 1.04]) b.arch(0, y, 0.012, 0.07, 0.14, DARK, GOLD, 0.014); }));
   });
 }
 
@@ -302,6 +348,19 @@ function colosseum(c: Ctx): void {
     roma.flag(r, -1.24, 1.24, 1.0);
     b.at(1.24, 0, -1.2, 0, () => roma.tree(r, 0, 0, 0.8));
     b.at(-0.98, 0, 1.24, 0, () => roma.monument(r, 0, 0, 0.8));
+    // Velário recolhido nos mastros, armas na arena e a feira na porta
+    if (b.fine) for (let i = 0; i < 11; i++) {
+      const [p, q] = [at(14 + i, 0.95, H * 4 + 0.12), at(15 + i, 0.95, H * 4 + 0.12)];
+      const [d, e] = [at(14 + i, 0.72, H * 4 - 0.04), at(15 + i, 0.72, H * 4 - 0.04)];
+      b.quad(d, e, q, p, tint(i % 2 ? primary : [0.88, 0.82, 0.66], 0.95));
+      b.quad(p, q, e, d, tint(i % 2 ? primary : [0.88, 0.82, 0.66], 0.6));
+    }
+    dummy(b, 0.36, 0.03, 0.02, 0.6, primary);
+    b.at(0.62, 0, 1.3, 0.1, () => stall(b, 0.42, 0.24, accent, primary, [[0.72, 0.1, 0.05], [0.85, 0.5, 0.06]]));
+    stores(b, -1.28, 0, 0.98, 0.3);
+    lamp(b, 0.24, 0, 1.36, 0.5);
+    for (const [x, z] of [[0.36, 1.36], [1.0, 1.28], [-0.62, 1.34], [1.32, 0.72]]) figure(b, x, 0, z, 0.2, x > 0.9 ? [0.86, 0.8, 0.66] : accent);
+    edging(b, 1.4);
   });
 }
 
@@ -350,10 +409,17 @@ function terracotta(c: Ctx): void {
         if ((i + lane) % 3 === 0) b.beam([x + 0.055, 0.06, z + 0.02], [x + 0.055, 0.42, z + 0.02], 0.012, BRONZE);
       }
     }
+    // Escavação: escadas e tábuas sobre a fossa, e a carruagem de bronze
+    ladder(b, -1.16, 0.02, 1.24, 0, 0.34, 0.3);
+    b.box(0.95, 0.06, 0.62, 0.1, 0.02, 1.1, WOOD);
+    edging(b, 1.4);
     for (const s of [-1, 1]) {
       china.monument(k, s * 0.4, -0.02, 0.62);
       china.flag(k, s * 1.26 - 0.12, 1.3, 1.1);
       roundTree(b, s * 1.26, -0.06, 0.6, [0.08, 0.24, 0.12]);
+      brazier(b, s * 0.92, 0, 0.02, 0.28);
+      lamp(b, s * 1.32, 0, 0.34, 0.56);
+      stores(b, s * 1.3, 0, 0.7, 0.4);
     }
   });
 }

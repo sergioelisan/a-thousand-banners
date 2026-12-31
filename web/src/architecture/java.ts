@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, brazier, DARK, figure, GOLD, palm, sack, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, corners, finial, flight, gallery, pool, spire, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -65,7 +66,7 @@ function gebyok({ b, m }: Ctx, w: number, h: number): void {
   b.box(0, h * 0.8, 0.008, w * 0.96, h * 0.12, 0.03, m.paint);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   const base = h * 0.12;
   b.masonry(0, 0, 0, w, base, d, age ? BRICK : m.stone, { course: 0.035, block: 0.08, vary: 0.24 });
@@ -84,6 +85,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     joglo(age ? c : { ...c, m: { ...m, roof: THATCH } }, tall, w + 0.2, d + 0.2, h * 0.52);
   });
 }
+
+const house = dressed("java", bareHouse);
 
 function hall(c: Ctx, w: number, d: number, h: number): void {
   // Pendopo: o salão aberto de muitas colunas, com a casa grande atrás

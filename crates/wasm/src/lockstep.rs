@@ -191,6 +191,7 @@ mod tests {
                 units: world.units.iter().filter(|u| u.owner == owner).map(|u| u.id).collect(),
                 target: Vec2Fx::fromInts(24, 24),
                 formation: FormationKind::Wedge,
+                facing: None,
             };
             let hostCmds = if turn == 1 { vec![order(&worldH, PlayerId(0))] } else { vec![] };
             let mut queue = if turn == 2 { vec![order(&worldC, PlayerId(1))] } else { vec![] };

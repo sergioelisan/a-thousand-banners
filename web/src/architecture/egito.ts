@@ -1,6 +1,7 @@
 // Egito: paredes em talude, cornija em gola, pilonos, obeliscos, colunas papiriformes e pintura viva.
 
 import { tint, v2, v3, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { banner, beast, brazier, cannon, crown, DARK, figure, GOLD, merlons, palm, roundShield, spearRack, WATER, WOOD, type Ctx, type Style } from "./kit";
 
 const TEAL: Rgb = [0.04, 0.34, 0.4];
@@ -69,7 +70,7 @@ function glyphs({ b, m, age }: Ctx, y: number, w: number, d: number, size: numbe
   });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const inset = h * 0.07;
   b.masonry(0, 0, 0, w, h, d, m.wall, { inset, vary: 0.22 });
@@ -102,6 +103,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   b.at(w * 0.26, roofY, -d * 0.2 + 0.075, 0, () => b.box(0, 0.06, 0, 0.09, 0.08, 0.012, DARK));
   if (age >= 3) b.dome(w * 0.26, roofY + 0.17, -d * 0.2, 0.085, 0.1, m.trim, 8);
 }
+
+const house = dressed("egito", bareHouse);
 
 /** Um torreão de pilono com cornija e relevos. */
 function pylon(c: Ctx, w: number, d: number, h: number): void {

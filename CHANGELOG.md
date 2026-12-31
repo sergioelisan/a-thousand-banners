@@ -4,6 +4,25 @@ O jogo mostra este arquivo em Sobre, Novidades. Cada publicação é uma seção
 
 O que ainda não foi publicado fica em "Próxima publicação", que só aparece no modo de desenvolvimento. Ao publicar, troque esse título pela data e a hora; `npm run publish:phone` não publica enquanto ele estiver aqui.
 
+## Próxima publicação
+
+Mapa-múndi em tabuleiro 3D com peças, construções refeitas e cercos mais longos
+
+- Escolha para onde as tropas ficam viradas: com elas selecionadas, segure o botão direito no destino, arraste na direção e solte. Uma seta no chão mostra a direção. Com um General, a formação inteira se monta de frente para lá, e na defesa as tropas voltam a essa direção depois de lutar.
+- Todas as construções das 27 civilizações foram refeitas com muito mais detalhe: pedras em relevo, telhas assentadas uma a uma, palha em camadas, tábuas, janelas com caixilho, arcos de cantaria e sombra nos cantos. Entram na conta os três tamanhos do Centro Urbano, as construções principais, as maravilhas, os recursos e as cidades independentes.
+- Em volta delas há sinais de vida, no jeito de cada povo: poços, hortas, varais, lenha, galinhas, bancadas de ofício, alvos e bonecos de treino, guindastes nas oficinas, a torre do poço na mina e bandeirolas no mercado. Cavalos, palmeiras, estátuas, carroças e canteiros de obras também mudaram.
+- No Palácio Imperial, a história de quem reina saiu de dentro do botão, onde não cabia, e ganhou um quadro próprio ao lado, com o título, o nome e o feito do líder. O botão continua levando até ele no mapa.
+- Construções e cidades resistem muito mais: cada golpe das tropas tira cerca de um oitavo do que tirava, e os das máquinas de cerco, um quinto. Como os cercos duram mais, torres, castelos e cidades causam cerca de metade do dano de antes.
+- Sob ataque, cidadãos quase não conseguem reformar. E um centro já sem vida não se levanta com o inimigo à porta.
+- Uma cidade conquistada passa por 2 minutos de assimilação, e o nome dela mostra o tempo que falta. Até lá, ela e as construções que vieram junto não produzem, treinam, pesquisam nem atiram, e nada de novo se ergue ali. Dá para reformar e demolir. Vale para você e para os rivais; quem retoma uma cidade que ele mesmo fundou não espera: ela volta ao normal na hora, com as construções principais dele.
+- O Mapa-múndi virou um tabuleiro em 3D: a carta antiga sobre uma mesa de mogno, com os setores em relevo, serras, matas e, em cima deles, as peças de cada império, com as tropas do seu povo. Arraste o mapa, aproxime com a roda do mouse ou dois dedos, ou use o mapa pequeno. Os comandos agora ficam embaixo.
+- Cada peça é um exército. Todos começam com três, e uma sempre fica de guarnição no setor. As outras marcham para um setor vizinho seu ou atacam o de outro, uma vez por turno: arraste a peça até o alvo, ou clique num setor e depois no outro.
+- Dá para atacar em várias frentes no mesmo turno, uma batalha de cada vez. O turno só acaba quando você o encerra.
+- Expandir rende peças novas, que você põe onde quiser, para guarnecer ou abrir outra frente. Perder uma invasão custa uma peça.
+- Numa batalha do Mapa-múndi, basta derrubar o rival para ficar com o setor. Antes, sair com cidades independentes ainda de pé contava como derrota. E a vitória vale por onde quer que você saia: pelo botão, pelo menu principal ou fechando o jogo.
+- Até três peças atacam juntas, e cada uma além da primeira dá uma tropa de infantaria no começo da batalha, para quem ataca e para quem defende. Setores com mais peças também resistem melhor quando a defesa fica com a guarnição.
+- As outras civilizações jogam com as mesmas peças. Uma campanha já começada continua, com uma peça em cada setor e as suas restantes na reserva, prontas para você colocar.
+
 ## 30 de dezembro de 2026, 21h07
 
 As batalhas do Mapa-múndi no terreno real dos dois setores em guerra

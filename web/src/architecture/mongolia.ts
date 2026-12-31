@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { beast, brazier, bush, DARK, GOLD, roundShield, roundTree, wheel, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -55,7 +56,7 @@ function hall(c: Ctx, w: number, d: number, h: number): void {
   along(b, w, d, (long, short) => b.curvedRoof(0, h, 0, long + 0.26, short + 0.26, short * 0.44, (long - short) / 2 + short * 0.2, c.age >= 2 ? TILE : m.roof, GOLD, 0.1));
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b } = c;
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (c.age >= 2 && long > short * 1.9) return hall(c, w, d, h * 0.8);
@@ -64,6 +65,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   const r = Math.min(short / 2, long / count / 2) * 0.98;
   b.spread(count, long - r * 2, (at) => b.at(w >= d ? at : 0, 0, w >= d ? 0 : at, 0, () => ger(c, r, Math.max(h * 1.05, r * 1.3))));
 }
+
+const house = dressed("mongolia", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

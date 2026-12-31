@@ -80,7 +80,7 @@ impl SimWorld {
         let kinds: BTreeSet<&str> = self
             .buildings
             .iter()
-            .filter(|b| b.cityId.is_none() && b.kind != TRADING_POST && b.isActive() && self.belongsTo(b, city.owner, Some(city.id)))
+            .filter(|b| b.cityId.is_none() && b.kind != TRADING_POST && b.isStanding() && self.belongsTo(b, city.owner, Some(city.id)))
             .map(|b| b.kind.as_str())
             .collect();
         kinds.len() as u32
@@ -102,8 +102,9 @@ impl SimWorld {
         let limit = sized.or(self.data.building(kind)?.maxPerCity)?;
         let id = city.map(|c| c.id);
         let owned = self.buildings.iter().filter(|b| b.kind == kind && self.belongsTo(b, owner, id)).count() as u32;
-        // Com o lugar ocupado pela principal, fica só com o que já tem.
-        Some(CityQuota { owned, limit: if self.occupant(owner, id, kind).is_some() { owned } else { limit } })
+        // Com o lugar ocupado pela principal, ou ainda em assimilação, fica só com o que já tem.
+        let isClosed = self.occupant(owner, id, kind).is_some() || city.is_some_and(|c| self.isAssimilating(c));
+        Some(CityQuota { owned, limit: if isClosed { owned } else { limit } })
     }
 
     /// Soma do que as cidades do império sustentam, e se alguma ainda tem lugar.

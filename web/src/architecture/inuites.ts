@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { brazier, DARK, GOLD, sack, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, corners, IVORY, ridge, standard } from "./parts";
 import { civic } from "./plans";
@@ -51,7 +52,9 @@ function igloo(b: Ctx["b"], r: number, light = false): void {
     const [r0, r1, y0, y1] = [Math.cos(a0) * r, Math.max(0.01, Math.cos(a1) * r), Math.sin(a0) * r * 0.86, Math.sin(a1) * r * 0.86];
     for (let k = 0; k < sides; k++) {
       const [p, q] = [((k + (i % 2) / 2) / sides) * Math.PI * 2, ((k + 1 + (i % 2) / 2) / sides) * Math.PI * 2];
-      const at = (a: number, rr: number, y: number) => v3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+      // De perto, os blocos de neve não ficam todos no mesmo prumo
+      const out = b.fine ? 1 + 0.022 * (((k * 3 + i * 5) % 4) / 3) : 1;
+      const at = (a: number, rr: number, y: number) => v3(Math.cos(a) * rr * out, y * out, Math.sin(a) * rr * out);
       b.quad(at(q, r0, y0), at(p, r0, y0), at(p, r1, y1), at(q, r1, y1), tint(SNOW, 0.84 + 0.16 * ((k * 5 + i * 3) % 4) / 3));
     }
   }
@@ -75,12 +78,18 @@ function qarmaq(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, primary } = c;
   b.masonry(0, 0, 0, w, h * 0.42, d, m.stone, { inset: 0.03, vary: 0.44, course: 0.075, block: 0.12 });
   const [rx, rz] = [w * 0.54, d * 0.54];
-  b.loftY([[h * 0.4, rx, rz], [h * 0.58, rx * 0.94, rz * 0.94], [h * 0.76, rx * 0.66, rz * 0.66], [h * 0.86, rx * 0.2, rz * 0.2]], (row, k) => tint(row === 2 && k % 3 === 0 ? SNOW : m.roof, k % 2 ? 0.88 : 1.08), 12);
+  b.loftY([[h * 0.4, rx, rz], [h * 0.58, rx * 0.94, rz * 0.94], [h * 0.76, rx * 0.66, rz * 0.66], [h * 0.86, rx * 0.2, rz * 0.2]], (row, k) => tint(row >= 3 ? SNOW : m.roof, k % 2 ? 0.88 : 1.08), 12);
   // Costelas aparentes
   b.faces(w, d, (length) => b.spread(Math.max(2, Math.round(length / 0.26)), length * 0.8, (x) => {
     b.beam([x, 0, 0.03], [x * 0.96, h * 0.5, 0.012], 0.036, bone);
     b.beam([x * 0.96, h * 0.5, 0.012], [x * 0.6, h * 0.84, -Math.min(w, d) * 0.3], 0.028, bone);
   }));
+  // Tufos de capim na turfa e pedras que a seguram na borda
+  if (b.fine) for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    b.addFacetedCrown(v3(Math.cos(a) * rx * 0.99, h * 0.45, Math.sin(a) * rz * 0.99), 0.036, 0.026, i, tint(m.stone, 1 + 0.3 * (i % 2)));
+    for (const [t, y] of [[0.86, 0.66], [0.72, 0.75]]) b.beam([Math.cos(a + t) * rx * t, h * y, Math.sin(a + t) * rz * t], [Math.cos(a + t) * rx * (t + 0.03), h * y + 0.045, Math.sin(a + t) * rz * t], 0.012, tint(m.roof, 1.7));
+  }
   b.at(0, 0, d / 2, 0, () => {
     b.masonry(0, 0, 0.08, Math.min(0.28, w * 0.5), h * 0.36, 0.2, m.stone, { vary: 0.4, course: 0.07, block: 0.1 });
     b.box(0, h * 0.35, 0.08, Math.min(0.32, w * 0.56), 0.05, 0.24, m.roof);
@@ -103,12 +112,14 @@ function painted(c: Ctx, w: number, d: number, h: number): void {
   ridge(b, h * 0.7, w + 0.12, d + 0.12, Math.min(w, d) * 0.62, m.roof, { spacing: 0.08, front: color, trim: SNOW, rim: 0.03 });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (c.age >= 3) painted(c, w, d, h);
   else if (long < 0.56) (Math.round(w * 50) % 2 ? tent(c, short * 0.52, h * 1.1) : igloo(c.b, short * 0.52));
   else qarmaq(c, w, d, h * 0.96);
 }
+
+const house = dressed("inuites", bareHouse);
 
 /** Qaggiq: a grande casa de reunião, com o arco de costelas na entrada. */
 function hall(c: Ctx, w: number, d: number, h: number): void {

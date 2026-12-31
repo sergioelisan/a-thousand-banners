@@ -20,7 +20,7 @@ fn divided(terrain: TerrainType, from: u32, to: u32) -> SimWorld {
 
 fn march(world: &mut SimWorld, id: UnitId, to: (u32, u32), ticks: u32) {
     let target = Vec2Fx::tileCenter(to.0, to.1);
-    world.step(&[Command::MoveUnits { owner: ME, units: vec![id], target, formation: FormationKind::Box }]);
+    world.step(&[Command::MoveUnits { owner: ME, units: vec![id], target, formation: FormationKind::Box, facing: None }]);
     for _ in 1..ticks {
         world.step(&[]);
     }

@@ -2,6 +2,7 @@
 // estuque vermelho e creme, estelas, o jogo de bola e o observatório.
 
 import { tint, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { amphora, brazier, bush, DARK, GOLD, palm, roundTree, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -61,7 +62,7 @@ function comb({ b, m, primary }: Ctx, y: number, w: number, h: number): void {
   b.box(0, y + h, 0, w * 0.6, h * 0.07, 0.1, m.trim);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   b.masonry(0, 0, 0, w + 0.1, h * 0.14, d + 0.1, m.stone, { inset: 0.015 });
   b.at(0, h * 0.14, 0, 0, () => {
@@ -77,6 +78,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     }
   });
 }
+
+const house = dressed("maias", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

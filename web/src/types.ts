@@ -156,6 +156,8 @@ export interface Building {
   hp: number; maxHp: number; progress: number; required: number; complete: boolean;
   /** Construção principal que veio de uma conquista e ainda não foi reativada. */
   disabled: boolean;
+  /** Ticks que faltam para uma construção tomada à força funcionar para o novo dono. */
+  assimilation: number;
   slots: number; workers: number; efficiency: number; queue: QueueItem[]; research: QueueItem[]; demolition: QueueItem | null; rally: Tile | null; autoRally: string | null; city: number | null;
 }
 export interface City { id: number; owner: number; name: string; tile: Tile; building: number; capital: boolean; range: number;
@@ -232,6 +234,10 @@ export interface Sector {
   id: string; name: string; owner: string | null; people: string | null; leader: string | null;
   /** A civilização que começou ali. */
   home: string | null;
+  /** A civilização que `people` imita. */
+  base: string | null;
+  /** Os exércitos ali e, num setor do jogador, quantos ainda podem agir neste turno. */
+  pieces: number; ready: number;
   invadable: boolean;
   /** Os setores do jogador de onde ele pode atacá-lo; o primeiro é o de costume. */
   origins: string[];
@@ -244,15 +250,21 @@ export interface Campaign {
   /** Quantos setores dão a vitória. */
   goal: number; winner: string | null; lost: boolean;
   /** A partida em andamento e o ataque que espera a resposta do jogador, com a chance de a guarnição resistir. */
-  battle: { attacker: string; sector: string } | null;
-  threat: { attacker: string; sector: string; from?: string | null; holds: number } | null;
+  battle: { attacker: string; sector: string; from: string | null; pieces: number } | null;
+  threat: { attacker: string; sector: string; from?: string | null; pieces: number; holds: number } | null;
   events: CampaignEvent[];
+  /** Os ataques do jogador no turno em andamento, que ainda não saíram no jornal. */
+  fought: CampaignEvent[];
+  /** As peças do jogador: todas, quantas o império sustenta, as da reserva e as que chegam no próximo turno. */
+  pieces: number; limit: number; reserve: number; recruits: number;
+  /** Quantas peças, no máximo, atacam juntas. */
+  maxAttack: number;
   bonuses: { resources: Resources; infantry: number; cavalry: number; citizens: number };
   sectors: Sector[];
 }
 
 export type Command =
-  | { MoveUnits: { owner: number; units: number[]; target: Tile; formation: Formation } }
+  | { MoveUnits: { owner: number; units: number[]; target: Tile; formation: Formation; facing: Tile | null } }
   | { AttackUnit: { owner: number; units: number[]; target: number } }
   | { AttackBuilding: { owner: number; units: number[]; target: number } }
   | { Explore: { owner: number; units: number[]; start: boolean } }

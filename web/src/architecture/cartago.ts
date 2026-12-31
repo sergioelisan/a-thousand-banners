@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { amphora, beast, brazier, bush, crown, DARK, GOLD, palm, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -35,7 +36,7 @@ function block(c: Ctx, w: number, d: number, h: number, { windows = true, top = 
   if (top) crown(b, h + 0.01, w + 0.05, d + 0.05, 0.09, m.wall, ROUND);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, primary, accent } = c;
   block(c, w, d, h * 0.82);
   b.at(0, 0, d / 2, 0, () => b.opening(0, 0, 0, 0.15, h * 0.42, DARK, m.paint, 0.03));
@@ -46,6 +47,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     for (const s of [-1, 1]) b.box(long * 0.42, h * 0.82, s * short * 0.27, 0.022, h * 0.3, 0.022, WOOD);
   });
 }
+
+const house = dressed("cartago", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

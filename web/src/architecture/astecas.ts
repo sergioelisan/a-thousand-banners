@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, brazier, bush, DARK, GOLD, sack, SOIL, stall, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, corners, flight, gallery, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -53,7 +54,7 @@ function door({ b, m, primary }: Ctx, x: number, w: number, h: number): void {
   b.box(x - w * 0.22, h * 0.1, 0.03, w * 0.5, h * 0.86, 0.008, primary);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, accent } = c;
   if (age === 0) {
     b.masonry(0, 0, 0, w, h * 0.62, d, m.wall, { vary: 0.14 });
@@ -74,6 +75,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   if (w * d > 0.2) b.at(w * 0.2, h * 0.79, -d * 0.16, 0, () => b.masonry(0, 0, 0, w * 0.4, h * 0.26, d * 0.4, m.wall, { vary: 0.08 }));
   for (const [x, z] of [[-0.28, 0.2], [-0.12, 0.26]]) bush(b, x * w, h * 0.79, z * d, 0.05, x < -0.2 ? accent : WILLOW);
 }
+
+const house = dressed("astecas", bareHouse);
 
 /** Santuário alto do topo da pirâmide, com o teto íngreme e a cresta. */
 function chapel(c: Ctx, w: number, h: number, color: Rgb): void {
@@ -98,7 +101,12 @@ function twin(c: Ctx, size: number, tiers: number, h: number): void {
   const rise = h / tiers;
   for (let i = 0; i < tiers; i++) {
     const s = size - ((size - top) * i) / Math.max(1, tiers - 1);
-    b.masonry(0, rise * i, 0, s, rise * 0.82, s * 0.9, i % 2 ? tint(m.wall, 0.92) : m.wall, { inset: 0.03, vary: 0.14 });
+    b.masonry(0, rise * i, 0, s, rise * 0.82, s * 0.9, i % 2 ? tint(m.wall, 0.92) : m.wall, { inset: 0.03, vary: 0.24, course: 0.075, block: 0.15 });
+    // Crânios e discos do sol encaixados nos patamares
+    if (b.fine) b.at(s / 2, rise * i, 0, QUARTER, () => b.spread(Math.max(2, Math.round((s * 0.9) / 0.2)), s * 0.9 - 0.16, (x, k) => {
+      b.box(x, rise * 0.24, -0.012, 0.1, rise * 0.4, 0.05, m.trim);
+      b.box(x, rise * 0.34, 0.006, 0.045, rise * 0.2, 0.05, k % 2 ? RED : BLUE);
+    }));
     b.box(0, rise * (i + 0.82), 0, s - 0.03, rise * 0.18, s * 0.9 - 0.03, m.trim);
   }
   const front = top * 0.45;

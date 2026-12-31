@@ -15,7 +15,7 @@ export interface SaveInfo {
   /** Nulo nas partidas de antes de os mapas terem plano. */
   map: Pick<MapPlan, "kind" | "side"> | null;
   /** Numa batalha do Mapa-múndi, a campanha que vai junto. */
-  campaign: { nation: string; turn: number; sector: string; defending: boolean } | null;
+  campaign: { nation: string; turn: number; sector: string; defending: boolean; /** Quantas invasões já tinham acabado naquele turno. */ fought?: number } | null;
   /** O que se via na hora de salvar, em `data:`. */
   picture: string | null;
 }
@@ -37,7 +37,7 @@ export interface Described {
   tick: number;
   plan: MapPlan | null;
   players: Pick<Player, "id" | "nation" | "people" | "age">[];
-  campaign: { nation: string; turn: number; battle: { attacker: string; sector: string } | null } | null;
+  campaign: { nation: string; turn: number; battle: { attacker: string; sector: string } | null; fought: unknown[] } | null;
 }
 
 const TICKS_PER_SECOND = 20;
@@ -55,7 +55,7 @@ export function summarize(data: Names, { tick, plan, players, campaign }: Descri
     rivals: players.filter((p) => p !== me).map((p) => p.people ?? nationName(data, p.nation)),
     map: plan && { kind: plan.kind, side: plan.side },
     campaign: campaign && battle
-      ? { nation: campaign.nation, turn: campaign.turn, sector: battle.sector, defending: battle.attacker !== campaign.nation } : null,
+      ? { nation: campaign.nation, turn: campaign.turn, sector: battle.sector, defending: battle.attacker !== campaign.nation, fought: campaign.fought.length } : null,
   };
 }
 

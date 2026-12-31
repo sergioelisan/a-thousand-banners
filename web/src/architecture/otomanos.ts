@@ -3,6 +3,7 @@
 
 import { tint, v2, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { brazier, bush, crown, cypress, DARK, GOLD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -56,7 +57,7 @@ function block(c: Ctx, w: number, d: number, h: number, { pitch = 0.24, door = 0
   b.box(0, h * 0.95, 0, w + 0.06, h * 0.05 + 0.01, d + 0.06, m.trim);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   if (Math.max(w, d) < Math.min(w, d) * 1.9 || age === 0) {
     // Sobrado (konak): térreo de pedra e andar de madeira saliente
@@ -83,6 +84,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   const count = Math.max(2, Math.round(long / short));
   b.spread(count, long - short, (at) => dome(c, w >= d ? at : 0, h * 0.73, w >= d ? 0 : at, Math.min(short, long / count) * 0.4, 0.62));
 }
+
+const house = dressed("otomanos", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

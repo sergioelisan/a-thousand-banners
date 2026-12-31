@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { barrel, bush, DARK, GOLD, palm, roundTree, sack, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { corners, finial, pool, ridge, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -31,7 +32,7 @@ function tiles({ b, m, age }: Ctx, y: number, w: number, d: number, h: number): 
   b.hip(0, y, 0, w, d, h, m.roof, 0.06);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const frame = FRAMES[Math.round(w * 31 + d * 17) % 4];
   if (age === 0) {
@@ -66,6 +67,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   });
   tiles(c, h * 0.82, w + 0.16, d + 0.16, Math.min(w, d) * 0.44);
 }
+
+const house = dressed("brasil", bareHouse);
 
 function turret(c: Ctx, h: number, r: number): void {
   // Baluarte com a guarita de cúpula

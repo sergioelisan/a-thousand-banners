@@ -40,6 +40,9 @@ pub enum Command {
         units: Vec<UnitId>,
         target: Vec2Fx,
         formation: FormationKind,
+        /// Para onde o grupo fica virado ao chegar, se o jogador indicou; sem isso, para onde vinha andando.
+        #[serde(default)]
+        facing: Option<Vec2Fx>,
     },
     /// Ordena ataque a uma unidade inimiga.
     AttackUnit { owner: PlayerId, units: Vec<UnitId>, target: UnitId },

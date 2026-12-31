@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, beast, brazier, DARK, GOLD, sack, WOOD, type Ctx, type Style } from "./kit";
 import { along, around, coneRoof, corners, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -59,7 +60,7 @@ function hut(c: Ctx, r: number, h: number): void {
   b.lathe(0, tall + h * 0.68, 0, [[0.03, 0], [0.045, 0.03], [0.012, 0.06], [0, 0.12]], primary, 6);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (long < short * 1.5) return hut(c, short * 0.45, h);
   // Várias casas do mesmo pátio, ligadas pelo muro pintado
@@ -71,6 +72,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     b.spread(count, long - short * 0.92, (x, i) => b.at(x, 0, i % 2 ? short * 0.04 : -short * 0.02, 0, () => hut(c, short * (i % 2 ? 0.4 : 0.45), h * (i % 2 ? 0.88 : 1))));
   });
 }
+
+const house = dressed("bantu", bareHouse);
 
 /** Trecho curvo de muralha de pedra seca, com o friso em espinha no alto. */
 function curved({ b, m }: Ctx, r: number, h: number, from: number, turn: number, thick = 0.13): void {

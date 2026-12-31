@@ -186,7 +186,7 @@ impl<'a> Front<'a> {
             if let Some((x, y)) = shelter.filter(|_| outmatched) {
                 let units: Vec<UnitId> = sent.iter().filter(|u| away(self.world.posToTile(u.pos), (x, y)) > 5).map(|u| u.id).collect();
                 if !units.is_empty() {
-                    out.push(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 3, y + 3), formation: FormationKind::Box });
+                    out.push(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 3, y + 3), formation: FormationKind::Box, facing: None });
                 }
                 continue;
             }
@@ -236,7 +236,7 @@ impl<'a> Front<'a> {
         let (x, y) = (4..=9i32).flat_map(|r| (-r..=r).flat_map(move |i| [(i, r), (r, i), (i, -r), (-r, i)]))
             .map(|(dx, dy)| (home.0.saturating_add_signed(dx), home.1.saturating_add_signed(dy)))
             .find(|t| self.world.map.sameLand(*t, home) && isOpen(t)).unwrap_or((home.0 + 3, home.1 + 3));
-        Some(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x, y), formation: FormationKind::Box })
+        Some(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x, y), formation: FormationKind::Box, facing: None })
     }
 
     /// Se vale a pena chamar de volta uma tropa em marcha: não, se ela já chegou à cidade que vai tomar.
@@ -328,7 +328,7 @@ impl<'a> Front<'a> {
         for b in self.world.buildings.iter().filter(|b| b.owner == city.owner && b.isActive() && away(b.centerTile(), city.centerTile) <= GROUP) {
             let Some(def) = self.world.data.building(&b.kind).filter(|d| d.attack > 0) else { continue };
             guards.damage += i64::from(def.attack) * 100 / i64::from(def.attackCooldownTicks.max(1));
-            guards.hp += i64::from(b.hp) / 4;
+            guards.hp += i64::from(b.hp) / 2;
         }
         force.matches(guards, pct)
     }
@@ -348,7 +348,7 @@ impl<'a> Front<'a> {
     fn goHome(&self, units: Vec<UnitId>) -> Option<Command> {
         let at = self.world.posToTile(self.world.unit(*units.first()?)?.pos);
         let (x, y) = self.world.nearestCity(self.pid, at)?.centerTile;
-        Some(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 4, y + 4), formation: FormationKind::Box })
+        Some(Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 4, y + 4), formation: FormationKind::Box, facing: None })
     }
 
     /// Se um ponto está ao alcance de um grupo inimigo.
@@ -377,7 +377,7 @@ impl<'a> Front<'a> {
             }
         }
         orders.extend(parties.into_iter().map(|((x, y), units)| {
-            Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 1, y + 4), formation: FormationKind::Box }
+            Command::MoveUnits { owner: self.pid, units, target: Vec2Fx::tileCenter(x + 1, y + 4), formation: FormationKind::Box, facing: None }
         }));
     }
 
@@ -481,7 +481,7 @@ mod tests {
             world.step(&[Command::AttackBuilding { owner: FOE, units, target }]);
             let units = army(&mut world, ME, (theirs.0 - 14, theirs.1 - 12), 10);
             let target = Vec2Fx::tileCenter(theirs.0 - 5, theirs.1 - 3);
-            world.step(&[Command::MoveUnits { owner: ME, units, target, formation: FormationKind::Box }]);
+            world.step(&[Command::MoveUnits { owner: ME, units, target, formation: FormationKind::Box, facing: None }]);
             while world.tick < 42_400 && alive(&world, ME) > 0 {
                 world.step(&[]);
             }

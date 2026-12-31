@@ -2,6 +2,7 @@
 // touros alados e as colunas de touros de Persépolis.
 
 import { tint, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { banner, beast, brazier, BRONZE, bush, cannon, crown, DARK, figure, GOLD, LEAF, merlons, palm, roundShield, spearRack, WATER, WOOD, type Ctx, type Style } from "./kit";
 
 const CREAM: Rgb = [0.86, 0.76, 0.56];
@@ -67,7 +68,7 @@ function walkingBeast({ b }: Ctx, x: number, y: number, s: number, color: Rgb): 
   b.beam([x - s * 0.4, y + s * 0.55, 0.005], [x - s * 0.58, y + s * 0.8, 0.005], s * 0.08, color);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   b.masonry(0, 0, 0, w + 0.05, h * 0.12, d + 0.05, m.stone);
   b.masonry(0, h * 0.12, 0, w, h * 0.88, d, m.wall, { course: 0.065, block: 0.13, vary: 0.36 });
@@ -98,6 +99,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     for (let i = 0; i < 5; i++) b.box(-w * 0.14 + (i - 2) * w * 0.085, h + 0.26, -d * 0.08, w * 0.085, 0.02, d * 0.44, i % 2 ? tint(m.roof, 1.1) : primary);
   }
 }
+
+const house = dressed("persia", bareHouse);
 
 /** Torre de porta revestida de azulejo, com relevos em fileiras. */
 function gateTower(c: Ctx, w: number, d: number, h: number): void {

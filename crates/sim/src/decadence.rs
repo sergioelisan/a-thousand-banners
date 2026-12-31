@@ -89,7 +89,11 @@ impl SimWorld {
     pub(crate) fn transferCity(&mut self, id: CityId, by: PlayerId) {
         let Some(loser) = self.city(id).map(|c| c.owner) else { return };
         let isCapital = self.capitalOf(loser).is_some_and(|c| c.id == id);
+        let isReturn = self.city(id).is_some_and(|c| self.assimilationFor(c, by) == 0);
         self.handCity(id, by, true);
+        if isReturn {
+            self.reopenPrincipals(by, &[id]);
+        }
         if isCapital {
             self.beginDecadence(loser, id, by);
         }
@@ -248,9 +252,20 @@ impl SimWorld {
             home.push(city);
             allies.push(side);
         }
-        // O governo volta para casa: as principais que eram dele funcionam de novo, sem pagar outra vez.
+        self.reopenPrincipals(owner, &home);
+        self.refreshAllFog();
+        for side in allies {
+            self.checkExile(side);
+        }
+    }
+
+    /// As construções principais que o império ergueu nas cidades que voltaram a ser dele funcionam de novo, sem pagar
+    /// outra vez, menos as que ele já refez em outro lugar. Outro Palácio não substitui a capital perdida.
+    fn reopenPrincipals(&mut self, owner: PlayerId, home: &[CityId]) {
+        let inExile = self.player(owner).is_some_and(|p| p.decadence.is_some());
         let own: Vec<BuildingId> = self.buildings.iter()
             .filter(|b| b.owner == owner && b.disabled && b.founder == Some(owner) && b.isComplete())
+            .filter(|b| !inExile || self.data.building(&b.kind).is_none_or(|d| !d.isPalace))
             .filter(|b| self.nearestCity(owner, b.centerTile()).is_some_and(|c| home.contains(&c.id)))
             .map(|b| b.id).collect();
         for id in own {
@@ -261,10 +276,6 @@ impl SimWorld {
             }
         }
         self.recomputeTerritory();
-        self.refreshAllFog();
-        for side in allies {
-            self.checkExile(side);
-        }
     }
 
     /// Sem nenhuma cidade nem tropas que retomem a capital, o exílio acaba antes do prazo.
@@ -309,7 +320,7 @@ impl SimWorld {
             }
             let u = &mut self.units[i];
             (u.owner, u.stance, u.order) = (PlayerId::NATIVE, Stance::Defend, UnitOrder::Idle);
-            (u.target, u.waypoint, u.post, u.commander) = (None, None, None, None);
+            (u.target, u.waypoint, u.heading, u.post, u.commander) = (None, None, None, None, None);
             (u.exploring, u.raiding, u.waypointQueued, u.pace) = (false, false, false, 0);
             u.tasks.clear();
         }
@@ -464,7 +475,7 @@ mod tests {
         let spot = |dx: u32| Vec2Fx::tileCenter(x + dx, y + 4);
         let kept = ["infantry", "siege", "general"].map(|kind| world.spawnUnitInternal(FOE, kind, spot(3)));
         let gone = [world.spawnUnitInternal(FOE, "infantry", spot(40)), world.spawnUnitInternal(FOE, "citizen", spot(3))];
-        world.step(&[Command::MoveUnits { owner: FOE, units: kept.to_vec(), target: spot(8), formation: crate::data::FormationKind::Box }]);
+        world.step(&[Command::MoveUnits { owner: FOE, units: kept.to_vec(), target: spot(8), formation: crate::data::FormationKind::Box, facing: None }]);
         assert_eq!(world.player(FOE).unwrap().defeatedBy, Some(ME));
         assert!(gone.iter().all(|&id| world.unit(id).is_none()));
         for id in kept {

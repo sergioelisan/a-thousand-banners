@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, brazier, crown, DARK, GOLD, sack, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, coneRoof, corners, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -63,7 +64,7 @@ function flat({ b, m, primary }: Ctx, y: number, w: number, d: number, size = 0.
   crown(b, y + 0.04, w + 0.03, d + 0.03, size, m.wall, { round: true });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (age === 0 && long < short * 1.6) return tukul(c, short * 0.46, h * 1.05);
@@ -80,6 +81,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   else flat(c, tall, w, d);
   if (age >= 3 && short > 0.44) b.dome(w * 0.2, tall + 0.03, -d * 0.1, short * 0.24, short * 0.24, m.trim, 12);
 }
+
+const house = dressed("etiopia", bareHouse);
 
 /** Torre redonda de Gondar, com a cúpula em ovo. */
 function eggtower(c: Ctx, h: number, r: number): void {

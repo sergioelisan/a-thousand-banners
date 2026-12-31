@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { amphora, brazier, DARK, GOLD, palm, roundTree, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -62,7 +63,7 @@ function faceTower(c: Ctx, w: number, h: number): void {
   spire(b, 0, h * 0.76, 0, w * 0.42, h * 0.32, m.trim, { rows: 4, sides: 10 });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const roofH = Math.min(w, d) * 0.66;
   if (Math.max(w, d) > 1 && age >= 1) {
@@ -98,6 +99,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   // Pontas de cumeeira erguidas (chofas)
   along(b, w, d, (long) => { for (const s of [-1, 1]) b.beam([s * (long / 2 + 0.08), lift + h * 0.44 + roofH, 0], [s * (long / 2 + 0.16), lift + h * 0.44 + roofH + 0.15, 0], 0.032, GOLD); });
 }
+
+const house = dressed("khmer", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

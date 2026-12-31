@@ -6,6 +6,7 @@ import { tint } from "../lowpoly";
 import { QUARTER } from "./builder";
 import { amphora, barrel, crate, sack, type Ctx, type Style } from "./kit";
 import { corners } from "./parts";
+import { edging, firewood, hen, kitchenGarden, laundry, lamp, pot, stores, well } from "./props";
 
 function village(c: Ctx, style: Style): void {
   const { b, m } = c;
@@ -25,6 +26,17 @@ function village(c: Ctx, style: Style): void {
   style.tree(c, 1.08, -0.98, 0.8);
   style.tree(c, 1.12, 1.1, 0.5);
   style.flag(c, 0.42, 1.0, 1.05);
+  // Vida de aldeia: poço, horta, galinhas, varal e lenha
+  well(b, -0.26, 0.012, 1.02, m.stone, m.roof, 0.82);
+  kitchenGarden(b, 1.04, 0.012, -0.22, 0.42, 0.46, 4);
+  laundry(b, 0.9, 0.012, -0.6, 0.1, 0.5, [c.primary, [0.86, 0.82, 0.7], c.accent, [0.4, 0.5, 0.56]]);
+  firewood(b, -1.18, 0.012, -0.3, QUARTER, 0.5);
+  stores(b, 1.12, 0.012, 0.82, 0.3);
+  for (const [x, z, yaw] of [[0.68, 0.96, 1.2], [0.78, 1.1, -0.7], [0.56, 1.18, 2.8]]) hen(b, x, 0.012, z, yaw, x > 0.7 ? [0.86, 0.8, 0.66] : undefined);
+  for (const x of [-0.42, 0.24]) lamp(b, x, 0.012, 1.24, 0.5);
+  pot(b, -0.72, 0.012, 0.42, 0.18, c.primary);
+  pot(b, 0.5, 0.012, 0.42, 0.18, c.accent);
+  edging(b, 1.33);
 }
 
 function citadel(c: Ctx, style: Style): void {
@@ -39,6 +51,14 @@ function citadel(c: Ctx, style: Style): void {
       for (const s of [-1, 1]) b.masonry(s * 0.37, 0, side / 2 - 0.08, 0.11, rise + 0.08, 0.2, m.wall, { course: 0.08, block: 0.12 });
     });
   }
+  // Contrafortes do terraço, vasos e lampiões ao pé das escadas
+  for (const yaw of [0, QUARTER]) b.at(0, 0, 0, yaw, () => {
+    for (const x of [-1.1, -0.68, 0.68, 1.1]) b.masonry(x, 0, side / 2 - 0.08, 0.14, rise * 0.86, 0.12, m.wall, { inset: 0.02, course: 0.08, block: 0.1 });
+    for (const s of [-1, 1]) {
+      pot(b, s * 0.37, rise + 0.08, side / 2 - 0.08, 0.16, s > 0 ? c.primary : c.accent);
+      lamp(b, s * 0.5, 0, side / 2 + 0.02, 0.4);
+    }
+  });
   b.at(-0.06, rise, -0.06, 0, () => {
     b.at(0, 0, 0, 0, () => style.cityCenter(c), [0.84, 1.16, 0.84]);
     // Torres nos cantos, as do fundo mais altas

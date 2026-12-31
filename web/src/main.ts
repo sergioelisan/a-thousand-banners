@@ -112,7 +112,7 @@ function mount(game: Game): () => void {
   const touchBar = createTouchBar(game, ui, input);
   const tutor = createTutor(game, scene, ui);
   const watcher = createWatcher(game, ui);
-  const menu = createMenu(game, ui, music.jukebox);
+  const menu = createMenu(game, ui, music.jukebox, keys);
 
   /** Pixels desenhados por ponto da tela. No celular, cai se a placa de vídeo não der conta. */
   let sharpness = 2;
@@ -190,7 +190,7 @@ function mount(game: Game): () => void {
     view.update(dt);
     input.update(dt);
     terrain.update();
-    buildings.update();
+    buildings.update(view.camera);
     sites.update();
     units.update(dt, now / 1000, view.camera);
     waypoints.update();
@@ -203,7 +203,7 @@ function mount(game: Game): () => void {
     hud.update();
     touchBar.update();
     tutor.update(now / 1000);
-    menu.update();
+    menu.update(dt, now);
     // Os menus cobrem o mapa inteiro: basta um quadro por mundo, que deixa os shaders prontos para a partida.
     if (game.mode === "playing" || drawnWorld !== game.worldId) renderer.render(scene, view.camera);
     drawnWorld = game.worldId;

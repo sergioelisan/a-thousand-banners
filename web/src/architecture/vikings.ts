@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { barrel, brazier, bush, cypress, DARK, GOLD, roundShield, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -33,7 +34,7 @@ function roof({ b, m, age, primary }: Ctx, y: number, w: number, d: number, h: n
   });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, primary, accent } = c;
   b.masonry(0, 0, 0, w + 0.06, h * 0.12, d + 0.06, m.stone, { course: 0.05, block: 0.12 });
   b.at(0, h * 0.12, 0, 0, () => {
@@ -49,6 +50,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     roof(c, tall + 0.02, w + 0.2, d + 0.2, Math.min(w, d) * 0.66 + 0.06);
   });
 }
+
+const house = dressed("vikings", bareHouse);
 
 function wall({ b, m }: Ctx, length: number, h: number): void {
   // Paliçada de troncos apontados

@@ -3,6 +3,7 @@
 
 import { tint } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dummy, edging, firewood, ladder, shot, stores, target, well, workbench } from "./props";
 import { beast, brazier, cannon, figure, roundShield, spearRack, type Ctx, type Style } from "./kit";
 
 export interface Fort {
@@ -37,6 +38,13 @@ export function fortress(s: Pieces, f: Fort): Pick<Style, "barracks" | "castle">
       s.flag(c, -0.7, 0.62, 1.05);
       if (age === 2) brazier(b, -0.2, 0, 0.48, 0.2);
       if (age >= 3) cannon(b, -0.4, 0, 0.52, 0.2, 0.9);
+      dummy(b, -0.14, 0.012, 0.16, 0.4, accent);
+      target(b, -0.68, 0.012, 0.1, 1.2);
+      ladder(b, 0.66, 0.012, 0.3, QUARTER, 0.34, 0.08);
+      firewood(b, -0.72, 0.012, -0.44, QUARTER, 0.26);
+      stores(b, 0.58, 0.012, 0.56, 0.3);
+      if (age >= 3) shot(b, -0.14, 0.012, 0.5);
+      edging(b, 0.89);
     },
     castle(c) {
       const { b, m, age, primary, accent } = c;
@@ -60,6 +68,15 @@ export function fortress(s: Pieces, f: Fort): Pick<Style, "barracks" | "castle">
         s.tree(c, 0.86, -0.7, 0.55);
         if (age === 2) brazier(b, 0.36, 0, 0.32, 0.24);
         if (age >= 3) for (const x of [-0.8, 0.8]) cannon(b, x, 0, 0.84, 0, 0.8);
+        well(b, 0.78, 0, -0.1, m.stone, m.roof, 1.05);
+        dummy(b, -0.74, 0, 0.22, 0.6, accent);
+        target(b, -0.96, 0, 0.7, 1.2);
+        workbench(b, 0.88, 0, -0.98, 0);
+        stores(b, -0.94, 0, -0.5, 1.4);
+        firewood(b, -0.94, 0, -0.9, 0, 0.3);
+        ladder(b, 1.0, 0, 0.3, QUARTER, 0.46, 0.09);
+        if (age >= 3) shot(b, 0.5, 0, 0.86);
+        edging(b, 1.36, -0.12);
       });
     },
   };

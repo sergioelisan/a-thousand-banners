@@ -22,7 +22,7 @@ impl SimWorld {
     }
 
     pub fn canReactivate(&self, owner: PlayerId, building: BuildingId) -> bool {
-        let Some(b) = self.building(building).filter(|b| b.owner == owner && b.isComplete() && b.demolition.is_none())
+        let Some(b) = self.building(building).filter(|b| b.owner == owner && b.isComplete() && b.assimilation == 0 && b.demolition.is_none())
         else {
             return false;
         };
@@ -191,13 +191,16 @@ mod tests {
             assert!(world.canPlaceBuilding(ME, kind, (x + 5, y + 4), None));
             world.removeBuildings(&[taken]);
             assert!(world.player(FOE).unwrap().principals.is_empty());
-            let before = world.player(FOE).unwrap().resources.wood;
             let order = |owner| Command::Reactivate { owner, building: own };
             world.step(&[order(ME)]);
             assert!(world.building(own).unwrap().disabled, "{kind}: só o dono");
             let sum = world.checksum();
             let mut world = deserializeWorld(&serializeWorld(&world).unwrap(), GameData::loadDefault()).unwrap();
             assert_eq!(world.checksum(), sum);
+            world.step(&[order(FOE)]);
+            assert!(world.building(own).unwrap().disabled, "{kind}: a cidade ainda está em assimilação");
+            world.buildings.iter_mut().for_each(|b| b.assimilation = 0);
+            let before = world.player(FOE).unwrap().resources.wood;
             world.step(&[order(FOE), order(FOE)]);
             assert!(!world.building(own).unwrap().disabled);
             assert_eq!(world.player(FOE).unwrap().resources.wood, before - world.data.building(kind).unwrap().cost.wood / 2);

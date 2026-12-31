@@ -198,7 +198,7 @@ impl SimWorld {
             .map(|d| d.empire.resourceCap)
             .sum();
         let extra = supports.iter().map(|s| s.cap).sum::<i32>() + own;
-        let general = player.effectiveCommerceCap(&self.data, self.cityCount(owner));
+        let general = player.effectiveCommerceCap(&self.data, self.workingCityCount(owner));
         let techPct = player.resourceTechPct(&self.data, kind);
         let cap = (general + extra) * (100 + techPct) / 100;
         let beyond = cap * self.beyondCapPct(owner, kind) / 100;

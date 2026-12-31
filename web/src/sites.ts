@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { buildFreeCity, buildResource } from "./architecture/sites";
 import { buildFlag } from "./buildings";
 import { FOG, type Game } from "./game";
+import { modelMaterial } from "./architecture/model";
 import { lowPolyMaterial, type Rgb } from "./lowpoly";
 import { playerColors } from "./terrain";
 import type { Site } from "./types";
@@ -14,7 +15,8 @@ interface View { key: string; flagKey: string; group: THREE.Group; body: THREE.M
 const FREE: [Rgb, Rgb] = [[0.85, 0.82, 0.72], [0.5, 0.42, 0.28]];
 
 export function createSites(game: Game, scene: THREE.Scene) {
-  const material = lowPolyMaterial(0.88);
+  const material = modelMaterial();
+  const flagMaterial = lowPolyMaterial(0.88);
   const ringShape = new THREE.RingGeometry(0.94, 1.02, 64).rotateX(-Math.PI / 2);
   const ringMaterial = new THREE.MeshBasicMaterial({ color: "#f0c24a", transparent: true, opacity: 0.9, depthWrite: false });
   const barShape = new THREE.BoxGeometry(2.4, 0.14, 0.14);
@@ -73,7 +75,7 @@ export function createSites(game: Game, scene: THREE.Scene) {
       view.flagKey = `${site.holder}`;
       view.flag?.geometry.dispose();
       view.flag?.removeFromParent();
-      view.flag = new THREE.Mesh(buildFlag(...(site.holder === null ? FREE : playerColors(game, site.holder))), material);
+      view.flag = new THREE.Mesh(buildFlag(...(site.holder === null ? FREE : playerColors(game, site.holder))), flagMaterial);
       view.flag.castShadow = true;
       // De lado para a câmera o bastante para o sol bater no pano: é a cor dele que diz quem controla a cidade.
       view.flag.rotation.y = 0.05;

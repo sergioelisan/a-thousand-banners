@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { barrel, brazier, crown, DARK, figure, GOLD, stall, WOOD, type Ctx, type Style } from "./kit";
 import { along, corners, finial, ridge, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -73,7 +74,7 @@ function stepped({ b, m, accent }: Ctx, y: number, w: number, h: number): void {
   b.box(0, y + h * 1.0, 0, 0.05, 0.08, 0.05, accent);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary, accent } = c;
   const roofH = Math.min(w, d) * 0.9;
   if (age === 0) {
@@ -94,6 +95,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   // Jardineiras floridas
   b.at(0, 0, d / 2, 0, () => b.box(0, h * 0.54, 0.03, Math.min(0.3, w * 0.5), 0.03, 0.05, accent));
 }
+
+const house = dressed("germanicos", bareHouse);
 
 function turret(c: Ctx, h: number, r: number): void {
   const { b, m, primary } = c;

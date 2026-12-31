@@ -84,9 +84,26 @@ export function pyramid(
     const s = size - ((size - top) * i) / Math.max(1, tiers - 1);
     b.masonry(0, rise * i, 0, s, rise * 0.84, s, i % 2 ? tint(color, 0.93) : color, { inset: 0.025, course: 0.08, block: 0.17 });
     b.box(0, rise * (i + 0.84), 0, s - 0.01, rise * 0.16, s - 0.01, trim);
+    // Painéis entalhados em cada degrau, com um disco no meio
+    if (b.fine && rise > 0.09) b.at(0, rise * i, 0, 0, () => b.faces(s - 0.03, s - 0.03, (length, front) => {
+      const count = Math.round(length / 0.21);
+      b.spread(count, length - 0.17, (x, k) => {
+        if (stair > 0 && (front || side) && Math.abs(x) < stair / 2 + 0.1) return;
+        b.plain(x, rise * 0.2, 0, 0.13, rise * 0.48, 0.022, tint(trim, k % 2 ? 0.92 : 1.04));
+        b.plain(x, rise * 0.31, 0.004, 0.05, rise * 0.26, 0.026, k % 2 ? GOLD : tint(color, 0.7));
+      });
+    }));
   }
   const run = (size - top) / 2 + 0.05;
   if (stair > 0) {
+    // Cabeças de serpente ao pé da escadaria
+    if (b.fine) for (const yaw of side ? [0, QUARTER] : [0]) b.at(0, 0, 0, yaw, () => {
+      for (const s of [-1, 1]) b.at(s * (stair / 2 + 0.05), 0, top / 2 - 0.02 + run, 0, () => {
+        b.limb([[0, 0.07, -0.06, 0.04], [0, 0.07, 0.02, 0.05], [0, 0.055, 0.09, 0.034]], trim, 7);
+        b.box(0, 0.03, 0.09, 0.05, 0.016, 0.05, [0.7, 0.1, 0.06]);
+        for (const k of [-1, 1]) b.box(k * 0.034, 0.09, 0.04, 0.016, 0.02, 0.02, GOLD);
+      });
+    });
     flight(b, top / 2 - 0.02, 0, h, run, stair, tint(trim, 1.05), trim);
     if (side) b.at(0, 0, 0, QUARTER, () => flight(b, top / 2 - 0.02, 0, h, run, stair, tint(trim, 1.05), trim));
   }

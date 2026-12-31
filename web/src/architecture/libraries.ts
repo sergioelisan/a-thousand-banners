@@ -4,6 +4,7 @@
 import { tint, type Rgb } from "../lowpoly";
 import type { Builder } from "./builder";
 import { BRONZE, bush, cypress, DARK, figure, GOLD, palm, roundTree, WATER, type Ctx, type Style } from "./kit";
+import { edging, lamp, pot } from "./props";
 
 const PAPER: Rgb = [0.8, 0.68, 0.44];
 const LACQUER: Rgb = [0.5, 0.045, 0.03];
@@ -21,6 +22,7 @@ export function shelves({ b, primary, accent }: Ctx, x: number, y: number, z: nu
     });
   }
   b.box(x, y + h, z + 0.02, w + 0.05, 0.026, 0.085, frame);
+  if (b.fine) b.spread(3, w * 0.7, (dx, i) => b.box(x + dx, y + h + 0.026, z + 0.02, 0.05, 0.02 + 0.012 * i, 0.05, i % 2 ? accent : [0.4, 0.2, 0.08]));
   for (const s of [-1, 1]) b.box(x + (s * (w + 0.02)) / 2, y, z + 0.02, 0.024, h, 0.08, frame);
 }
 
@@ -224,4 +226,9 @@ const LIBRARIES: Record<string, (c: Ctx, style: Style) => void> = { roma, grecia
 export function archive(c: Ctx, style: Style, nation: string): void {
   if (style.archive) style.archive(c);
   else (LIBRARIES[nation] ?? LIBRARIES.roma)(c, style);
+  const { b, primary, accent } = c;
+  pot(b, 0.32, 0.01, 0.86, 0.17, accent);
+  pot(b, -0.34, 0.01, 0.86, 0.17, primary);
+  lamp(b, 0.86, 0.01, 0.84, 0.46);
+  edging(b, 0.9);
 }

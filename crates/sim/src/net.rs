@@ -340,6 +340,7 @@ mod tests {
                     units: vec![u0],
                     target: Vec2Fx::fromInts(24, 24),
                     formation: FormationKind::Line,
+                    facing: None,
                 }]
             } else {
                 Vec::new()
@@ -351,6 +352,7 @@ mod tests {
                     units: vec![u1],
                     target: Vec2Fx::fromInts(24, 24),
                     formation: FormationKind::Wedge,
+                    facing: None,
                 }]
             } else {
                 Vec::new()

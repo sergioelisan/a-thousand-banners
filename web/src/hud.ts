@@ -3,7 +3,7 @@
 import { boonLines } from "./boons";
 import { byDevelopment, developmentOf } from "./development";
 import { button, h, onPress, setText, tips } from "./dom";
-import { isMilitary, LIBRARY, NATIVE, type CommandMode, type Game } from "./game";
+import { isHalted, isMilitary, LIBRARY, NATIVE, type CommandMode, type Game } from "./game";
 import { iconUrl } from "./icons";
 import { lawLines, lawOf, PARLIAMENT, taxOf, taxPreview } from "./laws";
 import { hint, onTap, showTip, tippedElement, touchScreen } from "./touch";
@@ -72,7 +72,7 @@ const EXILED = "Sem a capital, não: outro Palácio não a substitui. Retome-a p
 /** Prazos mostrados ao mesmo tempo; os outros ficam na lista de jogadores. */
 const MAX_DECLINES = 3;
 /** Ticks em minutos e segundos: 4:05. */
-const clock = (ticks: number) => {
+export const clock = (ticks: number) => {
   const seconds = Math.ceil(ticks / TICKS_PER_SECOND);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
@@ -544,6 +544,10 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const market = hud?.trade?.market === b.id ? hud.trade : null;
     const workers = b.slots ? `Trabalhadores ${b.workers}/${b.slots}\n${market ? `${marketText(market)}\n` : b.efficiency !== 100 ? `${yieldText(b.efficiency)}\n` : ""}` : "";
     const damaged = game.watching ? "Danificada" : "Danificada (use cidadãos para reformar)";
+    if (b.assimilation && !b.demolition) {
+      const lines = [`Em assimilação: funciona em ${clock(b.assimilation)}.`, b.disabled && "Depois disso, dá para reativá-la.", !game.watching && "Até lá, só dá para reformar ou demolir."];
+      return [buildingName(b.kind, b.wonder), lines.filter(Boolean).join(" ")];
+    }
     if (b.disabled && b.complete && !b.demolition) {
       return [buildingName(b.kind, b.wonder), `Desativada: veio com uma cidade conquistada.${b.hp < b.maxHp ? `\n${damaged}` : ""}`];
     }
@@ -692,25 +696,31 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     });
   }
 
-  /** No Palácio Imperial, quem reina: clicar vai até ele. */
+  /** No Palácio Imperial, quem reina: um botão que vai até ele e, ao lado, quem ele é. */
   function rulerButtons(b: Building, hud: HudInfo): HTMLElement[] {
     const kind = game.data.units.find((d) => d.trainedAt === b.kind && d.automatic);
     const ruler = kind && b.complete && game.rulerOf(b.owner);
     if (!ruler) return [];
-    const deed = game.data.leaders.flatMap((l) => l.leaders).find((l) => l.name === ruler.name)?.deed;
+    // Os povos provisórios da campanha só têm os nomes dos líderes.
+    const deed = game.data.leaders.flatMap((l) => l.leaders).find((l) => l.name === ruler.name)?.deed ?? "Um dos nomes históricos deste povo";
     const aura = hud.command[kind.id];
-    return [button(game.rulerName(ruler), click(() => game.showRuler()), {
-      icon: iconUrl(kind.id), note: deed,
+    const title = game.playerNation(b.owner)?.emperorTitle ?? kind.name;
+    return [button(title, click(() => game.showRuler()), {
+      icon: iconUrl(kind.id), note: "Ver no mapa",
       tip: {
         title: game.rulerName(ruler),
         body: `${deed}.\nClique para ir até ele. Selecione-o com tropas para pôr até ${aura.troops} sob o comando dele. A até ${aura.radius} tiles: ${commandText(aura)}.\n` +
           `Se ele morrer, outro líder assume em ${Math.round(kind.trainTicks / TICKS_PER_SECOND)} s, sem custo, enquanto o Palácio estiver ativo.`,
       },
-    })];
+    }), h("article.biography", {},
+      h("small", {}, `${title} · ${game.empireName(game.player(b.owner))}`),
+      h("strong", {}, ruler.name),
+      h("p", {}, `${deed}.`),
+    )];
   }
 
   const freeJobs = (kind: string) => game.snap.buildings
-    .filter((b) => b.owner === game.localPlayer && (game.buildingDef(b.kind)?.worksAs ?? b.kind) === kind && b.complete && !b.disabled && !b.demolition)
+    .filter((b) => b.owner === game.localPlayer && (game.buildingDef(b.kind)?.worksAs ?? b.kind) === kind && b.complete && !isHalted(b) && !b.demolition)
     .reduce((sum, b) => sum + Math.max(0, b.slots - b.workers), 0);
 
   /** Um por tipo de construção; só um fica ligado, e clicar nele de novo desliga. */
@@ -1050,7 +1060,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
 
   function actionButtons(hud: HudInfo): HTMLElement[] {
     const b = game.selectedBuilding !== null && game.building(game.selectedBuilding);
-    if (b && b.demolition) return [];
+    if (b && (b.demolition || b.assimilation)) return [];
     const source = b && game.snap.sites.find((s) => s.post === b.id);
     if (source) return siteDetails(source);
     if (b && game.watching) {
@@ -1215,7 +1225,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     if (before?.worldId !== worldId) return;
     if (ruler) return game.showToast(`${game.rulerName(ruler)} assume o trono.`);
     const palace = snap.buildings.some((b) =>
-      b.owner === localPlayer && b.complete && !b.disabled && data.buildings.some((d) => d.id === b.kind && d.isPalace));
+      b.owner === localPlayer && b.complete && !isHalted(b) && data.buildings.some((d) => d.id === b.kind && d.isPalace));
     game.showToast(`${before.name} morreu. ${palace ? "A sucessão já começou no Palácio Imperial." : "Sem Palácio Imperial, ninguém assume."}`);
   }
 
@@ -1254,16 +1264,24 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     }
   }
 
-  let seized: { worldId: number; ids: number[] } | null = null;
-  /** Avisa quando uma construção principal chega desativada com a cidade conquistada. */
+  let seized: { worldId: number; ids: number[]; cities: number[] } | null = null;
+  /** Avisa quando uma cidade conquistada termina a assimilação e quais construções principais vieram desativadas com ela. */
   function announceSeized(): void {
     const { worldId, snap, localPlayer } = game;
     const before = seized;
-    const mine = snap.buildings.filter((b) => b.owner === localPlayer && b.disabled);
-    seized = { worldId, ids: mine.map((b) => b.id) };
+    const mine = snap.buildings.filter((b) => b.owner === localPlayer && b.disabled && !b.assimilation);
+    const waiting = snap.cities.filter((c) => c.owner === localPlayer && game.building(c.building)?.assimilation);
+    seized = { worldId, ids: mine.map((b) => b.id), cities: waiting.map((c) => c.id) };
     if (before?.worldId !== worldId) return;
     const fresh = mine.filter((b) => !before.ids.includes(b.id)).map((b) => buildingName(b.kind, null));
-    if (fresh.length) game.showToast(`Você conquistou ${fresh.join(", ")}. Selecione cada construção para reativá-la.`);
+    const taken = waiting.filter((c) => !before.cities.includes(c.id));
+    const ready = snap.cities.filter((c) => c.owner === localPlayer && before.cities.includes(c.id) && !waiting.includes(c));
+    const news = [
+      ...taken.map((c) => `${c.name} é sua, mas ainda precisa ser assimilada: ela e as construções dela funcionam em ${clock(game.building(c.building)!.assimilation)}.`),
+      ...ready.map((c) => `${c.name} foi assimilada e já funciona.`),
+      fresh.length && `Você conquistou ${fresh.join(", ")}. Selecione cada construção para reativá-la.`,
+    ].filter(Boolean);
+    if (news.length) game.showToast(news.join(" "));
   }
 
   function updatePanels(): void {
@@ -1287,7 +1305,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       .map((d) => RESOURCES.map(([key]) => Number(game.me.resources[key] >= d.cost[key])).join("")).join("");
     const classes = new Set(selectedUnits().map((u) => u.class === "Citizen" ? "Citizen" : u.route ? `Trade ${u.route.trading}` : ""));
     const newActionKey = JSON.stringify([
-      game.worldId, game.selectedBuilding, game.site?.id, game.site?.holder, game.rulerOf(game.localPlayer)?.id, game.building(game.selectedBuilding ?? -1)?.complete, game.building(game.selectedBuilding ?? -1)?.disabled, hud.reactivation, game.me.decadence !== null, Boolean(game.building(game.selectedBuilding ?? -1)?.demolition), [...classes], game.me.age, game.formation, game.commandMode, game.exploring, game.stances,
+      game.worldId, game.selectedBuilding, game.site?.id, game.site?.holder, game.rulerOf(game.localPlayer)?.id, game.building(game.selectedBuilding ?? -1)?.complete, game.building(game.selectedBuilding ?? -1)?.disabled, Boolean(game.building(game.selectedBuilding ?? -1)?.assimilation), hud.reactivation, game.me.decadence !== null, Boolean(game.building(game.selectedBuilding ?? -1)?.demolition), [...classes], game.me.age, game.formation, game.commandMode, game.exploring, game.stances,
       game.placing, hud.buildings, hud.unitLimits, hud.trade, hud.exchange, hud.exchange && [game.me.resources.wealth, ...hud.exchange.goods.map((g) => game.me.resources[g.resource.toLowerCase() as ResourceKey] >= hud!.exchange!.lot)], hud.command, selectedUnits().some((u) => game.isGeneral(u)), affordable,
       game.building(game.selectedBuilding ?? -1)?.autoRally, game.selectedBuilding !== null && AUTO_RALLIES.map(([kind]) => [freeJobs(kind), cityQuota(kind)]),
       game.researchBuilding && [hud.techs, hud.canAdvance, hud.ageCost, game.me.techs, game.snap.buildings.map((b) => b.research.map((r) => r.kind))],
@@ -1443,7 +1461,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       .sort((a, b) => Number(b.capital) - Number(a.capital));
     const held = game.snap.sites.filter((s) => s.holder === game.localPlayer)
       .sort((a, b) => Number(b.kind === "City") - Number(a.kind === "City") || a.def.localeCompare(b.def) || a.id - b.id);
-    const key = JSON.stringify([game.worldId, game.localPlayer, innerWidth, innerHeight, mine.map((c) => [c.id, c.name, c.capital]), held.map((s) => [s.id, s.guarded])]);
+    const isWaiting = (c: City) => Boolean(game.building(c.building)?.assimilation);
+    const key = JSON.stringify([game.worldId, game.localPlayer, innerWidth, innerHeight, mine.map((c) => [c.id, c.name, c.capital, isWaiting(c)]), held.map((s) => [s.id, s.guarded])]);
     if (key === townsKey) return;
     townsKey = key;
     // Com lugares demais para três colunas, os botões encolhem, para não cobrir o mapa.
@@ -1452,7 +1471,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     towns.classList.toggle("many", mine.length + held.length > 3 * gridTemplateRows.split(" ").length);
     towns.replaceChildren(...mine.map((city) => {
       const element = h("button.town", { type: "button", ariaLabel: city.capital ? `${city.name}, capital` : city.name },
-        h("img", { src: iconUrl("city_center"), alt: "" }), city.capital && h("b", {}, "★"), h("span", {}, city.name));
+        h("img", { src: iconUrl("city_center"), alt: "" }), city.capital && h("b", {}, "★"), h("span", {}, city.name, isWaiting(city) && " (em assimilação)"));
+      element.classList.toggle("waiting", isWaiting(city));
       onPress(element, click(() => game.centerOn(city)));
       return element;
     }), ...held.map((site) => {
@@ -1560,7 +1580,7 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     const free = game.snap.cities.filter((c) => c.owner === NATIVE).length;
     game.showToast(`Império derrotado: ${news.map((p) => game.empireName(p)).join(", ")}. ` +
       `Quem o derrubou: ${news.map((p) => game.empireName(game.player(p.defeatedBy!))).join(", ")}. ` +
-      `${!left ? `Para vencer, conquiste ${plural(free, "cidade independente", "cidades independentes")}` : left === 1 ? "Resta 1 rival" : `Restam ${left} rivais`}.`);
+      `${game.battleWon ? "A batalha está ganha: volte ao mapa quando quiser" : !left ? `Para vencer, conquiste ${plural(free, "cidade independente", "cidades independentes")}` : left === 1 ? "Resta 1 rival" : `Restam ${left} rivais`}.`);
   }
 
   function updateMessages(): void {
@@ -1581,7 +1601,8 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
     // Com a janela escondida os quadros param; esse intervalo não conta como aviso lido.
     const elapsed = Math.min(250, now - notice.last);
     notice.last = now;
-    messages.hidden = !(won || lost) || (mode !== "playing" && mode !== "paused");
+    const { battleWon } = game;
+    messages.hidden = !(won || lost || battleWon) || (mode !== "playing" && mode !== "paused");
     if (messages.hidden) return;
     if ((won || watching) && mode === "playing") notice.ms -= elapsed;
     const conqueror = game.empireName(game.player(game.me.defeatedBy ?? snap.winner!));
@@ -1591,9 +1612,9 @@ export function createHud(game: Game, ui: HTMLElement, minimap: HTMLElement, sel
       : watching ? `Derrota! ${conqueror} conquistou seu império. ${alone ? "Ainda há cidades independentes a conquistar" : "Os outros seguem em guerra"}, e você pode assistir com o mapa aberto.`
       : `Derrota! ${conqueror} conquistou seu império.${champion === conqueror ? "" : ` ${champion} venceu a guerra.`}`);
     finish.hidden = game.campaign?.battle == null || mode !== "playing";
-    setText(finish.querySelector<HTMLElement>(".text")!, !won ? "Recuar para o mapa-múndi" : game.campaign?.battle?.attacker === game.campaign?.nation ? "Anexar o setor e voltar ao mapa" : "Setor defendido: voltar ao mapa");
+    setText(finish.querySelector<HTMLElement>(".text")!, !battleWon ? "Recuar para o mapa-múndi" : game.campaign?.battle?.attacker === game.campaign?.nation ? "Anexar o setor e voltar ao mapa" : "Setor defendido: voltar ao mapa");
     // Na campanha o botão fica: é só por ele que se anexa o setor.
-    victory.hidden = (won || watching) && notice.ms <= 0;
+    victory.hidden = (!won && !lost) || ((won || watching) && notice.ms <= 0);
     messages.hidden = victory.hidden && finish.hidden;
   }
 

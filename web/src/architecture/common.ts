@@ -6,6 +6,10 @@ import {
   amphora, banner, barrel, beast, bush, cannon, cart, crate, DARK, GOLD, IRON, LEAF, log, roundTree, sack, SOIL,
   stall, STRAW, WATER, wheel, WOOD, type Ctx, type Style,
 } from "./kit";
+import {
+  barrow, edging, firewood, headframe, hen, hoist, kitchenGarden, ladder, lamp, laundry, leanTo, nets, pot, rope, shot,
+  sign, stores, well, workbench,
+} from "./props";
 
 type Plan = (c: Ctx, s: Style) => void;
 
@@ -102,6 +106,23 @@ const farm: Plan = (c, s) => {
   b.box(-0.8, 0, -0.5, 0.025, 0.46, 0.025, WOOD);
   b.box(-0.8, 0.29, -0.5, 0.26, 0.05, 0.05, c.primary);
   b.addCone(v3(-0.8, 0.44, -0.5), 0.08, 0.08, 6, 0, STRAW);
+  if (!b.fine) return;
+  b.lathe(-0.8, 0.12, -0.5, [[0.05, 0], [0.075, 0.03], [0.05, 0.2]], c.primary, 7, 0.85);
+  b.limb([[-0.92, 0.35, -0.5, 0.014], [-0.92, 0.42, -0.5, 0.016]], DARK, 5);
+  // Quintal da casa: horta, poço, galinhas, varal e o arado encostado
+  kitchenGarden(b, 0.6, 0.03, 0.02, 0.4, 0.18, 2);
+  if (s.crop !== "canal") well(b, 0.44, 0.03, 0.42, m.stone, m.roof, 0.72);
+  for (const [x, z, yaw] of [[0.62, 0.34, 0.8], [0.74, 0.42, 2.6], [0.55, 0.24, -1]]) hen(b, x, 0.04, z, yaw, x > 0.7 ? [0.86, 0.8, 0.66] : undefined);
+  laundry(b, 0.88, 0.03, -0.32, QUARTER, 0.42, [c.primary, [0.86, 0.82, 0.7], c.accent]);
+  firewood(b, 0.3, 0.03, -0.86, 0, 0.3);
+  b.at(-0.62, 0.04, 0.9, 0.2, () => {
+    b.beam([-0.18, 0.02, 0], [0.12, 0.06, 0], 0.028, tint(WOOD, 1.5));
+    b.plate([[0, 0], [0.09, 0.03], [0, 0.08]], -0.22, 0, 0.02, 0.03, IRON);
+    for (const k of [-1, 1]) b.beam([0.06, 0.05, 0], [0.24, 0.16, k * 0.05], 0.018, tint(WOOD, 1.5));
+  });
+  b.at(0, 0.03, 0, 0, () => fence(c, -0.02, -0.9, 0.66, 0));
+  barrow(b, 0.32, 0.04, 0.78, 2.4, STRAW);
+  edging(b, 0.9, 0.03);
 };
 
 const lumberCamp: Plan = (c, s) => {
@@ -136,6 +157,21 @@ const lumberCamp: Plan = (c, s) => {
   s.flag(c, -0.82, 0.24, 1.0);
   b.cylinder(0.02, 0, 0.8, 0.07, 0.08, tint(WOOD, 1.2), 7);
   b.box(0, 0, -0.86, 1.7, 0.05, 0.05, m.trim);
+  // Pau de carga sobre a pilha, lenha rachada, bancada e tocos com broto
+  hoist(b, 0.84, 0, 0.06, 2.5, 0.86, () => {
+    log(b, 0, -0.14, 0, 0.36, 0.05);
+    for (const x of [-0.1, 0.1]) b.beam([x, -0.03, 0], [0, 0.06, 0], 0.008, DARK);
+  });
+  firewood(b, -0.82, 0.012, -0.3, QUARTER, 0.44);
+  workbench(b, -0.1, 0.012, 0.16, 0);
+  ladder(b, 0.12, 0, -0.02, 0, 0.62);
+  rope(b, 0.14, 0.012, 0.62);
+  barrow(b, -0.24, 0.012, 0.74, 0.5, [0.62, 0.42, 0.2]);
+  if (b.fine) for (const [x, z] of [[-0.16, 0.56], [-0.86, 0.46]]) {
+    b.cylinder(x, 0, z, 0.06, 0.09, tint(WOOD, 1.2), 9, 0.05);
+    b.cylinder(x, 0.09, z, 0.046, 0.004, [0.62, 0.42, 0.2], 9);
+  }
+  edging(b, 0.88);
 };
 
 const mine: Plan = (c, s) => {
@@ -188,6 +224,16 @@ const mine: Plan = (c, s) => {
   b.beam([-0.36, 0, 0.42], [-0.44, 0.4, 0.42], 0.024, tint(WOOD, 1.7));
   b.beam([-0.54, 0.35, 0.42], [-0.33, 0.41, 0.42], 0.032, IRON);
   s.flag(c, -0.84, -0.84, 1.3);
+  // Poço com a torre do cabo, no alto da encosta, e escoras na entrada
+  if (age >= 1) b.at(-0.3, 0.56, -0.5, 0, () => headframe(b, 0, 0, 0.5));
+  ladder(b, 0.44, 0.01, -0.04, 0.2, 0.6, 0.2);
+  lamp(b, -0.4, 0.01, 0.24, 0.42);
+  barrow(b, 0.3, 0.012, 0.6, 1.9, [0.44, 0.25, 0.16]);
+  rope(b, -0.26, 0.012, 0.8);
+  if (b.fine) {
+    for (const [x, z, r] of [[-0.86, 0.36, 0.07], [0.88, 0.1, 0.08], [0.2, 0.84, 0.05], [-0.3, 0.3, 0.05], [0.86, 0.86, 0.06]]) b.addFacetedCrown(v3(x, 0.03, z), r, r * 0.7, x * 31, tint(ROCK, 1.2));
+    for (let i = 0; i < 5; i++) b.beam([-0.86, 0.03 + (i % 3) * 0.05, 0.86 - i * 0.02], [-0.42, 0.03 + (i % 3) * 0.05, 0.88 - i * 0.02], 0.045, tint(WOOD, 1.2 + 0.2 * (i % 2)));
+  }
   if (age >= 3) {
     // Chaminé da máquina a vapor
     b.masonry(0.66, 0, -0.12, 0.26, 0.4, 0.26, [0.5, 0.2, 0.12], { course: 0.05, block: 0.1 });
@@ -226,6 +272,32 @@ const market: Plan = (c, s) => {
   s.flag(c, 0.84, -0.4, 1.15);
   if (age >= 1) s.tree(c, 0.84, 0.84, 0.42);
   if (age >= 2) barrel(b, 0.3, 0.02, 0.84, 0.17);
+  if (!b.fine) return;
+  // Cordão de bandeirolas entre as barracas e a casa
+  const string = (from: [number, number, number], to: [number, number, number]) => {
+    const at = (t: number): [number, number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - 0.14 * Math.sin(Math.PI * t), from[2] + (to[2] - from[2]) * t];
+    for (let i = 0; i < 9; i++) {
+      const [p, q] = [at(i / 9), at((i + 1) / 9)];
+      b.beam(p, q, 0.008, DARK);
+      b.slab([[-0.03, 0], [0, -0.075], [0.03, 0]], p[0], p[1], p[2], 0.008, [primary, accent, [0.88, 0.82, 0.68] as Rgb][i % 3]);
+    }
+  };
+  string([-0.84, 0.66, -0.3], [0.2, 0.66, -0.5]);
+  string([-0.5, 0.56, 0.86], [0.8, 0.66, -0.28]);
+  b.box(-0.5, 0.02, 0.86, 0.026, 0.56, 0.026, WOOD);
+  // Tapetes no chão, cestos de fruta, potes e a tabuleta
+  for (const [x, z, yaw, color] of [[0.42, 0.4, 0.1, primary], [0.42, 0.56, -0.1, accent]] as [number, number, number, Rgb][]) b.at(x, 0.024, z, yaw, () => {
+    b.box(0, 0, 0, 0.24, 0.012, 0.13, color);
+    for (const k of [-0.09, 0, 0.09]) b.box(k, 0.002, 0, 0.022, 0.014, 0.13, tint(color, 0.6));
+  });
+  [[0.68, 0.36, [0.8, 0.12, 0.05]], [0.82, 0.34, [0.3, 0.48, 0.1]], [-0.46, 0.4, [0.85, 0.5, 0.06]], [-0.46, 0.24, [0.42, 0.1, 0.3]]].forEach(([x, z, color], i) => b.at(x as number, 0.02, z as number, 0, () => {
+    b.cylinder(0, 0, 0, 0.045, 0.06, tint(STRAW, 0.75), 9, 0.06);
+    for (const [dx, dz] of [[-0.024, 0.018], [0.026, 0.012], [0, -0.026], [0.002, 0.03]]) b.addFacetedCrown(v3(dx, 0.07, dz), 0.026, 0.024, i + dx * 20, color as Rgb);
+  }));
+  sign(b, 0.02, 0.4, -0.48, primary, () => b.lathe(0, -0.03, 0.004, [[0.012, 0], [0.034, 0.02], [0.02, 0.05]], GOLD, 7));
+  pot(b, -0.86, 0.02, 0.86, 0.17, [0.85, 0.2, 0.12]);
+  lamp(b, 0.14, 0.02, -0.46, 0.48);
+  stores(b, 0.78, 0.02, -0.86, 0);
 };
 
 /** Roda d'água em pé, com pás, girando sobre uma calha. O eixo é Z. */
@@ -262,6 +334,13 @@ const mill: Plan = (c, s) => {
       b.cylinder(0, 0.98, 0, 0.25, 0.05, m.trim, 12);
       b.lathe(0, 1.03, 0, [[0.25, 0], [0.16, 0.16], [0, 0.28]], m.roof, 12, 0.88);
       b.opening(0, 0.02, 0.31, 0.15, 0.3, DARK, m.trim);
+      // Varanda do moleiro, a meia altura, e as janelinhas
+      b.lathe(0, 0.44, 0, [[0.26, 0], [0.4, 0.05], [0.4, 0.07], [0.26, 0.07]], tint(WOOD, 1.5), 12, 0.88);
+      for (let i = 0; i < 12; i++) b.at(0, 0.5, 0, (i / 12) * Math.PI * 2, () => {
+        b.box(0, 0, 0.385, 0.018, 0.12, 0.018, WOOD);
+        b.box(0, 0.11, 0.385, 0.2, 0.016, 0.018, tint(WOOD, 1.4));
+      });
+      b.at(0, 0, 0, 0.8, () => b.opening(0, 0.62, 0.225, 0.07, 0.11, DARK, m.trim, 0.016));
       const [y, z] = [0.92, 0.36];
       b.beam([0, y, 0.1], [0, y, z + 0.05], 0.06, WOOD);
       for (let i = 0; i < 4; i++) {
@@ -293,6 +372,21 @@ const mill: Plan = (c, s) => {
     b.cylinder(x, 0.012, z, 0.045, 0.22, STRAW, 7, 0.075);
     b.cylinder(x, 0.1, z, 0.062, 0.025, tint(WOOD, 1.2), 7);
   }
+  cart(b, -0.02, 0.74, 0.12, () => {
+    for (const [x, z] of [[-0.12, -0.03], [0, 0.03], [0.12, -0.02]]) sack(b, x, 0, z, 0.055, [0.82, 0.74, 0.56]);
+  });
+  leanTo(c, -0.84, -0.42, -QUARTER, 0.5, 0.1, 0.42);
+  ladder(b, -0.12, 0, 0.02, 0, 0.56);
+  if (b.fine) {
+    // Pá, peneira e os grãos espalhados
+    b.beam([-0.2, 0, 0.12], [-0.24, 0.36, 0.0], 0.016, tint(WOOD, 1.8));
+    b.box(-0.2, 0, 0.12, 0.07, 0.08, 0.012, tint(WOOD, 1.4));
+    b.lathe(-0.22, 0.012, 0.32, [[0.075, 0], [0.085, 0.03], [0.07, 0.03]], tint(WOOD, 1.5), 10);
+    b.cylinder(-0.22, 0.02, 0.32, 0.07, 0.014, STRAW, 10);
+    for (const [x, z] of [[-0.28, 0.46], [-0.1, 0.4], [0.02, 0.5], [-0.68, 0.5]]) b.cylinder(x, 0.013, z, 0.035, 0.004, STRAW, 7);
+  }
+  for (const [x, z, yaw] of [[0.72, 0.8, 1], [0.6, 0.86, -0.6]]) hen(b, x, 0.012, z, yaw);
+  edging(b, 0.88);
   s.flag(c, -0.85, 0.85, 1.05);
 };
 
@@ -337,6 +431,16 @@ const sawmill: Plan = (c, s) => {
   b.lathe(0.12, 0.012, 0.16, [[0.15, 0], [0.07, 0.07], [0, 0.1]], [0.76, 0.56, 0.28], 8);
   log(b, 0.3, 0.012, 0.82, 0.8, 0.07);
   b.box(-0.5, 0.012, -0.16, 0.5, 0.03, 0.05, m.trim);
+  hoist(b, -0.02, 0, 0.52, 0.9, 0.7, () => {
+    for (let i = 0; i < 3; i++) b.box(0, -0.12 + i * 0.03, 0, 0.3, 0.024, 0.1, tint(WOOD, 1.8 + 0.2 * (i % 2)));
+    for (const x of [-0.1, 0.1]) b.beam([x, -0.03, 0], [0, 0.05, 0], 0.007, DARK);
+  });
+  leanTo(c, -0.84, -0.5, -QUARTER, 0.46, 0.08, 0.38);
+  workbench(b, -0.06, 0.012, -0.26, 0);
+  barrow(b, 0.72, 0.012, 0.62, 0.3, [0.76, 0.56, 0.28]);
+  if (b.fine) for (let i = 0; i < 9; i++) b.box(0.0 + ((i * 7) % 9) * 0.045, 0.012, 0.0 + ((i * 5) % 9) * 0.035, 0.05, 0.01, 0.018, [0.72, 0.52, 0.26]);
+  rope(b, -0.84, 0.012, 0.4);
+  edging(b, 0.88);
   s.flag(c, -0.84, 0.84, 1.05);
 };
 
@@ -386,6 +490,27 @@ const foundry: Plan = (c, s) => {
   }
   b.box(-0.1, 0.012, 0.76, 0.2, 0.12, 0.16, primary);
   crate(b, 0.14, 0.012, 0.8, 0.14);
+  // Rampa de carga até a boca do forno, com o cadinho pendurado na grua
+  b.at(0.42, 0, -0.4, 0, () => {
+    b.beam([0.36, 0.02, -0.44], [0.08, h, -0.22], 0.05, WOOD);
+    ladder(b, 0.33, 0.2, 0.26, QUARTER, h - 0.16, 0.12);
+  });
+  hoist(b, 0.86, 0, 0.12, 2.75, 0.8, () => {
+    b.lathe(0, -0.14, 0, [[0.05, 0], [0.07, 0.03], [0.075, 0.12], [0.06, 0.12]], tint(IRON, 0.7), 9);
+    b.cylinder(0, -0.04, 0, 0.062, 0.012, FIRE, 9);
+    for (const x of [-0.07, 0.07]) b.beam([x, -0.02, 0], [0, 0.06, 0], 0.01, IRON);
+  });
+  workbench(b, -0.6, 0.012, 0.02, 0);
+  // Tina de têmpera, com a água quente, e carvão no carrinho
+  if (b.fine) {
+    b.lathe(-0.2, 0.012, 0.42, [[0.08, 0], [0.09, 0.1], [0.075, 0.1]], tint(WOOD, 1.4), 10, 0.85);
+    b.cylinder(-0.2, 0.09, 0.42, 0.075, 0.01, WATER, 10);
+    b.cylinder(-0.2, 0.05, 0.42, 0.092, 0.014, IRON, 10);
+    for (let i = 0; i < 4; i++) b.beam([-0.3 + i * 0.03, 0.012, 0.56], [-0.34 + i * 0.05, 0.3, 0.5], 0.014, tint(IRON, 1.4));
+  }
+  barrow(b, -0.68, 0.012, 0.42, 0.4, [0.07, 0.065, 0.07]);
+  leanTo(c, -0.86, -0.46, -QUARTER, 0.44, 0.07, 0.4);
+  edging(b, 0.88);
   s.flag(c, -0.85, 0.85, 1.05);
 };
 
@@ -429,6 +554,15 @@ export const university: Plan = (c, s) => {
     b.cylinder(-0.3, 0.02, 1.3, 0.05, 0.16, m.trim, 8);
     b.lathe(-0.3, 0.18, 1.3, [[0.02, 0], [0.07, 0.05], [0.07, 0.1], [0.02, 0.15]], GOLD, 9);
   }
+  for (const [x, z] of [[-1.28, 1.28], [1.3, 1.3], [1.3, 0.5]]) pot(b, x, 0.02, z, 0.24, z > 1 ? primary : accent);
+  for (const x of [-1.3, 1.32]) lamp(b, x, 0.02, 0.24, 0.62);
+  if (b.fine) {
+    // Rolos no cesto, tinteiro, pilha de livros e o banco de leitura junto à parede
+    b.cylinder(-0.52, 0.03, 1.2, 0.05, 0.09, tint(STRAW, 0.8), 9, 0.06);
+    for (const [dx, dz] of [[-0.02, 0.01], [0.02, 0.015], [0, -0.025]]) b.beam([-0.52 + dx, 0.06, 1.2 + dz], [-0.52 + dx * 2.4, 0.2, 1.2 + dz * 2], 0.022, [0.86, 0.78, 0.58]);
+    for (let i = 0; i < 4; i++) b.at(1.22, 0.03 + i * 0.032, 0.78, i * 0.35, () => b.box(0, 0, 0, 0.13, 0.03, 0.1, [primary, accent, [0.12, 0.26, 0.4] as Rgb, [0.4, 0.2, 0.08] as Rgb][i]));
+    b.box(-0.24, 0.15, 1.04, 0.024, 0.03, 0.024, DARK);
+  }
 };
 
 const stable: Plan = (c, s) => {
@@ -457,6 +591,28 @@ const stable: Plan = (c, s) => {
   b.box(-0.24, 0.1, 0.66, 0.36, 0.015, 0.1, WATER);
   b.box(-0.66, 0.012, 0.66, 0.2, 0.14, 0.13, STRAW);
   b.box(-0.66, 0.05, 0.66, 0.205, 0.02, 0.135, tint(WOOD, 0.9));
+  // Roda da carroça, arreios, a carroça de feno e o esterco
+  if (b.fine) {
+    b.at(-0.5, 0, -0.01, 0, () => {
+      for (const [x, color] of [[-0.24, c.primary], [0.22, tint(WOOD, 1.2)]] as [number, Rgb][]) {
+        b.box(x, 0.24, 0.02, 0.02, 0.02, 0.08, IRON);
+        b.limb([[x, 0.25, 0.04, 0.012], [x - 0.04, 0.14, 0.04, 0.012], [x, 0.1, 0.05, 0.012], [x + 0.04, 0.15, 0.04, 0.012], [x, 0.25, 0.05, 0.012]], color, 5);
+      }
+    });
+    for (const [x, z] of [[-0.1, 0.44], [0.1, 0.62], [-0.3, 0.44]]) b.cylinder(x, 0.012, z, 0.05, 0.006, tint(STRAW, 0.8), 7);
+    b.beam([0.88, 0.02, -0.2], [0.9, 0.36, -0.36], 0.05, tint(WOOD, 1.3));
+  }
+  firewood(b, 0.4, 0.012, -0.88, 0, 0.4);
+  barrow(b, -0.36, 0.012, 0.46, -0.6, tint(STRAW, 0.7));
+  barrel(b, -0.76, 0.012, 0.06, 0.18);
+  sign(b, -0.24, 0.44, -0.03, tint(WOOD, 1.8), () => {
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * (0.02 + i * 0.24);
+      b.box(Math.cos(a) * 0.032, Math.sin(a) * 0.032 - 0.02, 0.004, 0.018, 0.018, 0.01, IRON);
+    }
+  });
+  hen(b, 0.62, 0.012, 0.62, 2);
+  edging(b, 0.9);
   s.flag(c, -0.04, 0.02, 1.2);
 };
 
@@ -518,6 +674,18 @@ const siegeWorkshop: Plan = (c, s) => {
   for (let i = 0; i < 4; i++) b.box(-0.5, 0.012 + i * 0.04, 0.76, 0.56 - i * 0.05, 0.032, 0.14, tint(WOOD, 1.4 + 0.2 * (i % 2)));
   barrel(b, 0.06, 0.012, 0.8, 0.2);
   b.box(-0.2, 0.02, 0.62, 0.16, 0.015, 0.1, primary);
+  workbench(b, -0.42, 0.012, 0.0, 0);
+  leanTo(c, -0.86, -0.44, -QUARTER, 0.5, 0.07, 0.44);
+  rope(b, 0.02, 0.012, 0.62, 0.07);
+  rope(b, 0.84, 0.012, 0.42, 0.055);
+  stores(b, -0.84, 0.012, 0.72, 0.3);
+  if (age >= 3) shot(b, 0.76, 0.012, 0.74);
+  else if (b.fine) {
+    // Pedras talhadas à espera do arremesso, e virotes no feixe
+    for (const [x, y, z] of [[0.68, 0.05, 0.74], [0.8, 0.05, 0.76], [0.74, 0.05, 0.86], [0.74, 0.13, 0.78]]) b.lathe(x, y - 0.045, z, [[0.02, 0], [0.05, 0.02], [0.05, 0.07], [0, 0.1]], tint(m.stone, 0.9), 8);
+    for (let i = 0; i < 5; i++) b.beam([0.36 + i * 0.022, 0.02 + (i % 2) * 0.02, 0.84], [0.6 + i * 0.022, 0.02 + (i % 2) * 0.02, 0.62], 0.016, tint(WOOD, 1.8));
+  }
+  edging(b, 0.88);
   s.flag(c, 0.82, 0.1, 1.2);
 };
 
@@ -577,6 +745,25 @@ const dock: Plan = (c, s) => {
     for (const x of [-0.07, 0, 0.07]) b.beam([x, 0.085, -0.05], [x + 0.02, 0.085, 0.06], 0.028, [0.55, 0.62, 0.66]);
   });
   b.at(0, 0.08, 0, 0, () => s.flag(c, -0.84, 0.82, 1.15));
+  nets(b, -0.6, 0.08, 0.1, 0.1, 0.46);
+  lamp(b, 0.3, 0.08, 0.82, 0.5);
+  rope(b, 0.66, 0.08, 0.76, 0.06);
+  rope(b, -0.3, 0.08, 0.78, 0.05);
+  stores(b, 0.82, 0.08, -0.3, 1.2);
+  if (b.fine) {
+    // Bote amarrado, escada de corda, remos e as gaivotas
+    b.at(-0.55, -0.2, 0.98, 0.04, () => {
+      b.loftX([[-0.26, 0.05, 0.02, 0.02], [-0.16, 0.02, 0.05, 0.08], [0.1, 0.02, 0.05, 0.085], [0.27, 0.07, 0.02, 0.015]], tint(WOOD, 1.7), 8);
+      b.box(-0.02, 0.045, 0, 0.3, 0.02, 0.11, tint(WOOD, 0.7));
+      for (const x of [-0.1, 0.06]) b.box(x, 0.06, 0, 0.04, 0.012, 0.14, tint(WOOD, 1.9));
+    });
+    for (const s of [-0.02, 0.05]) b.beam([0.88, 0.1, 0.5 + s], [0.88, 0.62, 0.36 + s], 0.018, tint(WOOD, 1.9));
+    for (const [x, y, z] of [[-0.86, 0.24, 0.12], [0.3, 0.24, 0.12]]) {
+      b.limb([[x - 0.045, y + 0.035, z, 0.008], [x, y + 0.03, z, 0.022], [x + 0.035, y + 0.055, z, 0.014]], [0.88, 0.88, 0.86], 6);
+      b.box(x + 0.055, y + 0.05, z, 0.02, 0.008, 0.008, GOLD);
+      b.box(x - 0.02, y + 0.034, z, 0.05, 0.012, 0.05, [0.46, 0.48, 0.5]);
+    }
+  }
   if (age >= 2) {
     // Farol
     b.cylinder(0.84, 0.08, -0.82, 0.13, 0.86, m.wall, 10, 0.09);
@@ -658,6 +845,23 @@ const airfield: Plan = (c, s) => {
     b.beam([0, 0, 0], [0, 0.82, 0], 0.028, IRON);
     for (let i = 0; i < 4; i++) b.beam([0.02 + i * 0.08, 0.78 - i * 0.012, 0], [0.1 + i * 0.08, 0.768 - i * 0.012, 0], 0.095 - i * 0.015, i % 2 ? canvas : [0.8, 0.14, 0.05]);
   });
+  workbench(b, 0.16, 0.05, 0.02, 0);
+  ladder(b, -0.66, 0.05, 0.06, 0, 0.62);
+  rope(b, 0.72, 0.05, 0.16, 0.06);
+  stores(b, 0.78, 0.05, -0.28, 0.4);
+  for (const x of [-0.84, 0.84]) lamp(b, x, 0.05, 0.84, 0.42);
+  if (b.fine && age >= 3) {
+    // Hélice encostada e asa em conserto
+    b.at(-0.06, 0.05, 0.22, -0.3, () => {
+      b.beam([-0.17, 0.02, 0], [0.17, 0.3, -0.03], 0.034, tint(WOOD, 1.9));
+      b.cylinder(0, 0.14, 0, 0.03, 0.05, IRON, 7);
+    });
+    b.at(-0.62, 0.05, 0.56, 0.3, () => {
+      for (const x of [-0.2, 0.2]) b.beam([x, 0, 0], [x, 0.14, 0], 0.024, WOOD);
+      b.box(0, 0.14, 0, 0.56, 0.02, 0.16, canvas);
+      b.spread(6, 0.5, (x) => b.box(x, 0.142, 0, 0.012, 0.022, 0.16, tint(WOOD, 1.6)));
+    });
+  }
   cart(b, -0.4, 0.62, 0.3, () => {
     sack(b, -0.08, 0, 0, 0.055);
     sack(b, 0.06, 0, 0.02, 0.055);
@@ -705,4 +909,19 @@ export function buildSite(c: Ctx, span: number): void {
   log(b, -half * 0.35, 0.045, half * 0.72 - 0.11, 0.5, 0.05);
   banner(b, -half, 0.72, half + 0.04, 0.2, 0.32, primary, GOLD);
   b.box(-half, 0.7, half, 0.045, 0.4, 0.045, WOOD);
+  // Canteiro em uso: bancada, carrinho, argamassa, blocos por assentar e a escada
+  workbench(b, half * 0.62, 0.045, -half * 0.7, 0);
+  barrow(b, half * 0.1, 0.045, half * 0.5, 0.5, tint(m.stone, 1.1));
+  ladder(b, -half * 0.5, 0.04, -inner / 2 + 0.24, 0, 0.62, 0.16);
+  stores(b, half * 0.72, 0.045, half * 0.08, 0.3);
+  rope(b, -half * 0.72, 0.045, half * 0.4);
+  if (!b.fine) return;
+  b.lathe(-half * 0.1, 0.045, 0, [[0.15, 0], [0.09, 0.06], [0, 0.1]], tint(m.stone, 1.25), 11);
+  b.box(-half * 0.1, 0.045, 0.24, 0.24, 0.05, 0.16, tint(WOOD, 1.5));
+  b.plain(-half * 0.1, 0.08, 0.24, 0.2, 0.02, 0.12, tint(m.stone, 1.3));
+  // Dentes da parede inacabada
+  for (let i = 0; i < Math.round(inner / 0.16); i++) if (i % 3 !== 1) {
+    b.masonry(-inner / 2 + 0.08 + i * 0.16, 0.56, -inner / 2, 0.14, 0.07 + 0.07 * (i % 2), 0.1, m.wall, { block: 0.16, course: 0.07 });
+  }
+  for (const z of [-0.2, 0.05, 0.28]) b.masonry(-inner / 2, 0.44, z * inner, 0.1, 0.07, 0.16, m.wall, { block: 0.16, course: 0.07 });
 }

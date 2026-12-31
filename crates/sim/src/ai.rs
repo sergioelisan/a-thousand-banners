@@ -303,7 +303,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
         for b in world
             .buildings
             .iter()
-            .filter(|b| b.owner == pid && b.isComplete() && b.hp > 0 && b.trainQueue.len() < 2)
+            .filter(|b| b.owner == pid && b.isActive() && b.trainQueue.len() < 2)
         {
             let trainable = world.data.trainableUnitsFor(&b.kind, &player.nationId, player.age);
             if trainable.is_empty() || b.kind == "city_center" {
@@ -648,6 +648,7 @@ pub fn decideAiCommands(world: &SimWorld, pid: PlayerId, diff: AiDifficulty) -> 
                     units: idleMilitary,
                     target: Vec2Fx::tileCenter(targetCity.centerTile.0, targetCity.centerTile.1),
                     formation: FormationKind::Wedge,
+                    facing: None,
                 });
             }
         } else if let Some(enemyUnit) = world.units.iter().find(|u| u.owner != pid && u.owner != PlayerId::NATIVE && world.cities.iter().all(|c| c.owner == pid)) {

@@ -1,5 +1,5 @@
-// O que faz do mapa-múndi uma carta do século XIX: mar gravado em volta das costas, grade de coordenadas, cordilheiras,
-// moldura graduada, título ornamentado e rosa dos ventos. Tudo é enfeite: nada aqui recebe cliques nem muda com a campanha.
+// O que faz do mapa-múndi uma carta do século XIX: mar gravado em volta das costas, grade de coordenadas,
+// moldura graduada, título ornamentado e rosa dos ventos. `boardprint.ts` imprime tudo no tabuleiro.
 
 import drawing from "./worldmap.json";
 
@@ -29,23 +29,6 @@ const polar = (degrees: number, r: number): [number, number] => {
   const a = (degrees * Math.PI) / 180;
   return [Math.round(Math.sin(a) * r * 100) / 100, Math.round(-Math.cos(a) * r * 100) / 100];
 };
-
-function definitions(): SVGDefsElement {
-  const defs = draw("defs", {});
-  defs.innerHTML = `
-    <clipPath id="chart-sea"><rect width="${W}" height="${H}"/></clipPath>
-    <pattern id="chart-free" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
-      <rect width="3" height="3" fill="#efe3c3"/><path d="M0 1.5H3" stroke="#8a6f4a" stroke-width="0.45" opacity="0.6"/>
-    </pattern>
-    <radialGradient id="chart-age" cx="50%" cy="48%" r="66%">
-      <stop offset="0.5" stop-color="#7a4a16" stop-opacity="0"/><stop offset="1" stop-color="#5b330c" stop-opacity="0.34"/>
-    </radialGradient>
-    <linearGradient id="chart-fold">
-      <stop offset="0" stop-color="#fff8e2" stop-opacity="0"/><stop offset="0.46" stop-color="#fff8e2" stop-opacity="0.22"/>
-      <stop offset="0.54" stop-color="#4a2c10" stop-opacity="0.11"/><stop offset="1" stop-color="#4a2c10" stop-opacity="0"/>
-    </linearGradient>`;
-  return defs;
-}
 
 /** As linhas de água: contornos da costa que se repetem mar adentro, com a aguada mais forte junto da terra. */
 function waterLines(): SVGElement {
@@ -80,13 +63,6 @@ function seaNames(): SVGElement {
     name.append(draw("tspan", { x }, first), draw("tspan", { x, dy: 15 }, second));
     return name;
   }));
-}
-
-/** Morros em bico de pena, com a sombra riscada do lado leste. */
-function mountains(): SVGElement {
-  const hill = ([x, y]: number[]) => `M${x - 4} ${y + 2.5}L${x} ${y - 3.5}L${x + 4} ${y + 2.5}`;
-  const shade = ([x, y]: number[]) => `M${x} ${y - 3.2}L${x + 0.6} ${y + 2.2}M${x + 1.2} ${y - 1.4}L${x + 1.9} ${y + 2.2}M${x + 2.4} ${y + 0.3}L${x + 3} ${y + 2.3}`;
-  return group("mountains", draw("path", { d: chart.peaks.map(hill).join("") }), draw("path", { class: "shade", d: chart.peaks.map(shade).join("") }));
 }
 
 function compassRose(): SVGElement {
@@ -151,22 +127,11 @@ function neatline(): SVGElement {
   );
 }
 
-/** O papel escurecido nas bordas e as marcas de dobra. */
-function age(): SVGElement {
-  const [x, y, width, height] = VIEW;
-  return group("age",
-    ...[0.25, 0.5, 0.75].map((t) => draw("rect", { x: x + width * t - 9, y, width: 18, height, fill: "url(#chart-fold)" })),
-    draw("rect", { width: 18, height: width, fill: "url(#chart-fold)", transform: `translate(${x} ${y + height / 2 + 9}) rotate(-90)` }),
-    draw("rect", { x, y, width, height, fill: "url(#chart-age)" }),
-  );
-}
+export interface ChartArt { under: SVGElement[]; over: SVGElement[] }
 
-export interface ChartArt { under: SVGElement[]; relief: SVGElement; over: SVGElement[] }
-
-/** `under` fica sob os setores, `relief`, entre eles e os nomes, e `over`, por cima de tudo. */
+/** `under` fica sob os setores e `over`, por cima deles. O mar vai além da moldura, que o corta. */
 export function createChartArt(): ChartArt {
   const [x, y, width, height] = VIEW;
   const sea = group("sea", draw("rect", { x, y, width, height }), waterLines(), graticule(), rhumbs(), seaNames());
-  sea.setAttribute("clip-path", "url(#chart-sea)");
-  return { under: [definitions(), sea], relief: mountains(), over: [title(), compassRose(), neatline(), age()] };
+  return { under: [sea], over: [title(), compassRose(), neatline()] };
 }

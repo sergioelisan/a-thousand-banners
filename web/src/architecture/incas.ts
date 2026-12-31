@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, beast, brazier, bush, DARK, GOLD, roundTree, sack, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, corners, flight, ridge, standard } from "./parts";
 import { civic } from "./plans";
@@ -33,7 +34,7 @@ function thatch({ b, m }: Ctx, y: number, w: number, d: number, h: number): void
   b.at(0, y, 0, w >= d ? 0 : QUARTER, () => b.spread(Math.max(2, Math.round(long / 0.3)), long - 0.16, (x) => b.beam([x, 0.02, Math.min(w, d) / 2 + 0.01], [x, h + 0.02, 0], 0.018, tint(WOOD, 1.7))));
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const tall = h * 0.66;
   stone(b, w, tall, d, m.wall);
@@ -49,6 +50,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   });
   thatch(c, tall - 0.01, w + 0.18, d + 0.18, Math.min(w, d) * 0.86);
 }
+
+const house = dressed("incas", bareHouse);
 
 function turret(c: Ctx, h: number, r: number): void {
   // Torreão de pedra em degraus com a guarita de palha

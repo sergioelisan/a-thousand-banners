@@ -155,7 +155,7 @@ pub(crate) fn employ(world: &SimWorld, pid: PlayerId, goal: usize) -> Vec<Comman
 /// O Centro Urbano que deve treinar o próximo cidadão: o da cidade com menos gente em volta para as vagas que tem.
 pub(crate) fn nursery(world: &SimWorld, pid: PlayerId) -> Option<BuildingId> {
     let centers = world.buildings.iter().filter(|b| {
-        b.owner == pid && b.kind == "city_center" && b.isComplete() && b.hp > 0 && b.trainQueue.len() < 2
+        b.owner == pid && b.kind == "city_center" && b.isActive() && b.trainQueue.len() < 2
     });
     let near = |a: Tile, b: Tile| world.nearestCity(pid, a).map(|c| c.centerTile) == Some(b);
     centers
@@ -341,7 +341,7 @@ pub(crate) fn muster<'a>(world: &'a SimWorld, pid: PlayerId, cities: &[City], id
     let mut orders = Vec::new();
     if !coming.is_empty() {
         let target = Vec2Fx::tileCenter(home.0 + 4, home.1 + 4);
-        orders.push(Command::MoveUnits { owner: pid, units: coming, target, formation: FormationKind::Box });
+        orders.push(Command::MoveUnits { owner: pid, units: coming, target, formation: FormationKind::Box, facing: None });
     }
     let ready = here.iter().filter(|u| isLand(u)).count() >= wave;
     (ready.then(|| (target, here.iter().map(|u| u.id).collect())), orders)

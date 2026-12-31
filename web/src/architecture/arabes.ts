@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { amphora, beast, brazier, crown, DARK, GOLD, palm, sack, stall, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { openBook } from "./libraries";
 import { around, corners, finial, pool, standard } from "./parts";
@@ -70,7 +71,7 @@ function tent({ b, primary, accent }: Ctx, w: number, d: number, h: number): voi
   b.box(0, 0.004, 0, w * 0.86, 0.012, d * 0.8, primary);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (age === 0 && long < 0.7) {
@@ -92,6 +93,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   if (short > 0.36) windcatcher(c, -w * 0.26, tall, -d * 0.2, short * 0.26, h * 0.42);
   if (age >= 2 && w * d > 0.24) b.dome(w * 0.22, tall, -d * 0.08, short * 0.19, short * 0.19, m.roof, 12);
 }
+
+const house = dressed("arabes", bareHouse);
 
 /** Minarete quadrado de três corpos, com treliça de tijolo e a lanterna. */
 function minar(c: Ctx, h: number, s: number): void {

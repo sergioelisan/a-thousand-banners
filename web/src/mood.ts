@@ -76,7 +76,7 @@ export function createMood() {
       const [x, y] = [b.tile[0] + b.footprint / 2, b.tile[1] + b.footprint / 2];
       if (!near(x, y) || (b.owner !== me && !(foes.has(b.owner) && visible(x, y)))) continue;
       faced ||= b.owner !== me;
-      if (attack && b.complete && !b.disabled) add(b.owner, strength(b.hp, attack));
+      if (attack && b.complete && !b.disabled && !b.assimilation) add(b.owner, strength(b.hp, attack));
     }
     let lost = 0;
     let killed = 0;

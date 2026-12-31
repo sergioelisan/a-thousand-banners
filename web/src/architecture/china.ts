@@ -1,6 +1,7 @@
 // China: estrutura de madeira laqueada, telhados côncavos de beirais erguidos, terraços de mármore e lanternas.
 
 import { tint, v3, type Rgb } from "../lowpoly";
+import { dressed } from "./dressing";
 import { banner, beast, BRONZE, brazier, bush, cannon, crown, DARK, GOLD, LEAF, merlons, roundShield, roundTree, spearRack, WATER, WOOD, type Ctx, type Style } from "./kit";
 
 const LACQUER: Rgb = [0.55, 0.05, 0.03];
@@ -89,7 +90,7 @@ function hall(c: Ctx, w: number, d: number, h: number, roofH: number, overhang =
   b.curvedRoof(0, h + 0.09, 0, w + overhang, d + overhang, roofH, Math.max(0.02, (w - d) / 2 + d * 0.2), m.roof, ridgeColor(c));
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   b.masonry(0, 0, 0, w + 0.1, h * 0.12, d + 0.1, m.stone);
   b.at(0, h * 0.12, 0, 0, () => {
@@ -105,6 +106,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     if (age >= 1) for (const s of [-1, 1]) lantern(c, s * 0.18, h * 0.56, d / 2 + 0.1, 0.08);
   });
 }
+
+const house = dressed("china", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

@@ -4,9 +4,10 @@
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
 import { fortress, type Fort } from "./fortress";
-import { brazier, DARK, type Ctx, type Materials, type Style } from "./kit";
+import { banner, brazier, DARK, GOLD, roundShield, WOOD, type Ctx, type Materials, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
 import { gallery } from "./parts";
+import { edging, firewood, lamp, pot, stores, well } from "./props";
 
 type Shared = "palettes" | "crop" | "vaulted" | "house" | "wall" | "flag" | "monument" | "tree" | "column" | "shed";
 
@@ -25,6 +26,8 @@ export interface Pieces extends Pick<Style, Shared>, Omit<Fort, "keep"> {
   plaza(c: Ctx): void;
   /** O pátio do palácio, nos dois lados do caminho: chamado com a origem no meio de cada lado. */
   court(c: Ctx, side: number): void;
+  /** Se a torre de vigia fica sobre postes, sem parede embaixo. */
+  stilted?: boolean;
   /** Se o terreno do templo e do palácio é murado. */
   open?: boolean;
   /** Cor do piso das praças; sem ela, vale a pedra. */
@@ -58,6 +61,10 @@ export function civic(p: Pieces): Style {
       });
       flag(c, 0.34, 1.18, 1.25);
       flag(c, -1.2, 1.18, 1.15);
+      for (const x of [-0.1, 0.8]) lamp(b, x, 0.09, 1.08, 0.5);
+      for (const [x, z] of [[-0.66, 0.02], [0.2, 0.02], [1.22, 0.16]]) pot(b, x, 0.09, z, 0.18, x > 0 ? c.accent : c.primary);
+      stores(b, 1.18, 0.09, -0.22, 0.4);
+      edging(b, 1.38);
     },
     temple(c) {
       const { b, m, age } = c;
@@ -69,6 +76,9 @@ export function civic(p: Pieces): Style {
       tree(c, 0.76, 0.76, 0.42);
       if (age >= 2) brazier(b, 0.34, 0.1, 0.78, 0.2);
       flag(c, -0.36, 0.84, 0.95);
+      for (const x of [-0.2, 0.5]) pot(b, x, 0.1, 0.78, 0.18, x > 0 ? c.accent : c.primary);
+      lamp(b, 0.82, 0.1, 0.5, 0.46);
+      edging(b, 0.9);
     },
     library(c) {
       const { b, m } = c;
@@ -82,6 +92,7 @@ export function civic(p: Pieces): Style {
         tree(c, 0.62, 0.36, 0.5);
       });
       flag(c, 0.78, 0.82, 1.0);
+      for (const x of [-0.72, 0.26]) pot(b, x, 0.08, 0.22, 0.17, x > 0 ? c.accent : c.primary);
     },
     archive(c) {
       const { b, m, primary } = c;
@@ -101,13 +112,30 @@ export function civic(p: Pieces): Style {
       flag(c, 0.84, 0.42, 1.05);
     },
     tower(c) {
-      const { b, m, age } = c;
+      const { b, m, age, primary } = c;
       b.masonry(0, 0, 0, 0.84, 0.12, 0.84, m.stone, { inset: 0.02 });
       b.at(0, 0.12, 0, 0, () => {
         turret(c, 1.34, 0.29);
         b.at(0, 0, 0.29, 0, () => b.opening(0, 0, 0, 0.14, 0.28, DARK, m.trim, 0.022));
       });
       if (age === 2) brazier(b, 0.33, 0.12, 0.33, 0.2);
+      if (!b.fine) return;
+      // Degraus, estandartes, escudos da guarda e a guarita com as armas ao pé da torre
+      b.steps(0, 0, 0.4, 0.24, 0.12, 0.1, 3, m.trim);
+      b.at(0, 0.12, 0, 0, () => {
+        if (!p.stilted) b.at(0.31, 0, 0, QUARTER, () => {
+          banner(b, 0, 0.52, 0.02, 0.17, 0.34, primary, GOLD);
+          b.plain(0, 0.3, 0.004, 0.035, 0.14, 0.03, DARK);
+          b.box(0, 0.44, 0.01, 0.09, 0.025, 0.04, m.trim);
+        });
+        if (!p.stilted) b.at(0, 0, 0.31, 0, () => {
+          for (const s of [-1, 1]) roundShield(b, s * 0.15, 0.24, 0, 0.055, s > 0 ? primary : c.accent, m.trim);
+          b.plain(0, 0.52, 0.004, 0.035, 0.14, 0.03, DARK);
+          b.box(0, 0.66, 0.01, 0.09, 0.025, 0.04, m.trim);
+          b.box(0, 0.31, 0.05, 0.26, 0.022, 0.12, tint(WOOD, 1.5));
+          for (const s of [-1, 1]) b.beam([s * 0.11, 0.31, 0.1], [s * 0.11, 0.21, 0], 0.016, WOOD);
+        });
+      });
     },
     palace(c) {
       const { b, m } = c;
@@ -129,6 +157,15 @@ export function civic(p: Pieces): Style {
           tree(c, side * 1.5, 0.36, 0.7);
         }
         b.at(0, 0, 1.58, 0, () => gate(c, 0.84, 0.74));
+        // Alameda até a sede, com vasos e lampiões, e os serviços do palácio nos fundos
+        for (const side of [-1, 1]) {
+          for (const z of [0.36, 1.0, 1.4]) pot(b, side * 0.24, 0, z, 0.2, side > 0 ? c.accent : c.primary);
+          lamp(b, side * 0.26, 0, 0.62, 0.52);
+          b.at(side * 1.5, 0, -0.1, 0, () => stores(b, 0, 0, 0, side));
+        }
+        firewood(b, -1.52, 0, -0.5, QUARTER, 0.4);
+        well(b, 1.42, 0, -0.42, m.stone, m.roof, 1.1);
+        edging(b, 1.88, -0.18);
       });
     },
   };

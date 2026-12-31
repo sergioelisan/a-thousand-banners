@@ -752,9 +752,15 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
             },
           },
           {
+            title: "Vença a guarnição",
+            text: "Derrubar uma cidade leva tempo, e os defensores não ficam olhando. Antes do centro, ataque os quatro soldados que a guardam.",
+            spot: target("garrison"),
+            goal: beaten("garrison"),
+          },
+          {
             title: "Derrube o Centro Urbano",
-            text: "Com todos selecionados, clique com o botão direito no centro da cidade de Cartago. A carruagem acompanha o ataque a distância.",
-            touch: "Com todos selecionados, toque no centro da cidade de Cartago. A carruagem acompanha o ataque a distância.",
+            text: "Com todos selecionados, clique com o botão direito no centro da cidade de Cartago. A carruagem acompanha o ataque a distância. O centro resiste: são as balistas que mais o ferem.",
+            touch: "Com todos selecionados, toque no centro da cidade de Cartago. A carruagem acompanha o ataque a distância. O centro resiste: são as balistas que mais o ferem.",
             spot: (s) => s.spots.town,
             done: (s) => {
               const city = enemyCity(s);
@@ -769,7 +775,7 @@ export const LESSON_GROUPS: { title: string; lessons: Lesson[] }[] = [
           },
           {
             title: "A cidade é sua",
-            text: "As construções dela vieram junto. Mande cidadãos reformarem o centro. Para derrubar um império, tome a capital dele, a cidade com estrela no nome.",
+            text: "As construções dela vieram junto, mas a cidade passa 2 minutos em assimilação: até lá nada nela funciona, e só dá para reformar ou demolir. Deixe tropas ali para protegê-la. Para derrubar um império, tome a capital dele, a cidade com estrela no nome.",
           },
         ],
       },

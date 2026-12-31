@@ -27,7 +27,7 @@ test("uma batalha do Mapa-múndi traz o turno, o setor e o povo que o defende", 
   const sector = sim.call("campaignView").sectors.find((s) => s.invadable);
   sim.call("campaignInvade", { sector: sector.id });
   const info = summarize(data, sim.call("describe", { ron: sim.call("save"), campaign: sim.call("campaignSave") }));
-  assert.deepEqual(info.campaign, { nation: "roma", turn: 1, sector: sector.id, defending: false });
+  assert.deepEqual(info.campaign, { nation: "roma", turn: 1, sector: sector.id, defending: false, fought: 0 });
   assert.deepEqual(info.rivals, [data.nations.find((n) => n.id === sector.owner)?.name ?? sector.people]);
   assert.equal(placeOf(data, info, (id) => data.sectorNames[id]), `Invasão: ${sector.name}`);
 });

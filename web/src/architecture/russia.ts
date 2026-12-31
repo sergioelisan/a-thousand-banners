@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { barrel, brazier, DARK, GOLD, log, sack, WOOD, type Ctx, type Style } from "./kit";
 import { along, around, corners, finial, onion, ridge, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -49,7 +50,7 @@ function nalichnik({ b, primary }: Ctx, x: number, y: number, w: number, h: numb
   b.box(x, y + h * 1.06, 0.05, w * 0.4, h * 0.12, 0.01, primary);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   const tall = h * 0.68;
   b.masonry(0, 0, 0, w + 0.02, h * 0.1, d + 0.02, m.stone);
@@ -73,6 +74,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     });
   });
 }
+
+const house = dressed("russia", bareHouse);
 
 /** Tambor com uma cúpula em bulbo; `k` escolhe a cor e o desenho. */
 function dome({ b, m, age }: Ctx, x: number, y: number, z: number, r: number, h: number, k: number): void {

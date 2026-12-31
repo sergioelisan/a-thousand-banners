@@ -3,6 +3,7 @@
 
 import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { amphora, beast, brazier, DARK, figure, GOLD, sack, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -65,7 +66,7 @@ function hut(c: Ctx, r: number, h: number): void {
   finial(b, 0, h * 1.1, 0, 0.1, primary);
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const [long, short] = [Math.max(w, d), Math.min(w, d)];
   if (age === 0 && long < short * 1.7) return hut(c, short / 2, h * 1.05);
@@ -78,6 +79,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   // Quarto alto no terraço
   if (short > 0.36) b.at(w >= d ? -w * 0.24 : 0, h * 0.86, w >= d ? 0 : -d * 0.24, 0, () => mud(c, short * 0.56, short * 0.56, h * 0.34, { spikes: false, rows: 1 }));
 }
+
+const house = dressed("mali", bareHouse);
 
 function wall(c: Ctx, length: number, h: number): void {
   const { b, m } = c;

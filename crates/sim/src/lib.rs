@@ -6,6 +6,7 @@
 //! - o estado só muda em `SimWorld::step`, a partir de `Command`s.
 
 pub mod ai;
+pub mod assimilation;
 pub mod campaign;
 pub mod city;
 mod coasts;
@@ -45,6 +46,7 @@ mod war;
 pub mod world;
 
 pub use ai::AiDifficulty;
+pub use assimilation::ASSIMILATION_TICKS;
 pub use campaign::{CampaignBonuses, CampaignEvent, CampaignState, Invasion, People, Sector, SectorBonus, WorldMap};
 pub use city::{CityQuota, Placement};
 pub use combat::{CombatEvent, Reaction, ReactionKind, Stance};

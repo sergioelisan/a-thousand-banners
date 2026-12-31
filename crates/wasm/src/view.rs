@@ -1,5 +1,6 @@
 //! Conversão do estado da simulação para o cliente. Floats aparecem só aqui, na saída.
 
+use roeSim::campaign::MAX_ATTACK;
 use roeSim::exchange::LOT;
 use roeSim::globe;
 use roeSim::{
@@ -183,6 +184,7 @@ pub fn snapshot(w: &SimWorld) -> Value {
             "progress": b.buildProgress, "required": b.buildRequired,
             "complete": b.isComplete(),
             "disabled": b.disabled,
+            "assimilation": b.assimilation,
             "slots": b.workerSlots,
             "efficiency": w.marketEfficiencyPct(b.id).unwrap_or_else(|| w.efficiencyPct(b.owner, &b.kind, b.centerTile())),
             "workers": if b.workerSlots > 0 { w.buildingAssignedWorkers(b.id) } else { 0 },
@@ -338,7 +340,7 @@ pub fn summary(w: &SimWorld, c: Option<&CampaignState>) -> Value {
             "people": p.people.as_ref().and_then(|sector| w.data.people(sector)).map(|people| &people.name),
             "age": p.age,
         })).collect::<Vec<_>>(),
-        "campaign": c.map(|c| json!({ "nation": c.playerNation, "turn": c.turn, "battle": c.battle })),
+        "campaign": c.map(|c| json!({ "nation": c.playerNation, "turn": c.turn, "battle": c.battle, "fought": c.fought })),
     })
 }
 
@@ -353,11 +355,19 @@ pub fn campaign(c: &CampaignState, data: &GameData) -> Value {
         "goal": c.goal,
         "winner": c.winner,
         "lost": c.isLost(),
+        // As peças do jogador: no mapa e na reserva, quantas o império sustenta e quantas chegam no próximo turno.
+        "pieces": c.total(&c.playerNation),
+        "limit": c.limit(&c.playerNation),
+        "reserve": c.reserve(&c.playerNation),
+        "recruits": c.nextRecruits(),
+        "maxAttack": MAX_ATTACK,
         "battle": c.battle,
         "threat": c.threat.as_ref().map(|t| json!({
-            "attacker": t.attacker, "sector": t.sector, "from": t.from, "holds": 100 - c.odds(data, t),
+            "attacker": t.attacker, "sector": t.sector, "from": t.from, "pieces": t.pieces, "holds": 100 - c.odds(data, t),
         })),
         "events": c.events,
+        // Os ataques do jogador no turno em andamento, que o jornal ainda não contou.
+        "fought": c.fought,
         "bonuses": {
             "resources": bonuses.resources, "infantry": bonuses.infantry, "cavalry": bonuses.cavalry,
             "citizens": bonuses.citizens,
@@ -370,6 +380,11 @@ pub fn campaign(c: &CampaignState, data: &GameData) -> Value {
             "people": s.people.as_ref().map(|p| &p.name),
             "leader": s.people.as_ref().map(|p| &p.leaders[0]),
             "home": s.home,
+            // A civilização que esse povo provisório imita.
+            "base": s.people.as_ref().and_then(|p| p.bases.iter().find(|b| **b != c.playerNation)),
+            "pieces": c.have(&s.id),
+            // Quantas ainda podem agir neste turno.
+            "ready": if c.owner(&s.id) == Some(&c.playerNation) { c.ready(&s.id) } else { 0 },
             "invadable": c.canInvade(data, &s.id),
             // De onde o jogador pode atacá-lo.
             "origins": if c.canInvade(data, &s.id) { c.origins(data, &c.playerNation, &s.id) } else { Vec::new() },

@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { barrel, beast, bush, DARK, figure, GOLD, roundTree, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { around, corners, finial, lancet, pool, ridge, standard, THATCH } from "./parts";
 import { civic } from "./plans";
@@ -54,7 +55,7 @@ function windows({ b, m }: Ctx, w: number, d: number, y: number, h: number, pitc
   }));
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age, primary } = c;
   const roofH = Math.min(w, d) * 0.72;
   b.masonry(0, 0, 0, w, h * 0.84, d, m.wall, { vary: 0.16, course: 0.08, block: 0.16 });
@@ -67,6 +68,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
   if (age === 0) ridge(b, h * 0.84, w + 0.18, d + 0.18, roofH, THATCH, { spacing: 0.07, front: m.wall, trim: tint(WOOD, 1.4) });
   else slate(c, h * 0.86, w + 0.1, d + 0.1, roofH, Math.max(w, d) > 0.5);
 }
+
+const house = dressed("franca", bareHouse);
 
 function hall(c: Ctx, w: number, d: number, h: number): void {
   // Solar: corpo central com frontão, escada e uma torre em cone

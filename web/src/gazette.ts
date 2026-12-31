@@ -140,6 +140,8 @@ export function editionOf(c: Campaign, nameOf: (nation: string) => string): Edit
   }
   const conquests = own.filter((e) => e.won && e.attacker === c.nation);
   const losses = own.filter((e) => e.won && e.defender === c.nation).length;
+  /** Quantos setores o jogador tinha depois das conquistas do turno, antes das perdas dele. */
+  const reached = c.owned + losses;
   if (c.lost && c.winner) {
     const winner = nation(c.winner);
     const last = c.events.filter((e) => e.won && e.attacker === c.winner).at(-1) ?? c.events[c.events.length - 1];
@@ -149,7 +151,7 @@ export function editionOf(c: Campaign, nameOf: (nation: string) => string): Edit
     // Sem setores, a perda do último já é a manchete.
     if (!c.owned) stories.splice(stories.findIndex((s) => s.kicker === "Dia de luto"), 1);
     stories.unshift({ kicker: "Edição final", sector: last.sector, ...ending });
-  } else if (c.winner === c.nation && conquests.length && [c.goal, c.sectors.length].includes(c.owned + losses)) {
+  } else if (c.winner === c.nation && conquests.length && [c.goal, c.sectors.length].some((mark) => reached >= mark && reached - conquests.length < mark)) {
     const everything = c.owned === c.sectors.length;
     stories.unshift({
       kicker: "Edição histórica", headline: "O mundo é nosso!", sector: conquests[0].sector,

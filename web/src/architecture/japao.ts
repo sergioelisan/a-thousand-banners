@@ -3,6 +3,7 @@
 
 import { tint, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
+import { dressed } from "./dressing";
 import { fortress } from "./fortress";
 import { brazier, BRONZE, bush, DARK, GOLD, roundTree, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { openBook, shelves } from "./libraries";
@@ -42,7 +43,7 @@ function body({ b, m }: Ctx, w: number, d: number, h: number, bay = 0.2): void {
   });
 }
 
-function house(c: Ctx, w: number, d: number, h: number): void {
+function bareHouse(c: Ctx, w: number, d: number, h: number): void {
   const { b, m, age } = c;
   // Assoalho erguido, com varanda
   b.box(0, h * 0.08, 0, w + 0.12, 0.03, d + 0.12, tint(WOOD, 1.7));
@@ -56,6 +57,8 @@ function house(c: Ctx, w: number, d: number, h: number): void {
     });
   });
 }
+
+const house = dressed("japao", bareHouse);
 
 /** Bloco de castelo: reboco com seteiras e um beiral próprio. */
 function storey(c: Ctx, y: number, w: number, d: number, h: number, last = false): void {

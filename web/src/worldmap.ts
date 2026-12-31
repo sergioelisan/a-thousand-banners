@@ -1,154 +1,146 @@
-// O mapa-múndi da Conquista do Mundo: os setores, a vez do jogador e o jornal com o que houve no último turno.
-// O desenho vem de `worldmap.json` (packaging/worldmap.mjs); donos, vizinhos e regras, da simulação.
+// O mapa-múndi da Conquista do Mundo: o tabuleiro em 3D (`board.ts`) e, embaixo dele, a HUD com as ordens das peças.
+// Donos, vizinhos, peças e regras vêm da simulação.
 
+import { createBoard, type BoardState } from "./board";
 import { h, type button } from "./dom";
 import type { Game } from "./game";
 import { ofSector } from "./gazette";
-import { hint } from "./touch";
+import type { Keys } from "./input";
 import { createNewspaper } from "./newspaper";
+import { hint } from "./touch";
 import type { ByteRgb, Campaign, Sector } from "./types";
-import { createChartArt, draw, VIEW, type ChartArt } from "./worldchart";
-import drawing from "./worldmap.json";
-
-const shapes = drawing.sectors as unknown as Record<string, { at: [number, number]; path: string }>;
-const landBorders = new Set(drawing.borders);
-/** Papel do mapa, para clarear as cores. */
-const PAPER: ByteRgb = [236, 220, 184];
-const INK: ByteRgb = [60, 38, 20];
-/** Setores sem dono ficam no papel, riscados: a aquarela é só dos impérios. */
-const FREE = "rgb(214 196 154)";
-
-const mix = (a: ByteRgb, b: ByteRgb, t: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(" ")})`;
-
-/** Rotas marítimas entre setores que não se tocam em terra. A do Pacífico sai por um lado do mapa e volta pelo outro. */
-function seaRoutes(sectors: Sector[]): string {
-  let path = "";
-  for (const s of sectors) {
-    for (const id of s.neighbors.filter((n) => n > s.id && !landBorders.has(`${s.id} ${n}`))) {
-      const [[x0, y0], [x1, y1]] = [shapes[s.id].at, shapes[id].at];
-      if (Math.abs(x0 - x1) < drawing.width / 2) path += `M${x0} ${y0}L${x1} ${y1}`;
-      else path += `M${x0} ${y0}L${x0 < x1 ? 0 : drawing.width} ${(y0 + y1) / 2}M${x1} ${y1}L${x1 < x0 ? 0 : drawing.width} ${(y0 + y1) / 2}`;
-    }
-  }
-  return path;
-}
 
 type Act = (label: string, action: () => unknown, options?: Parameters<typeof button>[2]) => HTMLButtonElement;
 
-export function createWorldMap(game: Game, act: Act) {
-  /** Até onde o mapa foi rolado, nas telas em que ele não cabe inteiro, e a campanha a que isso se refere. */
-  let scroll = { nation: "", left: 0, top: 0 };
-  /** Os enfeites da carta, que não mudam: são os mesmos elementos a cada vez que o mapa é refeito. */
-  let art: ChartArt | null = null;
-  const newspaper = createNewspaper(game, act);
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const pieces = (n: number) => count(n, "peça", "peças");
+const troops = (n: number) => `+${n} ${n === 1 ? "tropa" : "tropas"} de infantaria`;
 
+export function createWorldMap(game: Game, act: Act, keys: Keys) {
+  const newspaper = createNewspaper(game, act);
+  const sectorOf = (id: string) => game.campaign!.sectors.find((s) => s.id === id)!;
   const nameOf = (nation: string) => game.nation(nation)?.name ?? nation;
-  const colorOf = (nation: string): ByteRgb => game.nation(nation)?.primaryColorRgb ?? PAPER;
-  /** A faixa de aquarela carregada junto da fronteira; nas cores muito claras, mais escura que elas. */
-  const washOf = (nation: string) => {
-    const color = colorOf(nation);
-    return Math.min(...color) > 200 ? mix(color, INK, 0.45) : mix(color, PAPER, 0.05);
-  };
+  const colorOf = (nation: string): ByteRgb => game.nation(nation)?.primaryColorRgb ?? [214, 196, 154];
+  const mine = (s: Sector) => s.owner === game.campaign!.nation;
   /** Quem um invasor enfrenta ali. */
   const holder = (s: Sector) => (s.owner ? nameOf(s.owner) : s.people ?? "Ninguém");
+  /** "da Gália". */
+  const originOf = (id: string) => ofSector(sectorOf(id));
+  const myTurn = (c: Campaign) => !c.threat && !c.lost;
 
-  function chart(c: Campaign): HTMLElement {
-    const svg = draw("svg", { viewBox: VIEW.join(" "), role: "group", "aria-label": "Mapa-múndi" });
-    art ??= createChartArt();
-    svg.append(...art.under, draw("path", { class: "routes", d: seaRoutes(c.sectors) }));
-    const chosen = game.sector;
-    const drawn = c.sectors.map((s) => {
-      const state = s.owner === c.nation ? "mine" : s.invadable ? "invadable" : s.owner ? "taken" : "free";
-      const shape = draw("path", {
-        d: shapes[s.id].path, class: `sector ${state}${c.threat?.sector === s.id ? " threatened" : ""}${chosen === s.id ? " chosen" : ""}`,
-        fill: s.owner ? mix(colorOf(s.owner), PAPER, 0.42) : "url(#chart-free)",
-      });
-      shape.append(draw("title", {}, `${s.name}: ${s.owner ? nameOf(s.owner) : `sem dono (${s.people})`}`));
-      shape.addEventListener("click", () => {
-        game.playSound("click");
-        game.chooseSector(chosen === s.id ? null : s.id);
-      });
-      // O traço é cortado pelo próprio contorno: só a metade de dentro aparece.
-      const wash = s.owner && draw("path", { d: shapes[s.id].path, class: "wash", stroke: washOf(s.owner), "clip-path": `url(#sector-${s.id})` });
-      return { shape, state, wash };
-    });
-    // As fronteiras em destaque ficam por cima das vizinhas.
-    const layer = ({ state, shape }: (typeof drawn)[number]) =>
-      shape.classList.contains("chosen") ? 4 : shape.classList.contains("threatened") ? 3 : ["free", "taken", "mine", "invadable"].indexOf(state) / 2;
-    const outlines = draw("defs", {});
-    for (const s of c.sectors) {
-      const clip = draw("clipPath", { id: `sector-${s.id}` });
-      clip.append(draw("path", { d: shapes[s.id].path }));
-      outlines.append(clip);
-    }
-    svg.append(outlines, ...drawn.sort((a, b) => layer(a) - layer(b)).flatMap((d) => (d.wash ? [d.shape, d.wash] : [d.shape])), art.relief);
-    for (const s of c.sectors) {
-      const [x, y] = shapes[s.id].at;
-      const words = s.name.replace(" e ", " e\u00a0").split(" ");
-      const label = draw("text", { class: "name", x, y: y + 3 - (words.length - 1) * 4.5 });
-      words.forEach((word, i) => label.append(draw("tspan", { x, dy: i ? 9 : 0 }, word)));
-      svg.append(label);
-    }
-    svg.append(...art.over);
-    const frame = h("div.chart", { tabIndex: -1 });
-    frame.append(svg);
-    if (scroll.nation !== c.nation) scroll = { nation: c.nation, left: -1, top: 0 };
-    // Só depois de entrar na página o quadro tem tamanho; na primeira vez, ele se abre no setor de origem.
-    queueMicrotask(() => {
-      const home = shapes[c.sectors.find((s) => s.home === c.nation)?.id ?? ""]?.at;
-      if (scroll.left < 0 && home) {
-        const scale = svg.clientWidth / VIEW[2];
-        scroll.left = Math.max(0, (home[0] - VIEW[0]) * scale - frame.clientWidth / 2);
-        scroll.top = Math.max(0, (home[1] - VIEW[1]) * scale - frame.clientHeight / 2);
-      }
-      frame.scrollTo(scroll.left, scroll.top);
-      frame.addEventListener("scroll", () => Object.assign(scroll, { left: frame.scrollLeft, top: frame.scrollTop }));
-    });
-    return frame;
+  const board = createBoard(game, keys, {
+    canDrag: (id) => Boolean(game.campaign && myTurn(game.campaign) && mine(sectorOf(id)) && sectorOf(id).ready > 0),
+    drop(from, to) {
+      if (sectorOf(from).neighbors.includes(to)) game.planOrder(from, to);
+      else game.showToast("As peças só vão a um setor vizinho, por terra ou pelas rotas tracejadas.");
+    },
+    pick(id) {
+      if (!id) return void (game.sector && game.chooseSector(null));
+      game.playSound("click");
+      const c = game.campaign!;
+      const from = game.sector && sectorOf(game.sector);
+      const reachable = from && id !== from.id && myTurn(c) && mine(from) && from.ready > 0 && from.neighbors.includes(id);
+      // Com peças a pôr no mapa, tocar num setor próprio o escolhe, em vez de marchar até ele.
+      if (reachable && !(mine(sectorOf(id)) && c.reserve)) game.planOrder(from.id, id);
+      else game.chooseSector(game.sector === id && !game.boardOrder ? null : id);
+    },
+  });
+
+  function boardState(c: Campaign): BoardState {
+    const { boardOrder: order } = game;
+    const from = order ? sectorOf(order.from) : game.sector ? sectorOf(game.sector) : null;
+    if (!from) return { chosen: null, targets: myTurn(c) ? c.sectors.filter((s) => s.invadable).map((s) => s.id) : [], marches: [], arrow: null };
+    const near = !order && myTurn(c) && mine(from) && from.ready > 0 ? from.neighbors.map(sectorOf) : [];
+    return {
+      chosen: from.id,
+      targets: order ? (mine(sectorOf(order.to)) ? [] : [order.to]) : near.filter((s) => !mine(s)).map((s) => s.id),
+      marches: order ? (mine(sectorOf(order.to)) ? [order.to] : []) : near.filter(mine).map((s) => s.id),
+      arrow: order && { from: order.from, to: order.to, attack: !mine(sectorOf(order.to)) },
+    };
   }
 
-  /** "da Gália", para o setor de onde sai um ataque. */
-  const originOf = (c: Campaign, id: string) => ofSector(c.sectors.find((s) => s.id === id) ?? { id, name: id });
+  function stepper(value: number, most: number): HTMLElement {
+    const by = (step: number) => act(step < 0 ? "−" : "+", () => game.resizeOrder(value + step), { disabled: value + step < 1 || value + step > most });
+    return h("div.pieces-stepper", {}, by(-1), h("strong", {}, pieces(value)), by(1));
+  }
+
+  /** A ordem montada: de onde, para onde e com quantas peças. */
+  function orderCard(c: Campaign, { from, to, pieces: chosen }: NonNullable<Game["boardOrder"]>): HTMLElement {
+    const [origin, target] = [sectorOf(from), sectorOf(to)];
+    const attack = !mine(target);
+    const most = attack ? Math.min(origin.ready, c.maxAttack) : origin.ready;
+    const extra = chosen - 1;
+    const against = target.owner ? Math.min(target.pieces, c.maxAttack) - 1 : 0;
+    return h("section.order", {},
+      h("h2", {}, `${origin.name} → ${target.name}`),
+      attack
+        ? h("p", {}, `Contra ${holder(target)}, com ${pieces(target.pieces)} na defesa${against ? ` (${troops(against)} para eles)` : ""}. `,
+          extra ? `Suas peças a mais dão ${troops(extra)} no começo da batalha.` : "Cada peça a mais dá uma tropa no começo da batalha.",
+          " Se perder, você fica sem uma peça.")
+        : h("p", {}, "As peças que marcham só agem de novo no próximo turno."),
+      h("div.row", {},
+        stepper(chosen, most),
+        attack ? act("Atacar", () => game.invade(to, from, chosen), { primary: true }) : act("Marchar", () => game.marchPieces(), { primary: true }),
+        act("Cancelar", () => game.chooseSector(from)),
+        !attack && act(`Ver ${target.name}`, () => game.chooseSector(to))),
+    );
+  }
 
   /** O setor escolhido e o que se pode fazer com ele. */
   function details(c: Campaign, s: Sector): HTMLElement {
-    const mine = s.owner === c.nation;
-    const reason = mine ? "Este setor é seu." : c.lost ? "" : c.threat ? "Responda antes ao ataque ao seu território."
-      : "Longe demais: só se invade um setor vizinho a um dos seus, por terra ou pelas rotas tracejadas.";
+    const own = mine(s);
+    const note = own
+      ? !myTurn(c) ? null
+        : s.ready > 0 ? hint("Clique num vizinho aceso ou arraste a peça até ele: vermelho ataca, dourado marcha.")
+        : s.pieces === 1 ? "A única peça daqui é a guarnição, que não sai do setor."
+        : "As peças daqui já agiram neste turno."
+      : c.lost ? null
+      : c.threat ? "Responda antes ao ataque ao seu território."
+      : s.invadable ? null
+      : s.neighbors.some((id) => mine(sectorOf(id))) ? "Nenhum vizinho seu tem peça pronta para atacar daqui. Ponha ou leve mais uma até a fronteira."
+      : "Longe demais: só se ataca um setor vizinho a um dos seus, por terra ou pelas rotas tracejadas.";
     return h("section.sector-card", {},
-      h("h2", {}, s.name),
+      h("div.heading", {}, h("h2", {}, s.name), act("Fechar", () => game.chooseSector(null))),
       h("dl", {},
         h("dt", {}, s.owner ? "Domínio" : "Sem dono"),
-        h("dd", {}, s.owner ? (mine ? "Seu império" : nameOf(s.owner)) : `${s.people}, sob ${s.leader}`),
-        h("dt", {}, "Terreno"), h("dd", {}, s.map),
-        h("dt", {}, mine ? "Rende" : "Renderia"), h("dd", {}, s.bonus)),
-      ...s.origins.map((from) => act(`Invadir a partir ${originOf(c, from)}`, () => game.invade(s.id, from), { primary: true })),
-      s.invadable ? h("p.note", {}, "O campo de batalha junta os dois setores. Você começa no seu.") : reason && h("p.note", {}, reason),
-      act("Voltar à lista", () => game.chooseSector(null)),
+        h("dd", {}, s.owner ? (own ? "Seu império" : nameOf(s.owner)) : `${s.people}, sob ${s.leader}`),
+        h("dt", {}, "Peças"), h("dd", {}, own && myTurn(c) ? `${s.pieces}, ${s.ready ? count(s.ready, "pronta", "prontas") : "nenhuma pronta"} para agir` : String(s.pieces)),
+        h("dt", {}, own ? "Rende" : "Renderia"), h("dd", {}, s.bonus),
+        h("dt", {}, "Terreno"), h("dd", {}, s.map)),
+      note && h("p.note", {}, note),
+      h("div.row", {},
+        own && myTurn(c) && c.reserve > 0 && act("Pôr uma peça aqui", () => game.placePiece(s.id), { primary: true, note: `${c.reserve} na reserva` }),
+        ...s.origins.map((from) => act(`Atacar a partir ${originOf(from)}`, () => game.planOrder(from, s.id), { primary: true, note: count(sectorOf(from).ready, "peça pronta", "peças prontas") }))),
     );
   }
 
   function orders(c: Campaign): HTMLElement {
     const targets = c.sectors.filter((s) => s.invadable).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     return h("section", {},
-      h("h2", {}, "Sua vez"),
-      h("p.note", {}, hint("Escolha um setor vizinho para invadir. Clique nele no mapa ou na lista.")),
-      h("div.targets", {}, ...targets.map((s) => {
-        const element = act(s.name, () => game.chooseSector(s.id), { note: holder(s) });
-        element.style.setProperty("--nation", s.owner ? `rgb(${colorOf(s.owner).join(" ")})` : FREE);
+      h("h2", {}, c.reserve ? `${c.reserve === 1 ? "Uma peça nova" : `${c.reserve} peças novas`} na reserva` : "Sua vez"),
+      h("p", {}, hint(c.reserve
+        ? "Clique num setor seu para pôr a peça nele. Ela serve de guarnição ou abre uma frente de ataque."
+        : targets.length ? "Clique num setor seu e depois num vizinho, ou arraste a peça até ele. Cada peça age uma vez por turno."
+        : "Nenhuma peça pode atacar agora. Leve peças até a fronteira ou encerre o turno.")),
+      targets.length > 0 && h("div.targets", {}, h("span", {}, "Ao alcance:"), ...targets.map((s) => {
+        const element = act(s.name, () => {
+          board.focus(s.id);
+          game.chooseSector(s.id);
+        }, { note: `${holder(s)}, ${pieces(s.pieces)}` });
+        element.style.setProperty("--nation", s.owner ? `rgb(${colorOf(s.owner).join(" ")})` : "rgb(214 196 154)");
         return element;
       })),
-      act("Passar a vez", () => game.passTurn(), { note: "Sem invadir ninguém" }),
     );
   }
 
-  function threat(c: Campaign, { attacker, sector, from, holds }: NonNullable<Campaign["threat"]>): HTMLElement {
-    const name = c.sectors.find((s) => s.id === sector)?.name;
+  function threat({ attacker, sector, from, pieces: sent, holds }: NonNullable<Campaign["threat"]>): HTMLElement {
+    const s = sectorOf(sector);
     return h("section.threat", {},
-      h("h2", {}, "Seu território está sob ataque!"),
-      h("p", {}, "Setor: ", h("strong", {}, name ?? sector), ". Invasor: ", h("strong", {}, nameOf(attacker)), ...(from ? [", a partir ", h("strong", {}, originOf(c, from))] : []), "."),
-      act("Defender em batalha", () => game.defend(), { primary: true, note: "Vença a partida para manter o setor" }),
-      act("Deixar com a guarnição", () => game.trustGarrison(), { note: `${holds}% de chance de resistir` }),
+      h("h2", {}, `${s.name} sob ataque!`),
+      h("p", {}, h("strong", {}, nameOf(attacker)), ` ataca com ${pieces(sent)}${from ? `, a partir ${originOf(from)}` : ""}. Você tem ${pieces(s.pieces)} na defesa.`),
+      h("div.row", {},
+        act("Defender em batalha", () => game.defend(), { primary: true, note: "Vença a partida para manter o setor" }),
+        act("Deixar com a guarnição", () => game.trustGarrison(), { note: `${holds}% de chance de resistir` })),
     );
   }
 
@@ -157,7 +149,7 @@ export function createWorldMap(game: Game, act: Act) {
       return h("section.threat", {},
         h("h2", {}, "Campanha perdida"),
         h("p", {}, c.owned ? `${nameOf(c.winner!)} chegou primeiro a ${c.goal} setores.` : `Seu último setor caiu diante de ${nameOf(c.winner!)}.`),
-        act("Começar outra campanha", () => game.openWorldMap(), { primary: true }));
+        h("div.row", {}, act("Começar outra campanha", () => game.openWorldMap(), { primary: true })));
     }
     if (c.winner === null) return null;
     return h("section", {},
@@ -167,47 +159,72 @@ export function createWorldMap(game: Game, act: Act) {
   }
 
   function empires(c: Campaign): HTMLElement {
-    const counts = new Map<string, number>();
-    for (const { owner } of c.sectors) if (owner) counts.set(owner, (counts.get(owner) ?? 0) + 1);
+    const sums = new Map<string, [number, number]>();
+    for (const { owner, pieces: n } of c.sectors) if (owner) {
+      const [sectors, total] = sums.get(owner) ?? [0, 0];
+      sums.set(owner, [sectors + 1, total + n]);
+    }
     const free = c.sectors.filter((s) => !s.owner).length;
-    return h("section", {},
+    const { resources: r, infantry, cavalry, citizens } = c.bonuses;
+    const parts = [[r.food, "de alimento"], [r.wood, "de madeira"], [r.metal, "de ferro"], [r.wealth, "de riqueza"],
+      [infantry, "de infantaria"], [cavalry, "de cavalaria"], [citizens, citizens === 1 ? "cidadão" : "cidadãos"]] as const;
+    return h("aside.paper", {},
       h("h2", {}, "Impérios"),
-      h("ol.empires", {}, ...[...counts].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0]), "pt-BR")).map(([nation, count]) => {
-        const line = h("li", {}, h("i"), h("span", {}, nameOf(nation)), h("b", {}, String(count)));
+      h("p.note", {}, `Setores e peças de cada um.${free ? ` ${free} ${free === 1 ? "setor não tem" : "setores não têm"} dono.` : ""}`),
+      h("ol.empires", {}, ...[...sums].sort((a, b) => b[1][0] - a[1][0] || nameOf(a[0]).localeCompare(nameOf(b[0]), "pt-BR")).map(([nation, [sectors, total]]) => {
+        const line = h("li", {}, h("i"), h("span", {}, nameOf(nation)), h("b", {}, `${sectors} / ${total}`));
         line.querySelector("i")!.style.background = `rgb(${colorOf(nation).join(" ")})`;
         if (nation === c.nation) line.classList.add("mine");
         return line;
       })),
-      free > 0 && h("p.note", {}, `${free} ${free === 1 ? "setor sem dono" : "setores sem dono"}`),
+      h("p.note", {}, `Seus setores dão, no começo de cada batalha: ${parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "nada"}.`),
+      act("Fechar", () => game.showEmpires(false)),
     );
   }
 
-  function reinforcements({ bonuses: { resources: r, infantry, cavalry, citizens } }: Campaign): HTMLElement {
-    const parts = [[r.food, "de alimento"], [r.wood, "de madeira"], [r.metal, "de ferro"], [r.wealth, "de riqueza"],
-      [infantry, "de infantaria"], [cavalry, "de cavalaria"], [citizens, citizens === 1 ? "cidadão" : "cidadãos"]] as const;
-    return h("p.note", {}, `Seus setores dão, no começo de cada partida: ${parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "nada"}.`);
+  function status(c: Campaign): HTMLElement {
+    return h("section.realm", {},
+      h("h1", {}, nameOf(c.nation)),
+      h("p", {}, `Turno ${c.turn}`),
+      h("p", {}, h("b", {}, `${c.owned} de ${c.goal}`), " setores para vencer"),
+      h("p", {}, h("b", {}, pieces(c.pieces)), ` de ${c.limit}`),
+      h("p", {}, c.pieces >= c.limit ? "Conquiste setores para ter mais" : `+${c.recruits} no próximo turno`),
+    );
   }
 
-  return (): HTMLElement => {
-    const c = game.campaign!;
-    const chosen = c.sectors.find((s) => s.id === game.sector);
-    const reading = game.newspaper && newspaper.open(c);
-    const table = h("div.campaign", { inert: Boolean(reading) },
-      h("header", {},
-        h("h1", {}, nameOf(c.nation)),
-        h("p", {}, `Turno ${c.turn}. ${c.owned} de ${c.goal} setores para vencer.`),
-        act("Menu principal", () => game.setMode("menu"), { hotkey: "Esc" }),
-      ),
-      chart(c),
-      h("aside.paper", {},
-        ending(c),
-        c.threat && threat(c, c.threat),
-        chosen ? details(c, chosen) : !c.threat && !c.lost && orders(c),
+  let hud: HTMLElement | null = null;
+  return {
+    render(): HTMLElement {
+      const c = game.campaign!;
+      const chosen = c.sectors.find((s) => s.id === game.sector);
+      const reading = game.newspaper && newspaper.open(c);
+      const idle = c.sectors.reduce((sum, s) => sum + s.ready, 0);
+      const waiting = [c.reserve > 0 && `${c.reserve} na reserva`, idle > 0 && count(idle, "peça pronta", "peças prontas")].filter(Boolean).join(", ");
+      hud = h("div.war-hud", {},
+        h("div.atlas-frame", {}, board.minimap),
+        status(c),
+        h("div.paper.briefing", {},
+          (!chosen || c.lost) && ending(c),
+          c.threat && !chosen ? threat(c.threat) : game.boardOrder && !c.lost ? orderCard(c, game.boardOrder) : chosen ? details(c, chosen) : !c.lost && orders(c)),
         newspaper.folded(c),
-        empires(c),
-        reinforcements(c),
-      ),
-    );
-    return h("div.world-table", {}, table, reading);
+        h("div.commands", {},
+          myTurn(c) && act("Encerrar turno", () => game.passTurn(), { primary: true, note: waiting || "Todas as peças agiram" }),
+          h("div.pair", {},
+            act("Impérios", () => game.showEmpires(!game.empires), { active: game.empires }),
+            act("Menu", () => game.setMode("menu")))),
+      );
+      hud.classList.toggle("with-news", hud.querySelector(".gazette") !== null);
+      const table = h("div.campaign", { inert: Boolean(reading) }, board.canvas, game.empires && empires(c), hud);
+      board.show(c, boardState(c), game.marched);
+      if (c.threat && c.threat.sector !== seen) board.focus(c.threat.sector);
+      seen = c.threat?.sector ?? null;
+      return h("div.world-table", {}, table, reading);
+    },
+    update(dt: number, now: number): void {
+      if (game.mode === "campaign") board.update(dt, now, game.newspaper, hud?.offsetHeight ?? 0);
+    },
+    close: board.close,
   };
 }
+/** O setor do último ataque que a câmera já mostrou. */
+let seen: string | null = null;

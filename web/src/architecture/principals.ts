@@ -2,10 +2,11 @@
 // mesma para todos, montada com o templo, a biblioteca, as casas e as colunas de cada civilização. O Palácio
 // Imperial, também principal, tem um modelo inteiro por civilização.
 
-import { tint, type Rgb } from "../lowpoly";
+import { tint, v3, type Rgb } from "../lowpoly";
 import { QUARTER } from "./builder";
-import { amphora, brazier, bush, crate, DARK, GOLD, sack, stall, WATER, WOOD, type Ctx, type Style } from "./kit";
+import { amphora, brazier, bush, cart, crate, DARK, GOLD, sack, stall, WATER, WOOD, type Ctx, type Style } from "./kit";
 import { archive, openBook } from "./libraries";
+import { edging, lamp, pot, rope, stores } from "./props";
 
 type Plan = (c: Ctx, s: Style, nation: string) => void;
 const CREAM: Rgb = [0.88, 0.82, 0.68];
@@ -16,6 +17,40 @@ function colonnade(c: Ctx, s: Style, length: number, count: number, h: number, r
   b.spread(count, length, (x) => s.column(c, x, 0, 0, h, r));
   b.box(0, h, 0, length + 0.2, 0.08, 0.2, m.trim);
   b.box(0, h + 0.025, 0, length + 0.21, 0.03, 0.21, primary);
+  // Telhadinho de duas águas e dentículos sob a cornija
+  b.at(0, h + 0.08, 0, QUARTER, () => b.gable(0, 0, 0, 0.3, length + 0.28, 0.11, m.roof, { spacing: 0.085, front: m.trim, trim: m.trim, rim: 0.02 }));
+  if (b.fine) b.spread(Math.round(length / 0.08), length + 0.1, (x) => b.box(x, h + 0.055, 0.115, 0.03, 0.022, 0.03, m.trim));
+}
+
+/** Mosaico redondo no piso: anéis de pedras claras e escuras em volta de uma estrela. */
+function mosaic({ b, m, primary, accent }: Ctx, x: number, z: number, r: number): void {
+  if (!b.fine) return;
+  b.at(x, 0, z, 0, () => {
+    b.cylinder(0, 0.008, 0, r, 0.006, tint(m.stone, 0.7), 24);
+    b.cylinder(0, 0.01, 0, r * 0.93, 0.007, m.trim, 24);
+    b.cylinder(0, 0.012, 0, r * 0.8, 0.007, tint(primary, 0.8), 24);
+    b.cylinder(0, 0.014, 0, r * 0.74, 0.007, tint(m.trim, 0.94), 24);
+    for (let i = 0; i < 16; i++) b.at(0, 0, 0, (i / 16) * Math.PI * 2, () => {
+      b.plain(0, 0.018, r * 0.865, r * 0.13, 0.004, r * 0.09, i % 2 ? accent : tint(m.stone, 0.6));
+      const at = (w: number, d: number): [number, number, number] => [w * r, 0.023, d * r];
+      if (i % 2) return;
+      const [p, q, t] = [at(-0.09, 0.3), at(0.09, 0.3), at(0, 0.7)].map((v) => v3(...v));
+      b.tri(p, q, t, i % 4 ? tint(accent, 0.8) : primary);
+    });
+  });
+}
+
+/** Canteiro elevado de flores, com mureta de pedra. */
+function planter({ b, m, primary, accent }: Ctx, x: number, z: number, w: number, d: number): void {
+  b.box(x, 0, z, w, 0.09, d, m.trim);
+  b.box(x, 0.08, z, w - 0.06, 0.02, d - 0.06, [0.14, 0.08, 0.035]);
+  if (!b.fine) return;
+  const [nx, nz] = [Math.max(1, Math.round(w / 0.1)), Math.max(1, Math.round(d / 0.1))];
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    const [px, pz] = [x + ((i + 0.5) / nx - 0.5) * (w - 0.08), z + ((k + 0.5) / nz - 0.5) * (d - 0.08)];
+    bush(b, px, 0.08, pz, 0.05, tint([0.08, 0.22, 0.05], 1 + 0.3 * ((i + k) % 2)));
+    b.addFacetedCrown(v3(px + 0.012, 0.16, pz + 0.012), 0.022, 0.02, i + k, (i + k) % 3 ? ((i + k) % 2 ? primary : [0.9, 0.84, 0.7]) : accent);
+  }
 }
 
 /** Tanque com borda de pedra. */
@@ -49,6 +84,17 @@ export const forum: Plan = (c, s) => {
     b.cylinder(0, 0, 0.6, 0.5, 0.06, m.stone, 16);
     b.cylinder(0, 0.06, 0.6, 0.4, 0.06, m.trim, 16);
     b.at(0, 0.12, 0.6, 0, () => s.monument(c, 0, 0, 1.7));
+    mosaic(c, 0, 0.6, 0.94);
+    for (const side of [-1, 1]) {
+      planter(c, side * 1.0, 1.72, 0.5, 0.2);
+      lamp(b, side * 1.24, 0, -0.62, 0.62);
+      pot(b, side * 0.62, 0, -0.72, 0.24, side > 0 ? accent : primary);
+      pot(b, side * 1.24, 0, 1.36, 0.2, side > 0 ? primary : accent);
+    }
+    cart(b, 1.0, 1.36, 2.6, () => { sack(b, -0.08, 0, 0, 0.06); sack(b, 0.07, 0, 0.02, 0.055); });
+    stores(b, -1.72, 0, -0.62, 0.3);
+    rope(b, -1.36, 0, 1.44);
+    edging(b, 1.88, -0.02);
     // Mercadorias nas quinas da frente
     for (const [x, z, h] of [[-1.68, 1.5, 0.26], [-1.54, 1.6, 0.3], [-1.7, 1.7, 0.24]]) amphora(b, x, 0, z, h);
     crate(b, 1.62, 0, 1.6, 0.22);
@@ -73,6 +119,14 @@ export const supremeTemple: Plan = (c, s) => {
   b.box(0, 0.34, -0.34, 3.04, 0.03, 2.9, GOLD);
   b.steps(0, 0.16, 1.09, 1.3, 0.21, 0.26, 4, m.trim);
   b.at(0, 0.37, -0.36, 0, () => s.temple(c), 1.5);
+  // Muros dos terraços em painéis, com medalhões dourados
+  if (b.fine) b.at(0, 0.16, -0.34, 0, () => b.faces(3.0, 2.86, (length, front) => b.spread(Math.round(length / 0.42), length - 0.3, (x) => {
+    if (front && Math.abs(x) < 0.76) return;
+    b.box(x, 0.02, 0.006, 0.3, 0.13, 0.024, m.trim);
+    b.at(x, 0.085, 0.02, 0, () => b.plate(Array.from({ length: 10 }, (_, i): [number, number] => [Math.cos((i / 10) * Math.PI * 2) * 0.04, Math.sin((i / 10) * Math.PI * 2) * 0.04]), 0, 0, 0.01, 0.02, GOLD));
+  })));
+  b.at(0, 0.165, 0, 0, () => mosaic(c, 0, 1.56, 0.26));
+  edging(b, 1.88);
   b.at(0, 0.16, 0, 0, () => {
     // Pórticos dos dois lados, baixos para não esconder o templo
     for (const side of [-1, 1]) {
@@ -82,6 +136,9 @@ export const supremeTemple: Plan = (c, s) => {
       brazier(b, side * 1.28, 0, 1.58, 0.46);
       s.flag(c, side * 1.68, 1.72, 1.7);
       if (age >= 2) brazier(b, side * 0.56, 0, 1.72, 0.34);
+      planter(c, side * 1.36, 0.94, 0.6, 0.18);
+      pot(b, side * 0.76, 0, 1.2, 0.26, accent);
+      lamp(b, side * 1.36, 0, 1.12, 0.6);
       // Tapete de flores ao pé dos degraus
       for (let i = 0; i < 4; i++) bush(b, side * (0.86 + i * 0.13), 0, 1.76, 0.055, i % 2 ? accent : [0.1, 0.24, 0.06]);
     }
@@ -108,6 +165,18 @@ export const grandLibrary: Plan = (c, s, nation) => {
     for (const side of [-1, 1]) pool(c, side * 0.92, 1.5, 0.9, 0.44);
     b.at(0, 0, 1.32, 0, () => openBook(b, 0, 0, m.stone, primary), 1.9);
     if (age >= 2) for (const side of [-1, 1]) brazier(b, side * 0.34, 0, 1.72, 0.3);
+    mosaic(c, 0, 1.32, 0.42);
+    for (const side of [-1, 1]) {
+      planter(c, side * 1.72, 0.44, 0.2, 0.46);
+      lamp(b, side * 0.44, 0, 1.08, 0.6);
+      for (const x of [0.5, 1.36]) pot(b, side * x, 0, 1.76, 0.2, x > 1 ? primary : c.accent);
+      // Nenúfares nos tanques
+      if (b.fine) for (const [dx, dz] of [[-0.24, 0.08], [0.1, -0.06], [0.26, 0.1], [-0.06, 0.12]]) {
+        b.cylinder(side * 0.92 + dx, 0.082, 1.5 + dz, 0.042, 0.006, [0.1, 0.3, 0.08], 8);
+        if (dx > 0) b.addFacetedCrown(v3(side * 0.92 + dx, 0.1, 1.5 + dz), 0.02, 0.02, dx * 9, c.accent);
+      }
+    }
+    edging(b, 1.88, -0.12);
   });
 };
 
@@ -145,6 +214,16 @@ export const academy: Plan = (c, s) => {
     b.plate([[-0.13, 0], [0.11, 0], [0.11, 0.22]], 0, 0.4, 0.018, 0.01, primary);
     b.box(0, 0.68, 0.016, 0.3, 0.015, 0.006, DARK);
   });
+  for (const [x, z, w, d] of [[1.72, 1.1, 0.2, 0.6], [-1.74, 1.24, 0.18, 0.5]]) b.at(0, 0.02, 0, 0, () => planter(c, x, z, w, d));
+  for (const x of [-0.9, 1.7]) lamp(b, x, 0.02, 0.3, 0.66);
+  for (const [x, z] of [[-0.5, 0.26], [0.5, 0.26], [1.36, 0.26], [-1.2, 1.76], [0.9, 1.8]]) pot(b, x, 0.02, z, 0.22, z > 1 ? accent : primary);
+  if (b.fine) {
+    // Livros e rolos nos bancos, tinteiro do mestre
+    [[-0.3, 0.68], [1.1, 1.48], [0.4, 0.68]].forEach(([x, z], i) => b.at(x - 0.02, 0.29, z + 0.13, 0.4 + i, () => b.box(0, 0, 0, 0.09, 0.022, 0.07, i % 2 ? primary : [0.14, 0.28, 0.42])));
+    b.box(-1.66, 0.02, 1.62, 0.2, 0.16, 0.14, WOOD);
+    for (let i = 0; i < 4; i++) b.at(-1.66, 0.18 + i * 0.03, 1.62, i * 0.3, () => b.box(0, 0, 0, 0.13, 0.028, 0.1, [primary, accent, [0.14, 0.28, 0.42] as Rgb, [0.4, 0.2, 0.08] as Rgb][i]));
+  }
+  edging(b, 1.88, -0.02);
   s.monument(c, 1.66, 0.44, 0.95);
   s.tree(c, 1.7, 1.7, 0.55);
   s.flag(c, -1.7, 1.72, 1.35);
@@ -186,6 +265,21 @@ export const parliament: Plan = (c, s) => {
         });
       }
     }
+    mosaic(c, 0, 0.62, 0.36);
+    for (const side of [-1, 1]) {
+      planter(c, side * 1.0, 1.76, 0.42, 0.16);
+      lamp(b, side * 1.42, 0, 1.36, 0.62);
+      pot(b, side * 0.62, 0, -0.42, 0.24, side > 0 ? accent : primary);
+      pot(b, side * 1.32, 0, -0.42, 0.2, side > 0 ? primary : accent);
+      if (b.fine) b.at(side * 0.5, 0, 0.0, side * -0.3, () => {
+        // Mesa do escrivão, com o livro das atas
+        for (const x of [-0.11, 0.11]) b.box(x, 0, 0, 0.024, 0.18, 0.12, WOOD);
+        b.box(0, 0.18, 0, 0.3, 0.022, 0.18, tint(WOOD, 1.6));
+        for (const x of [-0.035, 0.035]) b.box(x, 0.202, 0, 0.066, 0.016, 0.1, [0.86, 0.8, 0.64]);
+        b.box(0.11, 0.202, -0.03, 0.022, 0.03, 0.022, DARK);
+      });
+    }
+    edging(b, 1.88, -0.12);
     // Tribuna
     b.cylinder(0, 0, 0.12, 0.34, 0.08, m.trim, 16);
     b.box(0, 0.08, 0.2, 0.26, 0.24, 0.1, WOOD);
